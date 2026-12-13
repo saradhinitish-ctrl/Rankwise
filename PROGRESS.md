@@ -67,3 +67,14 @@ Rankwise has a download website: an Astro static site in the same notebook style
 ## Practice redesign: the clothbound book (Kira's direction)
 
 Practice no longer looks like a bright notebook. It looks like a clothbound practice book. The sidebar is dark green bookcloth: the title is in gold foil, the chapter numbers are pressed into the cloth, and a silk ribbon hangs from the top. Each page is laid paper with a soft shadow where it meets the spine. Headings are IM Fell English. Text is Libre Caslon. Labels are Fell small caps. Margin notes are in a pencil hand (Reenie Beanie). Today reads like the day's page of the book: a date stamp, the daily paper with roman numerals, and goal bubbles pencilled in one by one. Answer options are bubbles you ink in. The verdict is a teacher's mark, slightly askew. The chapter list is a table of contents. The website uses the same fonts and colours. Separately, a pairing code now lasts 3 weeks instead of 10 minutes, still single use.
+
+## Night of 13 December: logo, phones, builds in the cloud, Firebase
+
+Rankwise has a logo: a gold-foil Fell R on green bookcloth inside a double foil rule, with the red silk ribbon. It is the Mac icon, the Android adaptive icon and themed icon, and the site's icon. The phone app now has its own layouts instead of a shrunk desk view:
+- The question page uses the full width, and its buttons wrap.
+- Formula sheets are a list first, then one chapter per page with a way back.
+- Stats show their figures two by two.
+- Settings put their controls under each label.
+- Mock results put the score line under the bar.
+
+Twelve new phone snapshots (412×915) cover every Practice screen. The Mac DMG and the Android APK are built on GitHub's machines (`.github/workflows/build.yml`) and committed to `site/public/dl`, so Vercel serves them at rankwiser.vercel.app. Kira created the Firebase project (rankwiser), turned on anonymous sign-in, published the rules and saved `FIREBASE_CONFIG` as a repository secret, so the builds carry the real sync settings.
