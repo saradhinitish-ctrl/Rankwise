@@ -87,6 +87,7 @@ jobs:
           flutter pub get 2>&1 | tee -a ../build-mac.log
           flutter build macos --release --dart-define=RW_SITE=$RW_SITE 2>&1 | tee -a ../build-mac.log
       - name: Sign (ad hoc) and make the DMG
+        id: dmg
         run: |
           set -euo pipefail
           VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
@@ -96,12 +97,15 @@ jobs:
           codesign --verify --deep --strict "$APP" 2>&1 | tee -a build-mac.log
           mkdir -p stage && cp -R "$APP" stage/ && ln -s /Applications stage/Applications
           hdiutil create -volname Rankwise -srcfolder stage -ov -format UDZO "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
-          ls -la "Rankwise-$VERSION.dmg"
-      - uses: actions/upload-artifact@v4
+          ls -la "Rankwise-$VERSION.dmg" | tee -a build-mac.log
+          echo "== DMG step done" >> build-mac.log
+      - id: upload
+        uses: actions/upload-artifact@v4
         with: { name: dmg, path: 'Rankwise-*.dmg', retention-days: 7 }
       - name: Log on failure
         if: failure()
         run: |
+          echo 'step outcomes: ${{ toJSON(steps) }}' >> build-mac.log
           echo "failed in run ${{ github.run_id }}, job mac; runner $(sw_vers -productVersion 2>/dev/null) xcode $(xcodebuild -version 2>/dev/null | head -1)" >> build-mac.log
           bash .github/push-log.sh mac build-mac.log
 
