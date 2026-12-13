@@ -14,7 +14,8 @@ val keyProps = Properties().apply {
 
 android {
     namespace = "in.rankwise.practice"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications and androidx.core 1.19 compile against API 37; minSdk and targetSdk are unchanged.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
