@@ -12,10 +12,9 @@ import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
-import '../widgets/dots.dart';
-import '../widgets/paper.dart';
+import 'room_art.dart';
 
-const reactionChoices = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
 
 /// The two-person conversation (section 11, 12): header, list, composer. Lives inside the Practice window (12.4).
 class ThreadView extends StatefulWidget {
@@ -62,6 +61,10 @@ class ThreadViewState extends State<ThreadView> {
   Timer? _seenTimer, _highlightTimer;
   int _lastCount = 0;
 
+  /// Lines that arrived while the view is open: they play their entrance once (5.8 send / receive).
+  final Set<String> _fresh = {};
+  final Set<String> _known = {};
+
   Thread get t => widget.thread;
   DateTime get now => (widget.clock ?? DateTime.now)();
 
@@ -73,6 +76,7 @@ class ThreadViewState extends State<ThreadView> {
     firstUnreadId = unread.isEmpty ? null : unread.first.id;
     field.text = t.draft;
     _lastCount = t.lines.length;
+    _known.addAll(t.lines.map((l) => l.id));
     t.addListener(_changed);
     scroll.addListener(_scrolled);
     widget.theirTyping?.addListener(_rebuild);
@@ -106,6 +110,10 @@ class ThreadViewState extends State<ThreadView> {
     final n = t.lines.length;
     final arrived = n - _lastCount;
     _lastCount = n;
+    // Whatever was not on the page before plays its entrance: new lines, and a line brought back by Undo.
+    for (final l in t.lines) {
+      if (_known.add(l.id)) _fresh.add(l.id);
+    }
     if (t.reactionNotice != null && !atBottom) heartDot = true;
     // New arrivals while scrolled up never move the list; they count on the jump button (11.7).
     if (arrived > 0 && !atBottom) {
@@ -334,7 +342,10 @@ class ThreadViewState extends State<ThreadView> {
       if (k.isShiftPressed || k.isAltPressed) {
         final v = field.value;
         final s = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
-        field.value = TextEditingValue(text: v.text.replaceRange(s.start, s.end, '\n'), selection: TextSelection.collapsed(offset: s.start + 1));
+        field.value = TextEditingValue(
+          text: v.text.replaceRange(s.start, s.end, '\n'),
+          selection: TextSelection.collapsed(offset: s.start + 1),
+        );
         return KeyEventResult.handled;
       }
       send();
@@ -355,42 +366,38 @@ class ThreadViewState extends State<ThreadView> {
   }
 
   // ---------------------------------------------------------------- build
+  //
+  // The look (REPORT.md, Room redesign): notes on a kraft board. Hers are cream laid paper, mine dark card,
+  // each torn a little differently, tilted a degree or so, some taped down; times are date-stamped; the
+  // composer is a slip of paper and sending is a rubber stamp.
 
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
     final ls = t.lines;
     final typing = widget.theirTyping?.value ?? false;
 
-    // Rows from newest to oldest for the reversed list: each line, a date pill above the first of each day,
-    // and the unread divider above the first unread.
     final rows = <Widget>[];
     for (var i = ls.length - 1; i >= 0; i--) {
       final l = ls[i];
       rows.add(_row(context, ls, i));
       if (l.id == firstUnreadId && unreadAtOpen > 0) rows.add(_UnreadDivider(count: unreadAtOpen));
-      if (startsDay(ls, i)) rows.add(_DatePill(label: dayLabel(l.at, now)));
+      if (startsDay(ls, i)) rows.add(_DateTape(label: dayLabel(l.at, now)));
     }
 
     final list = ListView.builder(
       key: const ValueKey('thread-list'),
       controller: scroll,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
       itemCount: rows.length + 1,
       itemBuilder: (c, i) {
         if (i == 0) {
-          // Reserved footer: the typing bubble appears here without moving anything above it (11.12).
+          // Reserved footer: "writing" appears here without moving anything above it (11.12).
           return SizedBox(
             height: 40,
             child: Align(
-              alignment: Alignment.centerLeft,
-              child: AnimatedOpacity(
-                opacity: typing && atBottom ? 1 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: _TypingBubble(key: const ValueKey('typing-bubble'), visible: typing),
-              ),
+              alignment: Alignment.bottomLeft,
+              child: _Writing(key: const ValueKey('typing-bubble'), visible: typing && atBottom),
             ),
           );
         }
@@ -417,31 +424,37 @@ class ThreadViewState extends State<ThreadView> {
         },
         child: Focus(
           autofocus: true,
-          child: ColoredBox(
-            color: p.roomBg,
-            child: Column(children: [
-              _header(context),
-              Expanded(
-                child: Stack(children: [
-                  const Positioned.fill(child: _Doodles()),
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: menuFor == null ? null : () => setState(() => menuFor = null),
-                      child: list,
+          child: Stack(
+            children: [
+              const Positioned.fill(child: RoomBoard()),
+              Column(
+                children: [
+                  const SizedBox(height: 72),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: menuFor == null ? null : () => setState(() => menuFor = null),
+                            child: list,
+                          ),
+                        ),
+                        Positioned(
+                          right: 18,
+                          bottom: 8,
+                          child: _JumpButton(visible: showJump || newWhileUp > 0, count: newWhileUp, dot: heartDot, onTap: jumpToLatest),
+                        ),
+                        if (undo != null)
+                          Positioned(left: 0, right: 0, bottom: 10, child: Center(child: _UndoBar(onUndo: undoDelete))),
+                      ],
                     ),
                   ),
-                  Positioned(
-                    right: 16,
-                    bottom: 12,
-                    child: _JumpButton(visible: showJump || newWhileUp > 0, count: newWhileUp, heart: heartDot, onTap: jumpToLatest),
-                  ),
-                  if (undo != null)
-                    Positioned(left: 0, right: 0, bottom: 12, child: Center(child: _UndoBar(onUndo: undoDelete))),
-                ]),
+                  _composer(context),
+                ],
               ),
-              _composer(context),
-            ]),
+              Positioned(left: 0, right: 0, top: 0, child: _header(context)),
+            ],
           ),
         ),
       ),
@@ -449,66 +462,80 @@ class ThreadViewState extends State<ThreadView> {
   }
 
   Widget _header(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
+    final p = context.room;
+    final type = context.roomType;
     final typing = widget.theirTyping?.value ?? false;
     final sub = typing ? 'typing…' : (widget.subtitle?.value ?? '');
-    final seed = widget.safetySeed.codeUnits.fold<int>(7, (a, c) => (a * 31 + c) & 0x7fffffff);
-    final hues = [p.sky500, p.mint500, p.marigold500, p.coral500, p.grape500, p.bubblegum500];
-    final g = [hues[seed % hues.length], hues[(seed ~/ 7 + 1) % hues.length]];
-    final initials = widget.name.trim().isEmpty ? '·' : widget.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0].toUpperCase()).join();
-    return DecoratedBox(
-      decoration: BoxDecoration(color: p.paper, border: Border(bottom: BorderSide(color: p.rule))),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        child: searching
-            ? Row(children: [
-                Icon(Icons.search_rounded, size: 18, color: p.inkSoft),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: TextField(
-                      key: const ValueKey('search-field'),
-                      controller: searchField,
-                      autofocus: true,
-                      style: rw.type.body,
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      enableIMEPersonalizedLearning: false,
-                      decoration: InputDecoration(isDense: true, border: InputBorder.none, hintText: W.searchHint, hintStyle: rw.type.body.copyWith(color: p.inkSoft)),
-                      onChanged: runSearch,
-                      onSubmitted: (_) => stepSearch(1),
+    final initial = widget.name.trim().isEmpty ? '·' : widget.name.trim().characters.first.toUpperCase();
+
+    final Widget content = searching
+        ? Row(
+            children: [
+              Icon(Icons.search_rounded, size: 20, color: p.icon),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: TextField(
+                    key: const ValueKey('search-field'),
+                    controller: searchField,
+                    autofocus: true,
+                    style: type.small.copyWith(fontSize: 17),
+                    cursorColor: p.rust,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    enableIMEPersonalizedLearning: false,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: W.searchHint,
+                      hintStyle: type.italic.copyWith(color: p.pencil),
                     ),
+                    onChanged: runSearch,
+                    onSubmitted: (_) => stepSearch(1),
                   ),
                 ),
-                Text(hits.isEmpty ? (searchField.text.isEmpty ? '' : 'No results') : '${hitIndex + 1} of ${hits.length}',
-                    key: const ValueKey('search-count'), style: rw.type.caption),
-                _IconTap(icon: Icons.keyboard_arrow_up_rounded, label: 'Older', onTap: () => stepSearch(1)),
-                _IconTap(icon: Icons.keyboard_arrow_down_rounded, label: 'Newer', onTap: () => stepSearch(-1)),
-                _IconTap(icon: Icons.close_rounded, label: 'Close search', onTap: cancelBars),
-              ])
-            : Row(children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: ShapeDecoration(gradient: LinearGradient(colors: g, begin: Alignment.topLeft, end: Alignment.bottomRight), shape: const CircleBorder()),
-                  child: Text(initials, style: rw.type.bodyEmph.copyWith(color: const Color(0xFFFFFFFF))),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(widget.name, style: rw.type.title2, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              Text(
+                hits.isEmpty ? (searchField.text.isEmpty ? '' : 'No results') : '${hitIndex + 1} of ${hits.length}',
+                key: const ValueKey('search-count'),
+                style: type.script.copyWith(fontSize: 19),
+              ),
+              _IconTap(icon: Icons.keyboard_arrow_up_rounded, label: 'Older', onTap: () => stepSearch(1)),
+              _IconTap(icon: Icons.keyboard_arrow_down_rounded, label: 'Newer', onTap: () => stepSearch(-1)),
+              _IconTap(icon: Icons.close_rounded, label: 'Close search', onTap: cancelBars),
+            ],
+          )
+        : Row(
+            children: [
+              Polaroid(initial: initial),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.name, style: type.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
                     AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Text(sub, key: ValueKey(sub), style: rw.type.caption.copyWith(color: typing ? p.mintText : p.inkSoft)),
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
+                      layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, ?cur]),
+                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: 20, color: typing ? p.pencil : p.script)),
                     ),
-                  ]),
+                  ],
                 ),
-                _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
-                _IconTap(key: const ValueKey('lock'), icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock),
-              ]),
+              ),
+              _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
+              const SizedBox(width: 2),
+              _IconTap(key: const ValueKey('lock'), icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock),
+            ],
+          );
+
+    return TornStrip(
+      child: SizedBox(
+        height: 80,
+        child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 10, 12), child: content),
       ),
     );
   }
@@ -519,156 +546,200 @@ class ThreadViewState extends State<ThreadView> {
     final pos = groupPos(ls, i);
     final quoted = l.replyTo == null ? null : t.byId(l.replyTo!);
     final hlQuery = searching && hits.isNotEmpty ? searchField.text : null;
+    final fresh = _fresh.remove(l.id);
+    final starts = pos == GroupPos.top || pos == GroupPos.single;
     return Padding(
       key: ValueKey('row-${l.id}'),
-      padding: EdgeInsets.only(top: pos == GroupPos.top || pos == GroupPos.single ? 10 : 2),
-      child: _SwipeToReply(
-        enabled: !l.gone,
-        onReply: () => startReply(l),
-        child: _LineRow(
-          key: key,
-          line: l,
-          pos: pos,
-          quoted: quoted,
-          hasQuote: l.replyTo != null,
-          highlight: highlightId == l.id,
-          query: hlQuery,
-          menuOpen: menuFor == l.id,
-          onQuoteTap: quoted == null || quoted.gone ? null : () => _scrollTo(quoted.id),
-          onDoubleTap: () => t.react(l.id, '❤️'),
-          onMenu: () => setState(() => menuFor = menuFor == l.id ? null : l.id),
-          onRetry: () => t.retry(l.id),
-          menu: menuFor == l.id
-              ? _Menu(
-                  line: l,
-                  canEdit: t.canEdit(l),
-                  canUnsend: t.canUnsend(l),
-                  onReact: (e) {
-                    t.react(l.id, e);
-                    setState(() => menuFor = null);
-                  },
-                  onReply: () => startReply(l),
-                  onCopy: () {
-                    Clipboard.setData(ClipboardData(text: l.text));
-                    setState(() => menuFor = null);
-                  },
-                  onEdit: () => startEdit(l),
-                  onDeleteForMe: () => deleteForMe(l),
-                  onUnsend: () {
-                    t.unsend(l.id);
-                    setState(() => menuFor = null);
-                  },
-                )
-              : null,
+      padding: EdgeInsets.only(top: starts ? 16 : 6),
+      child: _Arrive(
+        fresh: fresh,
+        mine: l.mine,
+        child: _SwipeToReply(
+          enabled: !l.gone,
+          onReply: () => startReply(l),
+          child: _LineRow(
+            key: key,
+            line: l,
+            pos: pos,
+            quoted: quoted,
+            otherName: widget.name,
+            hasQuote: l.replyTo != null,
+            highlight: highlightId == l.id,
+            query: hlQuery,
+            menuOpen: menuFor == l.id,
+            onQuoteTap: quoted == null || quoted.gone ? null : () => _scrollTo(quoted.id),
+            onDoubleTap: () => t.react(l.id, quickReaction),
+            onMenu: () => setState(() => menuFor = menuFor == l.id ? null : l.id),
+            onRetry: () => t.retry(l.id),
+            menu: menuFor == l.id
+                ? _Menu(
+                    line: l,
+                    canEdit: t.canEdit(l),
+                    canUnsend: t.canUnsend(l),
+                    onReact: (e) {
+                      t.react(l.id, e);
+                      setState(() => menuFor = null);
+                    },
+                    onReply: () => startReply(l),
+                    onCopy: () {
+                      Clipboard.setData(ClipboardData(text: l.text));
+                      setState(() => menuFor = null);
+                    },
+                    onEdit: () => startEdit(l),
+                    onDeleteForMe: () => deleteForMe(l),
+                    onUnsend: () {
+                      t.unsend(l.id);
+                      setState(() => menuFor = null);
+                    },
+                  )
+                : null,
+          ),
         ),
       ),
     );
   }
 
   Widget _composer(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
+    final p = context.room;
+    final type = context.roomType;
     final hasText = field.text.trim().isNotEmpty;
     final colon = RegExp(r'(?:^|\s):([a-z_]{2,})$').firstMatch(field.text);
     final suggestions = colon == null ? const <MapEntry<String, String>>[] : emojiSuggestions(colon.group(1)!);
     final len = field.text.length;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: p.paper, border: Border(top: BorderSide(color: p.rule))),
-      child: SafeArea(
-        top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (suggestions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Row(children: [
-                for (final s in suggestions)
-                  GestureDetector(
-                    key: ValueKey('emoji-${s.key}'),
-                    onTap: () {
-                      final text = field.text.replaceRange(colon!.start + (colon.group(0)!.startsWith(':') ? 0 : 1), field.text.length, s.value);
-                      field.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
-                      setState(() {});
-                    },
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(s.value, style: const TextStyle(fontSize: 22, fontFamilyFallback: ['Apple Color Emoji', 'Noto Color Emoji']))),
-                  ),
-              ]),
-            ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
-            child: replyTo != null || editing != null
-                ? _ReplyBar(
-                    key: const ValueKey('reply-bar'),
-                    title: editing != null ? 'Editing' : (replyTo!.mine ? 'You' : widget.name),
-                    text: preview((editing ?? replyTo)!.text),
-                    edit: editing != null,
-                    onClose: cancelBars,
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                  decoration: ShapeDecoration(
-                    color: p.card,
-                    shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Radii.composer), side: BorderSide(color: p.rule)),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Focus(
-                      onKeyEvent: _onComposerKey,
-                      child: TextField(
-                        key: const ValueKey('composer'),
-                        controller: field,
-                        focusNode: fieldFocus,
-                        minLines: 1,
-                        maxLines: 8,
-                        maxLength: ThreadRules.maxLength,
-                        buildCounter: (c, {required currentLength, required isFocused, maxLength}) => null,
-                        textInputAction: TextInputAction.newline,
-                        style: rw.type.body,
-                        cursorColor: p.skyText,
-                        enableIMEPersonalizedLearning: false,
-                        decoration: InputDecoration(border: InputBorder.none, hintText: W.placeholder, hintStyle: rw.type.body.copyWith(color: p.inkSoft)),
-                        onChanged: (v) {
-                          t.setDraft(v);
+    final bar = replyTo != null || editing != null;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (suggestions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 10, bottom: 10),
+                child: Wrap(
+                  spacing: 12,
+                  children: [
+                    for (final (i, s) in suggestions.indexed)
+                      GestureDetector(
+                        key: ValueKey('emoji-${s.key}'),
+                        onTap: () {
+                          final text = field.text.replaceRange(colon!.start + (colon.group(0)!.startsWith(':') ? 0 : 1), field.text.length, s.value);
+                          field.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
                           setState(() {});
                         },
+                        child: _PopIn(
+                          delay: Duration(milliseconds: 18 * i),
+                          rise: 6,
+                          child: DieCut(
+                            angle: tiltOf(s.key) * 3,
+                            child: Text(s.value, style: type.emoji.copyWith(fontSize: 24)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Transform.rotate(
+                    angle: -0.5 * math.pi / 180,
+                    child: PaperSlip(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
+                            child: bar
+                                ? _ReplyBar(
+                                    key: const ValueKey('reply-bar'),
+                                    title: editing != null ? 'Editing' : (replyTo!.mine ? 'You' : widget.name),
+                                    text: preview((editing ?? replyTo)!.text),
+                                    edit: editing != null,
+                                    onClose: cancelBars,
+                                  )
+                                : const SizedBox(width: double.infinity),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: Focus(
+                                      onKeyEvent: _onComposerKey,
+                                      child: TextField(
+                                        key: const ValueKey('composer'),
+                                        controller: field,
+                                        focusNode: fieldFocus,
+                                        minLines: 1,
+                                        maxLines: 8,
+                                        maxLength: ThreadRules.maxLength,
+                                        buildCounter: (c, {required currentLength, required isFocused, maxLength}) => null,
+                                        textInputAction: TextInputAction.newline,
+                                        style: type.text.copyWith(color: p.night ? p.mineInk : p.herInk),
+                                        cursorColor: p.rust,
+                                        cursorWidth: 1.6,
+                                        enableIMEPersonalizedLearning: false,
+                                        decoration: InputDecoration(
+                                          border: InputBorder.none,
+                                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                                          isDense: true,
+                                          hintText: W.placeholder,
+                                          hintStyle: type.italic.copyWith(color: p.pencil.withValues(alpha: 0.85)),
+                                        ),
+                                        onChanged: (v) {
+                                          t.setDraft(v);
+                                          setState(() {});
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (len >= ThreadRules.counterFrom)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 8, bottom: 12),
+                                    child: StampText('${ThreadRules.maxLength - len}', color: len > ThreadRules.maxLength - 50 ? p.rust : p.pencil, seed: len),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (len >= ThreadRules.counterFrom)
-                Padding(padding: const EdgeInsets.only(right: 8, bottom: 12), child: Text('${ThreadRules.maxLength - len}', style: rw.type.caption)),
-              GestureDetector(
-                key: const ValueKey('send'),
-                onTap: hasText ? send : null,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: ShapeDecoration(color: hasText ? p.primary : p.paperSunken, shape: const CircleBorder()),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    transitionBuilder: (c, a) => RotationTransition(turns: Tween(begin: 0.85, end: 1.0).animate(a), child: ScaleTransition(scale: a, child: c)),
-                    child: Icon(hasText ? Icons.arrow_upward_rounded : Icons.mic_none_rounded,
-                        key: ValueKey(hasText), size: 20, color: hasText ? const Color(0xFFFFFFFF) : p.inkSoft,
-                        semanticLabel: hasText ? 'Send' : 'Voice note'),
+                const SizedBox(width: 12),
+                // The rubber stamp: inked when there is something to send, resting and faded otherwise.
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: RubberStamp(
+                    key: ValueKey(hasText ? 'send' : 'send-idle'),
+                    icon: editing != null && hasText ? Icons.check_rounded : Icons.arrow_upward_rounded,
+                    inked: hasText,
+                    onPressed: hasText ? send : fieldFocus.requestFocus,
+                    semanticLabel: hasText ? 'Send' : 'Write',
                   ),
                 ),
-              ),
-            ]),
-          ),
-        ]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
+
+/// The reaction a double tap leaves (11.11). A plain thumbs-up: the Room stays neutral at a glance.
+const quickReaction = '👍';
 
 class _SearchIntent extends Intent {
   const _SearchIntent();
@@ -686,6 +757,8 @@ class _CancelIntent extends Intent {
   const _CancelIntent();
 }
 
+bool _still(BuildContext context) => context.rw.access.reduceMotion;
+
 class _IconTap extends StatelessWidget {
   const _IconTap({super.key, required this.icon, required this.label, this.onTap});
   final IconData icon;
@@ -693,23 +766,170 @@ class _IconTap extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Padding(padding: const EdgeInsets.all(8), child: Icon(icon, size: 20, color: context.pal.inkSoft)),
-        ),
-      );
+    button: true,
+    label: label,
+    child: GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(padding: const EdgeInsets.all(8), child: Icon(icon, size: 22, color: context.room.icon)),
+    ),
+  );
 }
 
-/// One line: bubble, optional quote, reactions, time and ticks; context menu above it when open.
+/// A note that arrived while the view is open is laid on the page (5.8): hers drops from a little above, turned a
+/// few degrees more, and settles on `receive`; mine slides up out of the slip on `send` and settles to its tilt.
+/// Under Reduce Motion both only fade.
+class _Arrive extends StatefulWidget {
+  const _Arrive({required this.fresh, required this.mine, required this.child});
+  final bool fresh, mine;
+  final Widget child;
+  @override
+  State<_Arrive> createState() => _ArriveState();
+}
+
+class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
+  late final SpringCurve curve = SpringCurve(widget.mine ? Motion.send : Motion.receive);
+  late final AnimationController c = AnimationController(vsync: this, duration: curve.duration, value: widget.fresh ? 0 : 1);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fresh) c.forward();
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.fresh) return widget.child;
+    final still = _still(context);
+    return AnimatedBuilder(
+      animation: c,
+      child: widget.child,
+      builder: (context, child) {
+        final v = c.value;
+        final s = curve.transform(v);
+        final fade = (v / 0.3).clamp(0.0, 1.0);
+        if (still) return Opacity(opacity: fade, child: child);
+        final rest = 1 - s;
+        final dy = widget.mine ? 40 * rest : -16 * rest;
+        final turn = (widget.mine ? -3.0 : 3.5) * rest * math.pi / 180;
+        final scale = widget.mine ? 0.9 + 0.1 * s : 1.05 - 0.05 * s;
+        return Opacity(
+          opacity: fade,
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: Transform.rotate(
+              angle: turn,
+              alignment: widget.mine ? Alignment.bottomRight : Alignment.topLeft,
+              child: Transform.scale(scale: scale, alignment: widget.mine ? Alignment.bottomRight : Alignment.bottomLeft, child: child),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Pops a small thing in on the `reactionPop` spring after a delay (stagger).
+class _PopIn extends StatefulWidget {
+  const _PopIn({super.key, required this.child, this.delay = Duration.zero, this.rise = 0});
+  final Widget child;
+  final Duration delay;
+  final double rise;
+  @override
+  State<_PopIn> createState() => _PopInState();
+}
+
+class _PopInState extends State<_PopIn> with SingleTickerProviderStateMixin {
+  final curve = SpringCurve(Motion.reactionPop);
+  late final AnimationController c = AnimationController(vsync: this, duration: curve.duration);
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.delay == Duration.zero) {
+      c.forward();
+    } else {
+      _t = Timer(widget.delay, () {
+        if (mounted) c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_still(context)) return widget.child;
+    return AnimatedBuilder(
+      animation: c,
+      child: widget.child,
+      builder: (context, child) {
+        final s = curve.transform(c.value);
+        return Opacity(
+          opacity: (c.value / 0.25).clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, widget.rise * (1 - s)),
+            child: Transform.scale(scale: widget.rise > 0 ? 0.7 + 0.3 * s : 0.4 + 0.6 * s, child: child),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Presses a note into the board while a finger is on it, and lifts it a little while its menu is open,
+/// then lets go on the `release` spring.
+class _Press extends StatefulWidget {
+  const _Press({required this.child, required this.held, required this.alignment});
+  final Widget child;
+  final bool held;
+  final Alignment alignment;
+  @override
+  State<_Press> createState() => _PressState();
+}
+
+class _PressState extends State<_Press> {
+  bool down = false;
+  @override
+  Widget build(BuildContext context) {
+    final target = widget.held ? 1.02 : (down ? 0.98 : 1.0);
+    final release = SpringCurve(Motion.release);
+    return Listener(
+      onPointerDown: (_) => setState(() => down = true),
+      onPointerUp: (_) => setState(() => down = false),
+      onPointerCancel: (_) => setState(() => down = false),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: _still(context) ? 1 : target),
+        duration: down && !widget.held ? const Duration(milliseconds: 90) : release.duration,
+        curve: down && !widget.held ? Curves.easeOut : release,
+        builder: (c, s, child) => Transform.scale(scale: s, alignment: widget.alignment, child: child),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// One line as a note: torn paper (hers) or dark card (mine), tilted by its id, sometimes taped down, with a
+/// quote, the stamped time and ticks, and any reactions as die-cut stickers on its corner.
 class _LineRow extends StatelessWidget {
   const _LineRow({
     super.key,
     required this.line,
     required this.pos,
     required this.quoted,
+    required this.otherName,
     required this.hasQuote,
     required this.highlight,
     required this.menuOpen,
@@ -723,6 +943,7 @@ class _LineRow extends StatelessWidget {
   final Line line;
   final GroupPos pos;
   final Line? quoted;
+  final String otherName;
   final bool hasQuote, highlight, menuOpen;
   final String? query;
   final VoidCallback onDoubleTap, onMenu, onRetry;
@@ -732,279 +953,306 @@ class _LineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
-    final p = rw.p;
+    final p = context.room;
+    final type = context.roomType;
     final l = line;
     final out = l.mine;
-    final fg = out && !l.gone ? const Color(0xFFFFFFFF) : p.ink;
-    final meta = out && !l.gone ? const Color(0xB8FFFFFF) : p.inkSoft;
+    final dark = out && !l.gone;
+    final fg = dark ? p.mineInk : p.herInk;
+    final stamp = dark ? p.stampOnMine : p.stampOnHer;
     final jumbo = l.gone ? 0 : jumboCount(l.text);
-    final tail = pos == GroupPos.bottom || pos == GroupPos.single;
+    final failed = l.state == LineState.failed;
+    // Each note's tear, tilt and tape come from when it was written, so they never change for that note.
+    final look = '${l.at.microsecondsSinceEpoch}${l.mine ? 'm' : 't'}';
+    final seed = seedOf(look);
+    final starts = pos == GroupPos.top || pos == GroupPos.single;
+    final taped = starts && seed % 3 != 1 && !l.gone && jumbo == 0;
+    final tilt = l.gone ? 0.0 : tiltOf(look);
 
-    final metaRow = Row(mainAxisSize: MainAxisSize.min, children: [
-      if (l.editedAt != null && !l.gone) Text('edited ', style: rw.type.caption.copyWith(color: jumbo > 0 ? p.inkSoft : meta)),
-      Text(clockLabel(l.at), style: rw.type.caption.copyWith(color: jumbo > 0 ? p.inkSoft : meta)),
-      if (out && !l.gone) ...[
-        const SizedBox(width: 4),
-        if (l.state == LineState.failed)
-          Icon(Icons.error_rounded, size: 14, color: p.coral500, semanticLabel: 'Not sent')
-        else
-          Ticks(
-            state: switch (l.state) {
-              LineState.pending => TickState.pending,
-              LineState.sent => TickState.sent,
-              LineState.delivered => TickState.delivered,
-              _ => TickState.read,
-            },
-            color: jumbo > 0 ? p.inkSoft : meta,
-            readColor: jumbo > 0 ? p.tickRead : const Color(0xFFBFE3FF),
-          ),
+    final metaRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: 17, color: (jumbo > 0 ? p.pencil : stamp))),
+        StampText(clockLabel(l.at).toUpperCase(), color: jumbo > 0 || l.gone ? p.pencil : stamp, seed: seed),
+        if (out && !l.gone) ...[
+          const SizedBox(width: 5),
+          if (failed)
+            Icon(Icons.error_outline_rounded, size: 14, color: jumbo > 0 ? p.rust : const Color(0xFFF0B9A6), semanticLabel: 'Not sent')
+          else
+            Ticks(
+              state: switch (l.state) {
+                LineState.pending => TickState.pending,
+                LineState.sent => TickState.sent,
+                LineState.delivered => TickState.delivered,
+                _ => TickState.read,
+              },
+              color: (jumbo > 0 ? p.pencil : stamp).withValues(alpha: 0.75),
+              readColor: jumbo > 0 ? p.rust : const Color(0xFFF2D9A8),
+            ),
+        ],
       ],
-    ]);
+    );
 
     Widget content;
     if (l.gone) {
       content = Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 12, 6),
-        child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.block_rounded, size: 14, color: p.inkSoft),
-            const SizedBox(width: 6),
-            Text(W.gone, style: rw.type.body.copyWith(color: p.inkSoft, fontStyle: FontStyle.italic)),
-          ]),
-          metaRow,
-        ]),
+        key: const ValueKey('gone'),
+        padding: const EdgeInsets.fromLTRB(14, 9, 12, 8),
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: 10,
+          children: [
+            Text(W.gone, style: type.italic.copyWith(color: p.pencil)),
+            metaRow,
+          ],
+        ),
       );
     } else if (jumbo > 0) {
-      content = Column(crossAxisAlignment: out ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-        Text(l.text.trim(), style: TextStyle(fontSize: const [0.0, 48.0, 40.0, 32.0][jumbo], height: 1.15, fontFamilyFallback: const ['Apple Color Emoji', 'Noto Color Emoji'])),
-        metaRow,
-      ]);
-    } else {
-      final spans = styledSpans(l.text, rw.type.body.copyWith(color: fg),
-          link: out ? const Color(0xFFFFFFFF) : p.skyText,
-          mono: rw.type.mono.copyWith(color: fg),
-          highlight: query,
-          mark: p.marigold100.withValues(alpha: 0.85));
-      content = Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 12, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          if (l.forwarded)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text('Forwarded', style: rw.type.caption.copyWith(color: meta, fontStyle: FontStyle.italic)),
+      content = Column(
+        key: const ValueKey('jumbo'),
+        crossAxisAlignment: out ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(6),
+            child: DieCut(
+              edge: 3,
+              angle: (out ? -6 : 5) * math.pi / 180,
+              child: Text(l.text.trim(), style: type.emoji.copyWith(fontSize: const [0.0, 48.0, 40.0, 32.0][jumbo], height: 1.15)),
             ),
-          if (hasQuote) _Quote(line: quoted, mineBubble: out, onTap: onQuoteTap),
-          // Time and ticks float on the last line when it has room, else wrap to their own line (11.2).
-          Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
-            Text.rich(TextSpan(children: spans)),
-            metaRow,
-          ]),
-        ]),
+          ),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: metaRow),
+        ],
+      );
+    } else {
+      final spans = styledSpans(
+        l.text,
+        type.text.copyWith(color: fg),
+        link: dark ? const Color(0xFFE9C98F) : const Color(0xFF8A3B22),
+        mono: rw.type.mono.copyWith(color: fg, fontSize: 14),
+        highlight: query,
+        mark: const Color(0xA6F2CF63),
+      );
+      content = Padding(
+        key: const ValueKey('text'),
+        padding: EdgeInsets.fromLTRB(14, taped ? 12 : 10, 13, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (l.forwarded)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text('Forwarded', style: type.script.copyWith(fontSize: 18, color: fg.withValues(alpha: 0.7))),
+              ),
+            if (hasQuote) _Quote(line: quoted, otherName: otherName, color: fg, onTap: onQuoteTap),
+            // The stamped time sits on the last line when it has room, else on its own line (11.2).
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 10,
+              children: [
+                Text.rich(TextSpan(children: colourEmoji(spans, type.emoji))),
+                Padding(padding: const EdgeInsets.only(bottom: 2), child: metaRow),
+              ],
+            ),
+          ],
+        ),
       );
     }
 
-    Widget bubble = jumbo > 0
+    Widget note = jumbo > 0
         ? content
         : CustomPaint(
-            painter: _BubblePainter(
-              mine: out && !l.gone,
-              pos: pos,
-              tail: tail,
-              face: l.gone ? p.paperSunken : p.bubbleIn,
-              border: p.rule,
-              from: p.bubbleOutFrom,
-              to: p.bubbleOutTo,
+            painter: NotePainter(
+              face: l.gone ? p.board : (dark ? p.mine : p.her),
+              seed: seed,
+              p: p,
+              dark: dark,
+              ghost: l.gone,
+              lift: menuOpen ? 1.8 : 1,
+              plain: rw.access.increaseContrast,
             ),
             child: content,
           );
 
-    bubble = AnimatedContainer(
+    // Unsend: the note shrinks and fades while the pencilled outline fades in (5.8).
+    note = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(a), child: c)),
+      layoutBuilder: (cur, prev) => Stack(alignment: out ? Alignment.bottomRight : Alignment.bottomLeft, children: [...prev, ?cur]),
+      child: KeyedSubtree(key: ValueKey(l.gone), child: note),
+    );
+
+    // Search hits and jumped-to replies get a swipe of highlighter behind the note.
+    note = AnimatedContainer(
       duration: const Duration(milliseconds: 450),
-      decoration: ShapeDecoration(
-        color: highlight ? p.marigold100.withValues(alpha: 0.6) : const Color(0x00000000),
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Radii.lg + 4)),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: highlight ? const Color(0x8CF2CF63) : const Color(0x00F2CF63),
+        borderRadius: BorderRadius.circular(4),
       ),
-      padding: const EdgeInsets.all(2),
-      child: bubble,
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
+      child: note,
     );
 
     final reactions = [if (l.myReaction != null) l.myReaction!, if (l.theirReaction != null) l.theirReaction!];
 
-    final body = LayoutBuilder(builder: (context, box) {
-      final maxW = math.min(560.0, box.maxWidth * 0.66);
-      return Align(
-        alignment: out ? Alignment.centerRight : Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxW),
-          child: Column(crossAxisAlignment: out ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            ?menu,
-            GestureDetector(
-              onDoubleTap: l.gone ? null : onDoubleTap,
-              onSecondaryTap: onMenu,
-              onLongPress: onMenu,
-              onTap: l.state == LineState.failed ? onRetry : null,
-              child: Stack(clipBehavior: Clip.none, children: [
-                Padding(padding: EdgeInsets.only(bottom: reactions.isEmpty ? 0 : 14), child: bubble),
-                if (reactions.isNotEmpty)
-                  Positioned(
-                    bottom: 0,
-                    left: out ? null : 12,
-                    right: out ? 12 : null,
-                    child: _ReactionChip(key: ValueKey('reactions-${l.id}'), emoji: reactions),
-                  ),
-              ]),
+    final stack = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(padding: EdgeInsets.only(bottom: reactions.isEmpty ? 0 : 14, top: taped ? 4 : 0), child: note),
+        if (taped)
+          Positioned(
+            top: -2,
+            left: out ? null : 18 + (seed % 23).toDouble(),
+            right: out ? 18 + (seed % 19).toDouble() : null,
+            child: Tape(
+              angle: ((seed % 7) - 3) * 2.2 * math.pi / 180,
+              seed: seed,
+              color: dark ? p.tapeOnDark : p.tape,
+              multiply: !dark && !p.night,
             ),
-          ]),
-        ),
-      );
-    });
-    return Semantics(
-      label: l.gone ? W.gone : null,
-      child: body,
+          ),
+        if (reactions.isNotEmpty)
+          Positioned(
+            bottom: 0,
+            right: out ? null : 6,
+            left: out ? 6 : null,
+            child: _Reaction(key: ValueKey('reactions-${l.id}'), emoji: reactions, seed: seed),
+          ),
+      ],
     );
+
+    final body = LayoutBuilder(
+      builder: (context, box) {
+        final maxW = math.min(520.0, box.maxWidth * (box.maxWidth < 600 ? 0.8 : 0.62));
+        return Align(
+          alignment: out ? Alignment.centerRight : Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: Column(
+              crossAxisAlignment: out ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ?menu,
+                GestureDetector(
+                  onDoubleTap: l.gone ? null : onDoubleTap,
+                  onSecondaryTap: onMenu,
+                  onLongPress: onMenu,
+                  onTap: failed ? onRetry : null,
+                  child: _Press(
+                    held: menuOpen,
+                    alignment: out ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Transform.rotate(angle: tilt, child: stack),
+                  ),
+                ),
+                if (failed)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3, right: 6),
+                    child: Text('Not sent · tap to retry', style: type.script.copyWith(fontSize: 18, color: p.rust)),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    return Semantics(label: l.gone ? W.gone : null, child: body);
   }
 }
 
-/// Bubble shape (11.2): radius lg, 6 pt where bubbles of one group meet, a soft tail on the last of a group.
-/// Outgoing faces show the window-anchored gradient (5.2.1).
-class _BubblePainter extends CustomPainter {
-  _BubblePainter({required this.mine, required this.pos, required this.tail, required this.face, required this.border, required this.from, required this.to});
-  final bool mine, tail;
-  final GroupPos pos;
-  final Color face, border, from, to;
-
-  Path shape(Size s) {
-    const r = Radii.lg, tight = 6.0;
-    final topSide = pos == GroupPos.middle || pos == GroupPos.bottom ? tight : r;
-    final bottomSide = pos == GroupPos.top || pos == GroupPos.middle ? tight : (tail ? 4.0 : r);
-    final rr = RRect.fromRectAndCorners(
-      Offset.zero & s,
-      topLeft: Radius.circular(mine ? r : topSide),
-      topRight: Radius.circular(mine ? topSide : r),
-      bottomLeft: Radius.circular(mine ? r : bottomSide),
-      bottomRight: Radius.circular(mine ? bottomSide : r),
-    );
-    final path = Path()..addRRect(rr);
-    if (tail) {
-      // A small continuous curve leaving the bottom corner, part of the same path.
-      final t = Path();
-      if (mine) {
-        t
-          ..moveTo(s.width - 14, s.height)
-          ..quadraticBezierTo(s.width, s.height, s.width + 5, s.height + 1)
-          ..quadraticBezierTo(s.width, s.height - 4, s.width, s.height - 14)
-          ..close();
-      } else {
-        t
-          ..moveTo(14, s.height)
-          ..quadraticBezierTo(0, s.height, -5, s.height + 1)
-          ..quadraticBezierTo(0, s.height - 4, 0, s.height - 14)
-          ..close();
-      }
-      return Path.combine(PathOperation.union, path, t);
-    }
-    return path;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = shape(size);
-    if (mine) {
-      final m = Matrix4.fromFloat64List(canvas.getTransform());
-      final inv = Matrix4.tryInvert(m) ?? Matrix4.identity();
-      final view = WidgetsBinding.instance.platformDispatcher.views.first;
-      final top = MatrixUtils.transformPoint(inv, Offset.zero);
-      final bottom = MatrixUtils.transformPoint(inv, Offset(0, view.physicalSize.height));
-      canvas.drawPath(path, Paint()
-        ..shader = LinearGradient(colors: [from, to], begin: Alignment.topCenter, end: Alignment.bottomCenter)
-            .createShader(Rect.fromPoints(Offset(0, top.dy), Offset(size.width, math.max(bottom.dy, top.dy + 1)))));
-      if (Grain.image != null) {
-        canvas.save();
-        canvas.clipPath(path);
-        canvas.drawRect(Offset.zero & size, Paint()
-          ..shader = ImageShader(Grain.image!, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage)
-          ..blendMode = BlendMode.overlay
-          ..color = const Color.fromRGBO(0, 0, 0, 0.02));
-        canvas.restore();
-      }
-    } else {
-      canvas.drawPath(path.shift(const Offset(0, 1)), Paint()..color = border);
-      canvas.drawPath(path, Paint()..color = face);
-      canvas.drawPath(path, Paint()
-        ..color = border
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BubblePainter o) => true; // the gradient depends on where the bubble is in the window
-}
-
+/// A quoted line, as a margin note: the name and a few words in the pen hand, behind a thin ruled line.
 class _Quote extends StatelessWidget {
-  const _Quote({required this.line, required this.mineBubble, this.onTap});
+  const _Quote({required this.line, required this.otherName, required this.color, this.onTap});
   final Line? line;
-  final bool mineBubble;
+  final String otherName;
+  final Color color;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
+    final type = context.roomType;
     final gone = line == null || line!.gone;
-    final fg = mineBubble ? const Color(0xFFFFFFFF) : p.ink;
+    final who = gone ? '' : (line!.mine ? 'You' : otherName);
     return GestureDetector(
       key: ValueKey('quote-${line?.id}'),
       onTap: gone ? null : onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: ShapeDecoration(
-          color: mineBubble ? const Color(0x33FFFFFF) : p.sky50,
-          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        child: IntrinsicHeight(
-          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(width: 3, decoration: ShapeDecoration(color: mineBubble ? const Color(0xFFFFFFFF) : p.sky500, shape: const StadiumBorder())),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                if (!gone) Text(line!.mine ? 'You' : 'Them', style: rw.type.caption.copyWith(color: fg, fontWeight: FontWeight.w700)),
-                Text(gone ? W.goneQuote : preview(line!.text), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: rw.type.callout.copyWith(color: fg.withValues(alpha: 0.85), fontStyle: gone ? FontStyle.italic : null)),
-              ]),
-            ),
-          ]),
+      child: Opacity(
+        opacity: 0.74,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6, top: 1),
+          padding: const EdgeInsets.only(left: 9, top: 1, bottom: 1),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: color, width: 1.5))),
+          child: Text.rich(
+            TextSpan(children: [
+              if (who.isNotEmpty) TextSpan(text: '$who: '),
+              TextSpan(text: gone ? W.goneQuote : preview(line!.text)),
+            ]),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: type.script.copyWith(fontSize: 19 * context.rw.textScale, height: 1.05, color: color),
+          ),
         ),
       ),
     );
   }
 }
 
-class _ReactionChip extends StatelessWidget {
-  const _ReactionChip({super.key, required this.emoji});
+/// Reactions sit on the note's corner as die-cut stickers. A new one is pressed on: it pops on `reactionPop`
+/// and lands at its tilt. What was there when the view opened just shows.
+class _Reaction extends StatefulWidget {
+  const _Reaction({super.key, required this.emoji, required this.seed});
   final List<String> emoji;
+  final int seed;
+  @override
+  State<_Reaction> createState() => _ReactionState();
+}
+
+class _ReactionState extends State<_Reaction> with SingleTickerProviderStateMixin {
+  final curve = SpringCurve(Motion.reactionPop);
+  late final AnimationController c = AnimationController(vsync: this, duration: curve.duration, value: 1);
+
+  @override
+  void didUpdateWidget(_Reaction old) {
+    super.didUpdateWidget(old);
+    if (old.emoji.join() != widget.emoji.join() && !_still(context)) c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.6, end: 1),
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.elasticOut,
-      builder: (c, s, child) => Transform.scale(scale: s, child: child),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: ShapeDecoration(
-          color: p.card,
-          shape: StadiumBorder(side: BorderSide(color: p.rule)),
-          shadows: [BoxShadow(color: p.ink.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))],
-        ),
-        child: Text(emoji.join(' '), style: const TextStyle(fontSize: 13, fontFamilyFallback: ['Apple Color Emoji', 'Noto Color Emoji'])),
+    final type = context.roomType;
+    return AnimatedBuilder(
+      animation: c,
+      builder: (context, child) {
+        final s = curve.transform(c.value);
+        return Transform.rotate(angle: (1 - s) * -0.5, child: Transform.scale(scale: 0.3 + 0.7 * s, child: child));
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, e) in widget.emoji.indexed)
+            Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 2),
+              child: DieCut(
+                edge: 2,
+                angle: (i == 0 ? 8 : -6) * math.pi / 180,
+                child: Text(e, style: type.emoji.copyWith(fontSize: 17)),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Reaction bar and actions (11.11, 11.23).
+/// Reactions and actions (11.11, 11.23), on two slips of paper that lift off the board on `menuOpen`; the
+/// emojis rise in with an 18 ms stagger (5.8).
 class _Menu extends StatelessWidget {
   const _Menu({
     required this.line,
@@ -1023,59 +1271,102 @@ class _Menu extends StatelessWidget {
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
+    final p = context.room;
+    final type = context.roomType;
+    final anchor = line.mine ? Alignment.bottomRight : Alignment.bottomLeft;
+    final open = SpringCurve(Motion.menuOpen);
+    final ink = p.night ? p.mineInk : p.herInk;
+    Widget slip(Widget child, int seed) => CustomPaint(painter: NotePainter(face: p.strip, seed: seed, p: p, lift: 1.8), child: child);
     Widget item(String key, IconData icon, String label, VoidCallback onTap, {bool danger = false}) => GestureDetector(
-          key: ValueKey('menu-$key'),
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: danger ? p.coralText : p.inkSoft),
-              const SizedBox(width: 8),
-              Text(label, style: rw.type.body.copyWith(color: danger ? p.coralText : p.ink)),
-            ]),
-          ),
-        );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.92, end: 1),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutBack,
-      builder: (c, s, child) => Transform.scale(scale: s, alignment: line.mine ? Alignment.bottomRight : Alignment.bottomLeft, child: child),
+      key: ValueKey('menu-$key'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Container(
-          decoration: ShapeDecoration(
-            color: p.card,
-            shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Radii.md), side: BorderSide(color: p.rule)),
-            shadows: [BoxShadow(color: p.ink.withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, 6))],
-          ),
-          child: IntrinsicWidth(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-              if (!line.gone)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (final e in reactionChoices)
-                      GestureDetector(
-                        key: ValueKey('react-$e'),
-                        onTap: () => onReact(e),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: line.myReaction == e ? ShapeDecoration(color: p.sky100, shape: const CircleBorder()) : null,
-                          child: Text(e, style: const TextStyle(fontSize: 22, fontFamilyFallback: ['Apple Color Emoji', 'Noto Color Emoji'])),
-                        ),
-                      ),
-                  ]),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: danger ? p.rust : p.icon),
+            const SizedBox(width: 11),
+            Text(label, style: type.small.copyWith(fontSize: 16, color: danger ? p.rust : ink)),
+          ],
+        ),
+      ),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: _still(context) ? 1 : 0, end: 1),
+      duration: open.duration,
+      curve: open,
+      builder: (c, s, child) => Opacity(
+        opacity: s.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - s)),
+          child: Transform.scale(scale: 0.8 + 0.2 * s, alignment: anchor, child: child),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          crossAxisAlignment: line.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!line.gone)
+              Transform.rotate(
+                angle: (line.mine ? 0.8 : -0.8) * math.pi / 180,
+                child: slip(
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (i, e) in reactionChoices.indexed)
+                          GestureDetector(
+                            key: ValueKey('react-$e'),
+                            onTap: () => onReact(e),
+                            child: _PopIn(
+                              delay: Duration(milliseconds: 18 * i),
+                              rise: 6,
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: line.myReaction == e
+                                    ? BoxDecoration(border: Border(bottom: BorderSide(color: p.rust, width: 1.6)))
+                                    : null,
+                                child: Text(e, style: type.emoji.copyWith(fontSize: 23, height: 1.15)),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  seedOf('${line.text}r'),
                 ),
-              if (!line.gone) item('reply', Icons.reply_rounded, 'Reply', onReply),
-              if (!line.gone) item('copy', Icons.copy_rounded, 'Copy', onCopy),
-              if (canEdit) item('edit', Icons.edit_rounded, 'Edit', onEdit),
-              item('delete-me', Icons.delete_outline_rounded, 'Delete for me', onDeleteForMe, danger: true),
-              if (canUnsend) item('delete-all', Icons.delete_forever_rounded, 'Delete for everyone', onUnsend, danger: true),
-            ]),
-          ),
+              ),
+            const SizedBox(height: 7),
+            slip(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: IntrinsicWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!line.gone) item('reply', Icons.reply_rounded, 'Reply', onReply),
+                      if (!line.gone) item('copy', Icons.copy_rounded, 'Copy', onCopy),
+                      if (canEdit) item('edit', Icons.edit_outlined, 'Edit', onEdit),
+                      if (!line.gone)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                          child: PencilRule(color: p.pencil.withValues(alpha: 0.35), seed: seedOf(line.text)),
+                        ),
+                      item('delete-me', Icons.delete_outline_rounded, 'Delete for me', onDeleteForMe, danger: true),
+                      if (canUnsend) item('delete-all', Icons.delete_forever_outlined, 'Delete for everyone', onUnsend, danger: true),
+                    ],
+                  ),
+                ),
+              ),
+              seedOf('${line.text}m'),
+            ),
+          ],
         ),
       ),
     );
@@ -1093,10 +1384,11 @@ class _SwipeToReply extends StatefulWidget {
 }
 
 class _SwipeToReplyState extends State<_SwipeToReply> with SingleTickerProviderStateMixin {
-  double raw = 0;
+  double raw = 0, _from = 0;
   bool armed = false;
-  late final AnimationController back = AnimationController(vsync: this, duration: const Duration(milliseconds: 300))
-    ..addListener(() => setState(() => raw = raw * (1 - back.value)));
+  final _ret = SpringCurve(Motion.swipeReturn);
+  late final AnimationController back = AnimationController(vsync: this, duration: _ret.duration)
+    ..addListener(() => setState(() => raw = _from * (1 - _ret.transform(back.value))));
 
   static double follow(double d) => d <= 56 / 0.55 ? d * 0.55 : math.min(80, 56 + (d - 56 / 0.55) * 0.2);
 
@@ -1111,6 +1403,7 @@ class _SwipeToReplyState extends State<_SwipeToReply> with SingleTickerProviderS
     if (!widget.enabled) return widget.child;
     final dx = follow(raw);
     final progress = (dx / 56).clamp(0.0, 1.0);
+    final p = context.room;
     return GestureDetector(
       onHorizontalDragUpdate: (d) {
         back.stop();
@@ -1124,22 +1417,30 @@ class _SwipeToReplyState extends State<_SwipeToReply> with SingleTickerProviderS
       onHorizontalDragEnd: (_) {
         if (armed) widget.onReply();
         armed = false;
+        _from = raw;
         back.forward(from: 0);
       },
-      child: Stack(alignment: Alignment.centerLeft, children: [
-        Opacity(
-          opacity: progress,
-          child: Transform.scale(
-            scale: 0.6 + 0.4 * progress + (armed ? 0.15 : 0),
-            child: Icon(Icons.reply_rounded, size: 20, color: armed ? context.pal.skyText : context.pal.inkSoft),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Opacity(
+            opacity: progress,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: armed ? 1.2 : 1),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.elasticOut,
+              builder: (c, pop, child) => Transform.scale(scale: (0.6 + 0.4 * progress) * pop, child: child),
+              child: Icon(Icons.reply_rounded, size: 22, color: armed ? p.rust : p.pencil),
+            ),
           ),
-        ),
-        Transform.translate(offset: Offset(dx, 0), child: widget.child),
-      ]),
+          Transform.translate(offset: Offset(dx, 0), child: widget.child),
+        ],
+      ),
     );
   }
 }
 
+/// What you're answering or changing, pencilled at the top of the slip.
 class _ReplyBar extends StatelessWidget {
   const _ReplyBar({super.key, required this.title, required this.text, required this.edit, required this.onClose});
   final String title, text;
@@ -1147,125 +1448,54 @@ class _ReplyBar extends StatelessWidget {
   final VoidCallback onClose;
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
+    final p = context.room;
+    final type = context.roomType;
+    final ink = p.night ? p.mineInk : p.herInk;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-      child: Row(children: [
-        Container(width: 3, height: 34, decoration: ShapeDecoration(color: edit ? p.marigold500 : p.sky500, shape: const StadiumBorder())),
-        const SizedBox(width: 10),
-        Icon(edit ? Icons.edit_rounded : Icons.reply_rounded, size: 16, color: p.inkSoft),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(title, style: rw.type.caption.copyWith(color: edit ? p.marigoldText : p.skyText, fontWeight: FontWeight.w700)),
-            Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: rw.type.callout),
-          ]),
-        ),
-        _IconTap(key: const ValueKey('close-bar'), icon: Icons.close_rounded, label: 'Cancel', onTap: onClose),
-      ]),
+      padding: const EdgeInsets.fromLTRB(16, 10, 4, 0),
+      child: Row(
+        children: [
+          Icon(edit ? Icons.edit_outlined : Icons.reply_rounded, size: 17, color: p.rust),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.only(left: 9),
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: p.rust.withValues(alpha: 0.7), width: 1.5))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title, style: type.script.copyWith(fontSize: 19, color: p.rust, height: 1.05)),
+                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(color: ink.withValues(alpha: 0.75))),
+                ],
+              ),
+            ),
+          ),
+          _IconTap(key: const ValueKey('close-bar'), icon: Icons.close_rounded, label: 'Cancel', onTap: onClose),
+        ],
+      ),
     );
   }
 }
 
-class _DatePill extends StatelessWidget {
-  const _DatePill({required this.label});
+/// The day, written on a strip of washi tape across the page.
+class _DateTape extends StatelessWidget {
+  const _DateTape({required this.label});
   final String label;
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
+    final p = context.room;
+    final type = context.roomType;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.only(top: 22, bottom: 6),
       child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: ShapeDecoration(color: rw.p.card.withValues(alpha: 0.9), shape: StadiumBorder(side: BorderSide(color: rw.p.rule))),
-          child: Text(label, style: rw.type.caption.copyWith(color: rw.p.ink)),
-        ),
-      ),
-    );
-  }
-}
-
-class _UnreadDivider extends StatelessWidget {
-  const _UnreadDivider({required this.count});
-  final int count;
-  @override
-  Widget build(BuildContext context) {
-    final rw = context.rw;
-    return Padding(
-      key: const ValueKey('unread-divider'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        color: rw.p.sky50.withValues(alpha: 0.9),
-        alignment: Alignment.center,
-        child: Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: rw.type.caption.copyWith(color: paletteLight.skyText, fontWeight: FontWeight.w700)),
-      ),
-    );
-  }
-}
-
-class _TypingBubble extends StatelessWidget {
-  const _TypingBubble({super.key, required this.visible});
-  final bool visible;
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: ShapeDecoration(color: p.bubbleIn, shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Radii.lg), side: BorderSide(color: p.rule))),
-      child: TypingDots(color: p.inkSoft, animate: visible),
-    );
-  }
-}
-
-class _JumpButton extends StatelessWidget {
-  const _JumpButton({required this.visible, required this.count, required this.heart, required this.onTap});
-  final bool visible, heart;
-  final int count;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final rw = context.rw;
-    final p = rw.p;
-    return AnimatedScale(
-      scale: visible ? 1 : 0.6,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutBack,
-      child: AnimatedOpacity(
-        opacity: visible ? 1 : 0,
-        duration: const Duration(milliseconds: 200),
-        child: IgnorePointer(
-          ignoring: !visible,
-          child: GestureDetector(
-            key: const ValueKey('jump-latest'),
-            onTap: onTap,
-            child: Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: ShapeDecoration(
-                  color: p.card,
-                  shape: CircleBorder(side: BorderSide(color: p.rule)),
-                  shadows: [BoxShadow(color: p.ink.withValues(alpha: 0.12), blurRadius: 10, offset: const Offset(0, 3))],
-                ),
-                child: Icon(Icons.keyboard_arrow_down_rounded, color: p.ink, semanticLabel: 'Jump to latest'),
-              ),
-              if (count > 0)
-                Positioned(
-                  top: -6,
-                  right: -6,
-                  child: Container(
-                    key: const ValueKey('jump-count'),
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: ShapeDecoration(color: p.primary, shape: const StadiumBorder()),
-                    child: Text('$count', style: rw.type.caption.copyWith(color: const Color(0xFFFFFFFF), fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              if (heart && count == 0)
-                Positioned(top: -3, right: -3, child: Container(width: 10, height: 10, decoration: ShapeDecoration(color: p.bubblegum500, shape: const CircleBorder()))),
-            ]),
+        child: Tape(
+          angle: -2.2 * math.pi / 180,
+          seed: seedOf(label),
+          color: p.dateTape,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 3, 18, 1),
+            child: Text(label, style: type.script.copyWith(fontSize: 21, color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
           ),
         ),
       ),
@@ -1273,87 +1503,160 @@ class _JumpButton extends StatelessWidget {
   }
 }
 
+/// Where you left off: a pencilled rule across the page with "3 unread …" written in the gap.
+class _UnreadDivider extends StatelessWidget {
+  const _UnreadDivider({required this.count});
+  final int count;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.room;
+    final type = context.roomType;
+    final rule = p.rust.withValues(alpha: 0.55);
+    return Padding(
+      key: const ValueKey('unread-divider'),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Expanded(child: PencilRule(color: rule, seed: 41)),
+          const SizedBox(width: 10),
+          Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: type.script.copyWith(fontSize: 20, color: p.rust)),
+          const SizedBox(width: 10),
+          Expanded(child: PencilRule(color: rule, seed: 43)),
+        ],
+      ),
+    );
+  }
+}
+
+/// "writing", in pencil, while they type (5.8). Comes in on `receive` and leaves faster than it came.
+class _Writing extends StatelessWidget {
+  const _Writing({super.key, required this.visible});
+  final bool visible;
+  @override
+  Widget build(BuildContext context) {
+    final curve = SpringCurve(Motion.receive);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: visible ? 1 : 0),
+      duration: visible ? curve.duration : const Duration(milliseconds: 160),
+      curve: visible ? curve : Curves.easeIn,
+      builder: (c, v, child) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, _still(context) ? 0 : 6 * (1 - v)), child: child),
+      ),
+      child: Padding(padding: const EdgeInsets.only(left: 6, bottom: 4), child: visible ? const PencilWriting() : const SizedBox(height: 21)),
+    );
+  }
+}
+
+/// Jump to latest (11.7, 5.8): a small torn square of paper with an arrow; the count of new lines is stamped on
+/// its corner. Appears and leaves on `jumpButton`.
+class _JumpButton extends StatelessWidget {
+  const _JumpButton({required this.visible, required this.count, required this.dot, required this.onTap});
+  final bool visible, dot;
+  final int count;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.room;
+    final type = context.roomType;
+    final curve = SpringCurve(Motion.jumpButton);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: visible ? 1 : 0),
+      duration: visible ? curve.duration : const Duration(milliseconds: 150),
+      curve: visible ? curve : Curves.easeIn,
+      builder: (c, v, child) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 12 * (1 - v)), child: Transform.scale(scale: 0.6 + 0.4 * v, child: child)),
+      ),
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Semantics(
+              button: true,
+              label: 'Jump to latest',
+              child: GestureDetector(
+                key: const ValueKey('jump-latest'),
+                onTap: onTap,
+                child: Transform.rotate(
+                  angle: 3 * math.pi / 180,
+                  child: CustomPaint(
+                    painter: NotePainter(face: p.strip, seed: 77, p: p, lift: 1.4),
+                    child: SizedBox.square(dimension: 44, child: Icon(Icons.keyboard_arrow_down_rounded, size: 26, color: p.icon)),
+                  ),
+                ),
+              ),
+            ),
+            if (count > 0)
+              Positioned(
+                top: -9,
+                right: -9,
+                child: _PopIn(
+                  key: ValueKey(count),
+                  child: Container(
+                    key: const ValueKey('jump-count'),
+                    constraints: const BoxConstraints(minWidth: 22),
+                    height: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(color: p.rust, shape: const StadiumBorder()),
+                    child: Text('$count', style: type.stampT.copyWith(color: const Color(0xFFF6ECDC), fontSize: 12)),
+                  ),
+                ),
+              ),
+            if (dot && count == 0)
+              Positioned(
+                top: -3,
+                right: -3,
+                child: Container(width: 10, height: 10, decoration: ShapeDecoration(color: p.rust, shape: const CircleBorder())),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Deleted · Undo" on a scrap of dark card.
 class _UndoBar extends StatelessWidget {
   const _UndoBar({required this.onUndo});
   final VoidCallback onUndo;
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      decoration: ShapeDecoration(color: paletteDark.card, shape: const StadiumBorder()),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('Deleted', style: rw.type.body.copyWith(color: paletteDark.ink)),
-        const SizedBox(width: 12),
-        GestureDetector(
-          key: const ValueKey('undo'),
-          onTap: onUndo,
-          child: Padding(padding: const EdgeInsets.all(4), child: Text('Undo', style: rw.type.bodyEmph.copyWith(color: paletteDark.skyText))),
+    final p = context.room;
+    final type = context.roomType;
+    return _PopIn(
+      child: CustomPaint(
+        painter: NotePainter(face: RoomPalette.day.mine, seed: 13, p: p, dark: true, lift: 1.6),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 7, 8, 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Deleted', style: type.small.copyWith(color: RoomPalette.day.mineInk)),
+              const SizedBox(width: 12),
+              GestureDetector(
+                key: const ValueKey('undo'),
+                onTap: onUndo,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  child: Text(
+                    'Undo',
+                    style: type.script.copyWith(
+                      fontSize: 21,
+                      color: RoomPalette.day.stampOnMine,
+                      decoration: TextDecoration.underline,
+                      decorationColor: RoomPalette.day.stampOnMine.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ]),
+      ),
     );
   }
-}
-
-/// The default wallpaper (12.3): a faint doodle pattern of study things (stars, paper planes, tiny formulas).
-class _Doodles extends StatelessWidget {
-  const _Doodles();
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _DoodlePainter(context.pal.ink.withValues(alpha: 0.05)));
-}
-
-class _DoodlePainter extends CustomPainter {
-  _DoodlePainter(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    const tile = 140.0;
-    for (var y = 0.0; y < size.height + tile; y += tile) {
-      for (var x = 0.0; x < size.width + tile; x += tile) {
-        final odd = ((x + y) / tile).round().isOdd;
-        canvas.save();
-        canvas.translate(x, y);
-        // Star.
-        final star = Path();
-        for (var k = 0; k < 10; k++) {
-          final r = k.isEven ? 9.0 : 4.0;
-          final a = -math.pi / 2 + k * math.pi / 5;
-          final pt = Offset(24 + r * math.cos(a), 26 + r * math.sin(a));
-          k == 0 ? star.moveTo(pt.dx, pt.dy) : star.lineTo(pt.dx, pt.dy);
-        }
-        canvas.drawPath(star..close(), paint);
-        // Paper plane.
-        canvas.drawPath(Path()
-          ..moveTo(78, 30)
-          ..lineTo(104, 20)
-          ..lineTo(90, 44)
-          ..lineTo(86, 34)
-          ..close(), paint);
-        // Little wave and a circle, alternating with a squiggly integral sign.
-        if (odd) {
-          canvas.drawPath(Path()
-            ..moveTo(20, 96)
-            ..cubicTo(30, 84, 40, 108, 50, 96)
-            ..cubicTo(60, 84, 70, 108, 80, 96), paint);
-        } else {
-          canvas.drawPath(Path()
-            ..moveTo(36, 112)
-            ..cubicTo(30, 116, 28, 108, 34, 100)
-            ..cubicTo(40, 90, 36, 80, 42, 76)
-            ..cubicTo(48, 72, 50, 78, 46, 80), paint);
-        }
-        canvas.drawCircle(const Offset(112, 96), 6, paint);
-        canvas.restore();
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DoodlePainter o) => o.color != color;
 }

@@ -107,7 +107,7 @@ void main() {
     await finish(tester, d);
   });
 
-  testWidgets('double tap is a heart; the menu reaction replaces it', (tester) async {
+  testWidgets('double tap leaves the quick reaction (👍); the menu reaction replaces it', (tester) async {
     final d = Duo();
     d.them.send('look at this');
     await tester.pump();
@@ -117,7 +117,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.textContaining('look at this', findRichText: true));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(d.me.byId(id)!.myReaction, '❤️');
+    expect(d.me.byId(id)!.myReaction, '👍');
     expect(find.byKey(ValueKey('reactions-$id')), findsOneWidget);
     await tester.longPress(find.textContaining('look at this', findRichText: true));
     await tester.pump(const Duration(milliseconds: 300));

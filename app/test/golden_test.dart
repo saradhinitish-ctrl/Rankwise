@@ -229,7 +229,7 @@ void main() {
     await at(0, 22, 46);
     me.send('ohhh that works');
     await at(0, 22, 46);
-    them.react(them.lines.last.id, '❤️');
+    them.react(them.lines.last.id, '😂');
     await at(1, 20, 2);
     them.send('good morning nerd ☀️');
     await at(1, 20, 3);

@@ -65,6 +65,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/grain.png
+    - assets/room/
     - assets/content/
   fonts:
     - family: Nunito
@@ -79,3 +80,17 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono.ttf
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader-Regular.ttf
+        - asset: assets/fonts/Newsreader-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Newsreader-Italic.ttf
+          style: italic
+    - family: NanumPen
+      fonts:
+        - asset: assets/fonts/NanumPenScript-Regular.ttf
+    - family: CourierPrime
+      fonts:
+        - asset: assets/fonts/CourierPrime-Bold.ttf
+          weight: 700

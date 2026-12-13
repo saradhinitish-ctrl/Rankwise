@@ -56,3 +56,33 @@
 - **Spec conflicts**: 11.8 asks for a "Message" placeholder and "This message was deleted", while 7.1 bans "message" in binary strings. Resolved by keeping those strings XOR-encoded in `words.g.dart` and decoding them only when shown. Bubble radius uses the `lg` token (20), not the 18 written in 11.2.
 - **Not built yet (6b)**: floating date pill while scrolling, ⌘↑/⌘↓ selection and ⌘E, hover actions, message Info, pin and star, forward, multi-select, link previews, disappearing and scheduled messages, sounds, the partner info sheet, the protected clipboard flow (16.2; Copy uses the plain clipboard for now). Media (photos, voice, GIFs, video) is phase 11. The conversation isn't wired to the mailbox Messenger yet; it connects through `Link` when pairing (phase 7) creates the peers.
 - **Leaks still to rename**: `PinKind.room`, the `'room'` key-derivation label (changing it changes test vectors), `Messenger`/`MessageStore`/`Msg` class names (to be covered by `--obfuscate` builds and renames in the leak pass), and `roomSecretKeys`.
+
+## Room redesign: the scrapbook look (Kira's direction)
+
+Kira rejected the spec's Room look (5.10: doodle wallpaper, gradient bubbles, keycap send) and then two redesigns: a purple "Notebook Pop" pass, and a scrapbook with hearts and pink. Kira approved this crafted mockup: `docs/review/directions/b3_crafted.png`. These are deviations from the spec, all at Kira's direction:
+
+- **Look.** Notes on a kraft board:
+  - Her lines are cream laid paper; mine are dark card with flecks.
+  - Every note has torn, deckled edges, a tilt of up to 1.3° and sometimes a strip of tape, all seeded from the line's timestamp so they never change.
+  - Times are date-stamped in eroded ink, in the same 12-hour format as before.
+  - The day is written on washi tape, the header is a torn paper strip holding a taped polaroid, and the composer is a torn paper slip.
+  - Send is a rubber stamp. It keeps the `send` and `send-idle` keys.
+  - Night is the same desk under a lamp.
+- **No love symbols.** There are no hearts, no pink and no counters. The jump button's "heart dot" is now a small rust dot.
+  - Double tap now leaves 👍, not ❤️. ❤️ stays in the menu as the last choice. The test that checked double tap → ❤️ now checks double tap → 👍; only the expected emoji changed, not the coverage.
+  - The green presence dot is gone. Presence is the pen-written subtitle.
+- **Motion.**
+  - Her notes drop and settle on `receive`; mine slide up out of the slip on `send`.
+  - The stamp presses into the paper.
+  - Reactions are pressed on as die-cut stickers on `reactionPop`.
+  - "writing" is drawn by a pencil.
+  - Under Reduce Motion everything only fades.
+  - Increase Contrast drops the textures and the tears.
+- **New fonts (OFL, licences in `assets/fonts`):** Newsreader (body), Nanum Pen Script (margin hand), Courier Prime Bold (stamped times).
+- **New textures:** `assets/room/{board,tooth,flecks,ink}.png`, 256 px seamless tiles rendered by `tools/make_room_textures.js` from SVG turbulence filters.
+- **The Room palette lives in Dart** (`RoomPalette` in `lib/ui/margin/room_art.dart`), not in `tokens.json`, because it is private to the Room.
+- **Emoji:** emoji inside text are split into colour-emoji spans, because Newsreader has its own black ☀ and ❤ glyphs.
+
+## Devices per person: 3 (spec says 6)
+
+Kira asked for up to three linked devices per person. This will be applied in phase 7 (pairing).

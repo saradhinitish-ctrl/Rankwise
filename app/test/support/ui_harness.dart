@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/practice/content.dart';
+import 'package:rankwise/ui/margin/room_art.dart' show RoomTextures;
 import 'package:rankwise/ui/widgets/paper.dart';
 
 bool _fontsLoaded = false;
@@ -23,6 +24,9 @@ Future<void> loadAppFonts() async {
   await family('Inter', ['assets/fonts/Inter.ttf']);
   await family('Kalam', ['assets/fonts/Kalam-Regular.ttf']);
   await family('JetBrainsMono', ['assets/fonts/JetBrainsMono.ttf']);
+  await family('Newsreader', ['assets/fonts/Newsreader-Regular.ttf', 'assets/fonts/Newsreader-Medium.ttf', 'assets/fonts/Newsreader-Italic.ttf']);
+  await family('NanumPen', ['assets/fonts/NanumPenScript-Regular.ttf']);
+  await family('CourierPrime', ['assets/fonts/CourierPrime-Bold.ttf']);
   await family('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
   // The emoji font the Android system provides; goldens use the copy shipped with the Flutter engine or the OS.
   for (final path in ['/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf']) {
@@ -58,7 +62,10 @@ Content loadContent() => _content ??= Content.parse(
     );
 
 Future<void> loadGrain(WidgetTester tester) async {
-  await tester.runAsync(() => Grain.load());
+  await tester.runAsync(() async {
+    await Grain.load();
+    await RoomTextures.load();
+  });
 }
 
 String _packageRoot(String name) {
