@@ -6,10 +6,8 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const svg = fs.readFileSync(path.join(root, 'shared/design/icon.svg'), 'utf8');
 
-// The adaptive-icon foreground: the keycap, R, swipe and star, scaled into the 66/108 safe zone, no background.
-const fg = svg
-  .replace(/<g clip-path="url\(#sq\)">[\s\S]*?<\/g>\s*<rect x="100"[^>]*\/>/, '<path d="M262 742l500-26 9 78-500 26z" fill="#FFB627"/>')
-  .replace('viewBox="0 0 1024 1024"', 'viewBox="-160 -160 1344 1344"');
+// The adaptive-icon foreground: the foil R and its rules inside the 66/108 safe zone; the cloth is the background colour.
+const fg = fs.readFileSync(path.join(root, 'shared/design/icon_fg.svg'), 'utf8');
 
 async function render(page, markup, size, out) {
   await page.setViewportSize({ width: size, height: size });
