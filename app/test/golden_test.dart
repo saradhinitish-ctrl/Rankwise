@@ -336,4 +336,85 @@ void main() {
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/health_page.png'));
     s.dispose();
   });
+
+  // Phones (Kira's ask): every Practice screen at a real Android size, so the phone layout is reviewed on its own.
+  const phone = Size(412, 915);
+  for (final (section, night, name) in [
+    (Section.chapters, false, 'phone_chapters_day'), (Section.formulas, true, 'phone_formulas_night'),
+    (Section.tests, false, 'phone_tests_day'), (Section.practice, false, 'phone_practice_day'),
+    (Section.settings, false, 'phone_settings_day'),
+  ]) {
+    testWidgets(name, (tester) async {
+      await shot(tester, phone, RankwiseApp(content: loadContent(), appearance: night ? Appearance.night : Appearance.day, now: now, initial: section), name);
+    });
+  }
+
+  testWidgets('phone_today_night', (tester) async {
+    await shot(tester, phone, RankwiseApp(content: loadContent(), appearance: Appearance.night, now: now), 'phone_today_night');
+  });
+
+  testWidgets('phone_question_day', (tester) async {
+    final c = loadContent();
+    final q = c.questions.firstWhere((q) => q.id == 'phy-rotational-motion-03');
+    await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.day, now: now));
+    tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Rotational Motion', [q, ...c.forUnit(q.unit).where((x) => x.id != q.id)], 'practice');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_question_day.png'));
+  });
+
+  testWidgets('phone_question_night (numerical, wrong, solution open)', (tester) async {
+    final c = loadContent();
+    final q = c.questions.firstWhere((q) => q.id == 'phy-thermodynamics-03');
+    await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.night, now: now));
+    tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Thermodynamics', [q], 'practice');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(find.byKey(const ValueKey('answer-field')), '1500');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('check')));
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.ensureVisible(find.byKey(const ValueKey('solution')));
+    await tester.tap(find.byKey(const ValueKey('solution')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_question_night.png'));
+  });
+
+  testWidgets('phone_mock_cbt_day', (tester) async {
+    final c = loadContent();
+    await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.day, now: now, initial: Section.tests));
+    final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
+    shell.startMock(shell.mocks.papers.first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('mock-option-1')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_mock_cbt_day.png'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('phone_mock_result_day', (tester) async {
+    final c = loadContent();
+    await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.day, now: now, initial: Section.tests));
+    final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
+    final paper = shell.mocks.papers.first;
+    final answers = [for (var i = 0; i < paper.questions.length; i++) i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer!) : '${paper.questions[i].options!.correct}')];
+    shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 90000]));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_mock_result_day.png'));
+  });
+
+  testWidgets('phone_stats_day', (tester) async {
+    final repo = await seeded(tester);
+    await mount(tester, phone, RankwiseApp(content: loadContent(), repo: repo, appearance: Appearance.day, now: now, initial: Section.stats));
+    await settle(tester);
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_stats_day.png'));
+  });
+
+  testWidgets('phone_bookmarks_day', (tester) async {
+    final repo = await seeded(tester);
+    await mount(tester, phone, RankwiseApp(content: loadContent(), repo: repo, appearance: Appearance.day, now: now, initial: Section.bookmarks));
+    await settle(tester);
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_bookmarks_day.png'));
+  });
 }

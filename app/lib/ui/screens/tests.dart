@@ -499,29 +499,37 @@ class MockResultScreen extends StatelessWidget {
       Text('By subject', style: t.title2),
       const SizedBox(height: 12),
       for (final s in result.subjects)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(children: [
-            SizedBox(width: 120, child: Text(s.name, style: t.bodyEmph)),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: SizedBox(
-                  height: 8,
-                  child: Stack(children: [
-                    Container(color: p.paperSunken),
-                    FractionallySizedBox(widthFactor: (s.score / s.max).clamp(0.0, 1.0), child: Container(color: p.mint500)),
+        Builder(builder: (context) {
+          // Phones: the score line goes under the bar instead of beside it.
+          final narrow = MediaQuery.sizeOf(context).width < 600;
+          final bar = ClipRRect(
+            borderRadius: BorderRadius.circular(1),
+            child: SizedBox(
+              height: 6,
+              child: Stack(children: [
+                Container(color: p.paperSunken),
+                FractionallySizedBox(widthFactor: (s.score / s.max).clamp(0.0, 1.0), child: Container(color: p.mintText.withValues(alpha: 0.8))),
+              ]),
+            ),
+          );
+          final line = Text('${s.score}/${s.max} · ${s.correct} right · ${s.wrong} wrong · ${s.left} left',
+              style: t.callout, textAlign: narrow ? TextAlign.start : TextAlign.end);
+          return Padding(
+            padding: EdgeInsets.only(bottom: narrow ? 14 : 10),
+            child: narrow
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [SizedBox(width: 110, child: Text(s.name, style: t.bodyEmph)), Expanded(child: bar)]),
+                    const SizedBox(height: 4),
+                    line,
+                  ])
+                : Row(children: [
+                    SizedBox(width: 120, child: Text(s.name, style: t.bodyEmph)),
+                    Expanded(child: bar),
+                    const SizedBox(width: 12),
+                    SizedBox(width: 280, child: line),
                   ]),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 280,
-              child: Text('${s.score}/${s.max} · ${s.correct} right · ${s.wrong} wrong · ${s.left} left', style: t.callout, textAlign: TextAlign.end),
-            ),
-          ]),
-        ),
+          );
+        }),
       const SizedBox(height: 20),
       if (onDone != null) Align(alignment: Alignment.centerLeft, child: Keycap(key: const ValueKey('result-done'), label: 'Done', size: Keycaps.m, onPressed: onDone)),
     ]);

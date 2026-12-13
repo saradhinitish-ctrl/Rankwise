@@ -62,26 +62,28 @@ class _StatsScreenState extends State<StatsScreen> {
     }
     final rw = context.rw;
     final t = rw.type;
-    Widget tile(String label, String value) => Expanded(
-          child: RwCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: t.aside),
-              const SizedBox(height: 4),
-              Text(value, style: t.title1),
-            ]),
-          ),
+    // Four figures in a row on a desk; two by two on a phone.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    Widget tile(String label, String value) => RwCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: t.aside, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 4),
+            Text(value, style: t.title1, maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
+          ]),
         );
-    return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    final tiles = [
+      tile('Questions solved', '${s.solved}'),
+      tile('Accuracy', '${(s.accuracy * 100).round()}%'),
+      tile('Time spent', _duration(s.timeMs)),
+      tile('Days practised', '${s.days}'),
+    ];
+    return ListView(padding: narrow ? const EdgeInsets.fromLTRB(16, 20, 16, 32) : const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
       const PageHead('Stats', standfirst: 'Every figure here comes from questions you actually answered.'),
-      Row(children: [
-        tile('Questions solved', '${s.solved}'),
-        const SizedBox(width: 12),
-        tile('Accuracy', '${(s.accuracy * 100).round()}%'),
-        const SizedBox(width: 12),
-        tile('Time spent', _duration(s.timeMs)),
-        const SizedBox(width: 12),
-        tile('Days practised', '${s.days}'),
-      ]),
+      LayoutBuilder(builder: (context, c) {
+        final per = narrow ? 2 : 4;
+        final w = (c.maxWidth - 12 * (per - 1)) / per;
+        return Wrap(spacing: 12, runSpacing: 12, children: [for (final x in tiles) SizedBox(width: w, child: x)]);
+      }),
       const SizedBox(height: 24),
       Text('Daily questions', style: t.figure(24)),
       const SizedBox(height: 12),

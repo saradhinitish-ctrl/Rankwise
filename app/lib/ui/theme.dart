@@ -67,8 +67,8 @@ class RwType {
 
   TextStyle _s(TypeToken t, String family, {Color? color}) => TextStyle(
         fontFamily: family,
-        // Emoji come from the system font on each platform (Apple Color Emoji, Noto Color Emoji on Android).
-        fontFamilyFallback: const ['Apple Color Emoji', 'Noto Color Emoji'],
+        // Fell lacks a few symbols (−, →, ←); Caslon has them. Then mono for the rest (✓), then the system emoji font.
+        fontFamilyFallback: const [RwFonts.body, RwFonts.mono, 'Apple Color Emoji', 'Noto Color Emoji'],
         fontSize: t.size * scale,
         height: t.lineHeight / t.size,
         letterSpacing: t.tracking,

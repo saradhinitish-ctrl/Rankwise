@@ -369,16 +369,40 @@ class QuestionViewState extends State<QuestionView> {
       _ => const SizedBox.shrink(),
     };
 
+    // Phones get the whole width: the card's ruled margin and the wide padding are for desks (Kira: phones must not
+    // look like a shrunk laptop).
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final buttons = <Widget>[
+      if (!done)
+        Keycap(
+          key: const ValueKey('check'),
+          label: 'Check',
+          size: Keycaps.l,
+          loading: phase == CheckPhase.checking,
+          onPressed: _canCheck ? check : null,
+          onHold: q.isNumerical && widget.onEntry != null ? entry : null,
+          onLongHold: q.isNumerical && widget.onEntry != null ? () => entry(reset: true) : null,
+        )
+      else ...[
+        Keycap(key: const ValueKey('next'), label: 'Next', size: Keycaps.l, onPressed: () => widget.onNext?.call(phase == CheckPhase.correct)),
+        Keycap(
+          key: const ValueKey('solution'),
+          label: showSolution ? 'Hide solution' : 'Show solution',
+          tone: KeycapTone.secondary,
+          onPressed: () => setState(() => showSolution = !showSolution),
+        ),
+      ],
+    ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 40),
+      padding: narrow ? const EdgeInsets.fromLTRB(12, 12, 12, 32) : const EdgeInsets.fromLTRB(32, 24, 32, 40),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (widget.sessionTitle != null) ...[Text(widget.sessionTitle!, style: t.title2), const SizedBox(height: 12)],
             RwCard(
-              ruled: true,
-              padding: const EdgeInsets.fromLTRB(60, 16, 24, 24),
+              ruled: !narrow,
+              padding: narrow ? const EdgeInsets.fromLTRB(16, 14, 16, 20) : const EdgeInsets.fromLTRB(60, 16, 24, 24),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 header,
                 const SizedBox(height: 16),
@@ -386,30 +410,15 @@ class QuestionViewState extends State<QuestionView> {
                 const SizedBox(height: 20),
                 answerArea,
                 const SizedBox(height: 16),
-                Row(children: [
-                  if (!done)
-                    Keycap(
-                      key: const ValueKey('check'),
-                      label: 'Check',
-                      size: Keycaps.l,
-                      loading: phase == CheckPhase.checking,
-                      onPressed: _canCheck ? check : null,
-                      onHold: q.isNumerical && widget.onEntry != null ? entry : null,
-                      onLongHold: q.isNumerical && widget.onEntry != null ? () => entry(reset: true) : null,
-                    )
-                  else ...[
-                    Keycap(key: const ValueKey('next'), label: 'Next', size: Keycaps.l, onPressed: () => widget.onNext?.call(phase == CheckPhase.correct)),
-                    const SizedBox(width: 12),
-                    Keycap(
-                      key: const ValueKey('solution'),
-                      label: showSolution ? 'Hide solution' : 'Show solution',
-                      tone: KeycapTone.secondary,
-                      onPressed: () => setState(() => showSolution = !showSolution),
-                    ),
-                  ],
-                  const SizedBox(width: 16),
-                  Expanded(child: feedback),
-                ]),
+                if (narrow) ...[
+                  Wrap(spacing: 12, runSpacing: 12, children: buttons),
+                  if (phase == CheckPhase.correct || phase == CheckPhase.wrong) ...[const SizedBox(height: 14), feedback],
+                ] else
+                  Row(children: [
+                    for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(width: 12), b],
+                    const SizedBox(width: 16),
+                    Expanded(child: feedback),
+                  ]),
                 if (showSolution) ...[
                   const SizedBox(height: 20),
                   Align(alignment: Alignment.centerLeft, child: Highlight(active: true, instant: true, hue: Hue.mint, child: Text('Solution', style: t.figure(24)))),

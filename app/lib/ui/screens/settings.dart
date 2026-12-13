@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../design/tokens.g.dart';
 import '../theme.dart';
@@ -54,56 +55,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = widget.reminderMinute;
     final set = widget.onReminderMinute!;
     return row('Study reminder', m == null ? 'Off' : 'Every day at ${clock(m)}', Row(mainAxisSize: MainAxisSize.min, children: [
-      Keycap(key: const ValueKey('reminder-earlier'), label: '−', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Earlier reminder',
+      Keycap(key: const ValueKey('reminder-earlier'), icon: Icons.remove_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Earlier reminder',
           onPressed: m != null && m >= 30 ? () => set(m - 30) : null),
       const SizedBox(width: 8),
-      Keycap(key: const ValueKey('reminder-later'), label: '+', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Later reminder',
+      Keycap(key: const ValueKey('reminder-later'), icon: Icons.add_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Later reminder',
           onPressed: m != null && m <= 23 * 60 ? () => set(m + 30) : null),
       const SizedBox(width: 8),
       Keycap(key: const ValueKey('reminder-toggle'), label: m == null ? 'Turn on' : 'Off', size: Keycaps.s,
-          tone: m == null ? KeycapTone.sky : KeycapTone.secondary, onPressed: () => set(m == null ? 18 * 60 : null)),
+          tone: m == null ? KeycapTone.primary : KeycapTone.secondary, onPressed: () => set(m == null ? 18 * 60 : null)),
     ]));
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.type;
-    Widget row(String title, String sub, Widget trailing) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: t.bodyEmph),
-              Text(sub, style: t.callout),
-            ])),
-            trailing,
-          ]),
-        );
+    // Phones: the controls sit under their label instead of squeezing it into a narrow column.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    Widget row(String title, String sub, Widget trailing) {
+      final label = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: t.bodyEmph),
+        Text(sub, style: t.callout),
+      ]);
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: narrow ? 10 : 8),
+        child: narrow
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label, const SizedBox(height: 10), trailing])
+            : Row(children: [Expanded(child: label), trailing]),
+      );
+    }
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(40, 32, 40, 40),
+      padding: narrow ? const EdgeInsets.fromLTRB(16, 20, 16, 32) : const EdgeInsets.fromLTRB(40, 32, 40, 40),
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const PageHead('Settings'),
             RwCard(
-              child: Column(children: [
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 row('Appearance', 'Practice follows this everywhere.', Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final (a, label) in [(Appearance.system, 'Match system'), (Appearance.day, 'Day'), (Appearance.night, 'Night')]) ...[
-                    const SizedBox(width: 8),
+                  for (final (i, (a, label)) in [(Appearance.system, 'Match system'), (Appearance.day, 'Day'), (Appearance.night, 'Night')].indexed) ...[
+                    if (i > 0 || !narrow) const SizedBox(width: 8),
                     Keycap(
                       label: label,
                       size: Keycaps.s,
-                      tone: widget.appearance == a ? KeycapTone.sky : KeycapTone.secondary,
+                      tone: widget.appearance == a ? KeycapTone.primary : KeycapTone.secondary,
                       onPressed: () => widget.onAppearance(a),
                     ),
                   ],
                 ])),
                 row('Daily goal', '${widget.dailyGoal} questions a day', Row(mainAxisSize: MainAxisSize.min, children: [
-                  Keycap(label: '−', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Lower daily goal',
+                  Keycap(icon: Icons.remove_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Lower daily goal',
                       onPressed: widget.dailyGoal > 5 ? () => widget.onDailyGoal(widget.dailyGoal - 5) : null),
                   const SizedBox(width: 8),
-                  Keycap(label: '+', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Raise daily goal',
+                  Keycap(icon: Icons.add_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Raise daily goal',
                       onPressed: widget.dailyGoal < 100 ? () => widget.onDailyGoal(widget.dailyGoal + 5) : null),
                 ])),
                 if (widget.onReminderMinute != null) _reminderRow(row),
@@ -127,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 4),
                 Text('Your progress stays on your devices. Sync uses Google Firebase.', style: t.callout),
                 const SizedBox(height: 4),
-                Text('Fonts: Nunito, Inter, Kalam, JetBrains Mono (SIL Open Font License).', style: t.callout),
+                Text('Fonts: IM Fell English, Libre Caslon Text, Reenie Beanie, JetBrains Mono (SIL Open Font License).', style: t.callout),
                 if (widget.diagnostics.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Keycap(key: const ValueKey('app-diagnostics'), label: _diag ? 'Hide app diagnostics' : 'App diagnostics', size: Keycaps.s,
