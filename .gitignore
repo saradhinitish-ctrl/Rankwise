@@ -8,3 +8,4 @@ local.properties
 app/config/firebase.local.json
 .firebase/
 *.log
+shared/firebase/*-debug.log

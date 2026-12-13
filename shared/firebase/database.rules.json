@@ -1,0 +1,118 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "u": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "progress": { ".validate": "newData.isString() && newData.val().length < 200000" },
+        "$other": { ".validate": false }
+      }
+    },
+    "p": {
+      "$pid": {
+        ".write": "auth != null && !newData.exists() && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+        "n": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          ".write": "auth != null && (root.child('p').child($pid).child('k').child(auth.uid).exists() || newData.parent().child('k').child(auth.uid).exists())",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12"
+        },
+        "R": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$slot": {
+            ".write": "auth != null && !data.exists() && newData.exists() && ($slot === 'a' || $slot === 'b') && newData.parent().parent().child('k').child(auth.uid).exists()",
+            ".validate": "newData.isString() && newData.val().length === 64 && newData.val() !== newData.parent().child($slot === 'a' ? 'b' : 'a').val()"
+          }
+        },
+        "k": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && ((!data.exists() && newData.exists() && auth.uid === $uid && root.child('i').child(newData.child('i').val()).child('p').val() === $pid && root.child('i').child(newData.child('i').val()).child('e').val() > now && (root.child('p').child($pid).child('n').exists() ? root.child('p').child($pid).child('n').val() : 0) < 12 && newData.parent().parent().child('n').val() === (root.child('p').child($pid).child('n').exists() ? root.child('p').child($pid).child('n').val() : 0) + 1 && (newData.parent().parent().child('R').child('a').val() === newData.child('r').val() || newData.parent().parent().child('R').child('b').val() === newData.child('r').val())) || (data.exists() && !newData.exists() && (auth.uid === $uid || root.child('p').child($pid).child('k').child(auth.uid).exists())))",
+            ".validate": "newData.hasChildren(['c', 'r', 'i']) && newData.child('c').isString() && newData.child('c').val().length < 4000 && newData.child('r').isString() && newData.child('r').val().length === 64 && newData.child('i').isString() && newData.child('i').val().length < 64",
+            "c": {}, "r": {}, "i": {},
+            "$other": { ".validate": false }
+          }
+        },
+        "d": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".validate": "newData.isString() && newData.val().length < 2000"
+          }
+        },
+        "m": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            "$pushId": {
+              ".write": "auth != null && ((!data.exists() && newData.exists() && root.child('p').child($pid).child('k').child(auth.uid).exists() && root.child('p').child($pid).child('k').child($uid).exists()) || (auth.uid === $uid && data.exists() && !newData.exists()))",
+              ".validate": "newData.hasChildren(['b', 't']) && newData.child('b').isString() && newData.child('b').val().length < 1000000 && newData.child('t').val() === now",
+              "b": {}, "t": {},
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "c": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren() && newData.val() !== null"
+          }
+        },
+        "o": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".validate": "!newData.exists() || (newData.hasChildren(['s', 't']) && newData.child('s').isNumber() && newData.child('s').val() >= 0 && newData.child('s').val() <= 3 && newData.child('t').val() <= now + 60000)",
+            "s": {}, "t": {},
+            "$other": { ".validate": false }
+          }
+        },
+        "y": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".validate": "!newData.exists() || newData.isNumber()"
+          }
+        },
+        "s": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            "$pushId": {
+              ".write": "auth != null && ((!data.exists() && newData.exists() && root.child('p').child($pid).child('k').child(auth.uid).exists() && root.child('p').child($pid).child('k').child($uid).exists()) || (auth.uid === $uid && data.exists() && !newData.exists()))",
+              ".validate": "newData.isString() && newData.val().length < 20000"
+            }
+          }
+        },
+        "f": {
+          "$blobId": {
+            ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            "$n": {
+              ".write": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+              ".validate": "!newData.exists() || (newData.hasChildren(['b', 't']) && newData.child('b').isString() && newData.child('b').val().length < 400000)",
+              "b": {}, "t": {},
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "w": {
+      "$pid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.exists() && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+        ".validate": "newData.isString() && newData.val().length < 4000"
+      }
+    },
+    "i": {
+      "$iid": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('p').isString() && newData.child('e').isNumber() && newData.child('e').val() > now && newData.child('e').val() <= now + 600000 && (!root.child('p').child(newData.child('p').val()).exists() || root.child('p').child(newData.child('p').val()).child('k').child(auth.uid).exists())) || (data.exists() && !newData.exists()))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['p', 'e']) && newData.child('p').isString() && newData.child('p').val().length < 64)",
+        "p": {}, "e": {},
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
