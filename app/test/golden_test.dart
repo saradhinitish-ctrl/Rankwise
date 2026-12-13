@@ -18,6 +18,8 @@ import 'package:rankwise/ui/theme.dart';
 import 'package:rankwise/ui/widgets/paper.dart';
 
 import 'support/ui_harness.dart';
+import 'package:rankwise/health/health.dart';
+import 'package:rankwise/health/report.dart' show label;
 
 /// Snapshot tests (5.12 item 13): the design sheet and the main Practice screens in Day and Night.
 /// The PNGs are copied to docs/review/ by tools/export_review.sh. Regenerate deliberately with --update-goldens.
@@ -305,4 +307,33 @@ void main() {
       s.dispose();
     });
   }
+
+  // Health (24.2): four devices, one amber and one red problem, the delivery cell opened.
+  testWidgets('health_page', (tester) async {
+    final at = DateTime(2026, 12, 13, 21, 12);
+    Health dev(String id, String platform) => Health(deviceId: id, platform: platform, version: '1.4.2', clock: () => at);
+    final mac = dev('a', 'macos'), phone = dev('b', 'android'), herMac = dev('c', 'macos'), herPhone = dev('d', 'android');
+    for (final h in [mac, phone, herMac, herPhone]) {
+      for (final p in [Part.firebase, Part.delivery, Part.decryption, Part.order, Part.notices, Part.history, Part.database, Part.performance]) {
+        h.ok(p);
+      }
+    }
+    herPhone.report(HCode.ntf008);
+    herPhone.report(HCode.dlv002, level: Level.amber, ctx: {'lagMs': 21000});
+    phone.report(HCode.prf017, ctx: {'ms': 2300});
+    final s = DeskSession(dir: Directory.systemTemp, key: Uint8List(32), config: null, health: mac);
+    final ds = label([(d: mac.snapshot(), mine: true), (d: phone.snapshot(), mine: true), (d: herMac.snapshot(), mine: false), (d: herPhone.snapshot(), mine: false)]);
+    await mount(tester, const Size(900, 1100), MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: (context, c) => RwScope(night: false, child: c!),
+      home: DeskHost(session: s, onLock: () {}),
+    ));
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(PageRouteBuilder<void>(opaque: false, pageBuilder: (c, a, b) => HealthPage(session: s, devices: () => ds, now: () => at)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cell-notices-3')));
+    await tester.pumpAndSettle();
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/health_page.png'));
+    s.dispose();
+  });
 }

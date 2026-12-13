@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
@@ -261,6 +262,12 @@ class PracticeShellState extends State<PracticeShell> {
           },
           onOpenDesignSheet: () => setState(() => designSheet = true),
           reminderMinute: reminderMinute,
+          diagnostics: [
+            ('Content pack', '${widget.content.questions.length} questions · ${widget.content.units.length} chapters · ${mocks.papers.length} mock tests'),
+            ('Progress', widget.repo == null ? 'Not saved (preview)' : 'Saved on this device'),
+            ('Study reminder', reminderMinute == null ? 'Off' : 'On, ${SettingsScreen.clockText(reminderMinute!)}'),
+            ('Version', '$appVersion · ${Platform.isAndroid ? 'Android' : 'macOS'} ${Platform.operatingSystemVersion}'),
+          ],
           onReminderMinute: (m) {
             setState(() => reminderMinute = m);
             widget.repo?.db.setSetting('reminderTime', m == null ? '' : '$m');

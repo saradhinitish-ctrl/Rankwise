@@ -11,4 +11,6 @@ if [ -d app/test ] && ls app/test/*.dart >/dev/null 2>&1; then echo "== vectors 
 if [ -d shared/firebase/tests ] && [ -f shared/firebase/package.json ]; then echo "== rules tests =="; (cd shared/firebase && npm test --silent); echo "== sync tests (emulators, 10,002 messages) =="; (cd shared/firebase && npm run test:sync --silent); fi
 if [ -f tools/verify_questions.py ]; then echo "== strings scan (7.1) =="; python3 tools/strings_scan.py | tail -1
   echo "== questions =="; python3 tools/verify_questions.py; fi
+echo "== health codes (24.6) =="; python3 tools/health_codes.py
+echo "== health report schema (24.8) =="; python3 tools/validate_health.py app/build/health/*.json
 echo "ALL CHECKS PASSED"

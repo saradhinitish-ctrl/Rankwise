@@ -19,6 +19,8 @@ import '../sync/watch.dart';
 import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
+import '../health/health.dart';
+import '../health/report.dart' show Labelled, label;
 
 /// A small file sealed with the database key (ChaCha20-Poly1305, fresh nonce per write, 13).
 class SealedFile {
@@ -76,7 +78,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 /// Everything behind the private area once it is unlocked: pairing, the device list, and the live conversation.
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
-      this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything});
+      this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health});
 
   final Directory dir;
   final Uint8List key;
@@ -97,6 +99,9 @@ class DeskSession extends ChangeNotifier {
   final Future<void> Function()? onEraseEverything;
   WatchRecord? watch;
 
+  /// This device's health recorder (24); its log is kept sealed in the private folder as `h.bin`.
+  final Health? health;
+
   DeskStep step = DeskStep.welcome;
   PairState? state;
   String? code, error;
@@ -115,6 +120,7 @@ class DeskSession extends ChangeNotifier {
   SealedFile _file(String name) => SealedFile(File(p.join(dir.path, name)), key, name);
 
   Future<void> open() async {
+    final opening = Stopwatch()..start();
     if (config == null) {
       step = DeskStep.notConfigured;
       notifyListeners();
@@ -137,6 +143,7 @@ class DeskSession extends ChangeNotifier {
       if (step == DeskStep.ready) await _connect();
       _startPolling();
     }
+    health?.opened(opening.elapsed);
     notifyListeners();
   }
 
@@ -158,16 +165,34 @@ class DeskSession extends ChangeNotifier {
     error = null;
     try {
       await f();
+      _netOk();
     } on PairingException catch (e) {
       error = e.code;
     } on SocketException {
       error = 'offline';
+      _netDown();
     } on RtdbException {
       error = 'offline';
+      _netDown();
     } on AuthException {
       error = 'offline';
+      _netDown();
     }
     notifyListeners();
+  }
+
+  DateTime? _downSince;
+
+  /// NET-001: amber while reconnecting under 2 minutes, red after (24.2).
+  void _netDown() {
+    final since = _downSince ??= DateTime.now();
+    final d = DateTime.now().difference(since);
+    health?.report(HCode.net001, level: d < const Duration(minutes: 2) ? Level.amber : Level.red, ctx: {'ms': d.inMilliseconds});
+  }
+
+  void _netOk() {
+    _downSince = null;
+    health?.ok(Part.firebase);
   }
 
   // ---------------------------------------------------------------- pairing (10.1, 10.2)
@@ -297,9 +322,11 @@ class DeskSession extends ChangeNotifier {
         _poll = Timer.periodic(const Duration(seconds: 30), (_) => _poll1());
       }
       safety ??= step.index >= DeskStep.safety.index ? await _pairing!.safety(state!) : null;
+      _netOk();
       notifyListeners();
     } catch (_) {
       // Offline: try again on the next tick.
+      _netDown();
     }
   }
 
@@ -316,6 +343,7 @@ class DeskSession extends ChangeNotifier {
     final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
+    await _startHealth(m, l, s.deviceId);
     await t.restore();
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
@@ -327,6 +355,71 @@ class DeskSession extends ChangeNotifier {
   }
 
   String? _readMark;
+  Timer? _healthSave, _healthSend;
+  DateTime? _healthSentAt;
+
+  /// 24.3, 24.4: load the sealed log, mark what works, and share a summary with every linked device when it
+  /// changes, at most every 5 minutes.
+  Future<void> _startHealth(Messenger m, OpsLink l, String deviceId) async {
+    final h = health;
+    if (h == null) return;
+    h.deviceId = deviceId;
+    final saved = await _file('h.bin').read();
+    if (saved != null) h.load(saved);
+    m.health = h;
+    l.onHealth = (o) {
+      final d = DeviceHealth.fromWire(o);
+      if (d != null && members.any((x) => x.cert.deviceId == d.deviceId)) h.receive(d);
+    };
+    for (final part in [Part.firebase, Part.delivery, Part.decryption, Part.order, Part.history, Part.database]) {
+      h.ok(part);
+    }
+    h.addListener(_healthChanged);
+    _healthChanged();
+  }
+
+  void _healthChanged() {
+    if (_closed) return;
+    _healthSave ??= Timer(const Duration(seconds: 10), () {
+      _healthSave = null;
+      final h = health;
+      if (h != null && !_closed) unawaited(_file('h.bin').write(jsonEncode(h.toJson())).catchError((_) {}));
+    });
+    if (_healthSend != null) return;
+    final last = _healthSentAt;
+    final wait = last == null ? Duration.zero : const Duration(minutes: 5) - DateTime.now().difference(last);
+    _healthSend = Timer(wait.isNegative ? Duration.zero : wait, () {
+      _healthSend = null;
+      final h = health, l = _link;
+      if (h == null || l == null || _closed) return;
+      _healthSentAt = DateTime.now();
+      unawaited(l.sendHealth(h.snapshot().toWire()).catchError((_) {}));
+    });
+  }
+
+  /// The grid's columns (24.2): every linked device of both people, this one first.
+  List<Labelled> healthDevices() {
+    final h = health;
+    if (h == null) return const [];
+    final mine = myRootId;
+    final me = h.snapshot();
+    final rows = <({DeviceHealth d, bool mine})>[(d: me, mine: true)];
+    for (final m in members) {
+      if (m.cert.deviceId == me.deviceId) continue;
+      final d = h.peers[m.cert.deviceId] ??
+          DeviceHealth(deviceId: m.cert.deviceId, platform: m.platform ?? 'macos', version: m.version ?? '', at: m.lastActive ?? DateTime.now(), parts: const {});
+      rows.add((d: d, mine: m.rootId == mine));
+    }
+    rows.sort((a, b) => a.mine == b.mine ? 0 : (a.mine ? -1 : 1));
+    return label(rows);
+  }
+
+  /// The pair's id as a short hash (24.5: "random id hash only").
+  Future<String> pairHash() async {
+    final pid = state?.pid ?? '';
+    final d = await Prim.sha256(utf8.encode('rankwise-health|$pid'));
+    return [for (final b in d.take(8)) b.toRadixString(16).padLeft(2, '0')].join();
+  }
 
   /// The read cursor (spec 9: `c/{uid}`) holds only a time, never content. My other devices watch it to take
   /// back their pings once I have read here (14.3).
@@ -435,6 +528,9 @@ class DeskSession extends ChangeNotifier {
   void dispose() {
     _closed = true;
     _poll?.cancel();
+    _healthSend?.cancel();
+    _healthSave?.cancel();
+    health?.removeListener(_healthChanged);
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();

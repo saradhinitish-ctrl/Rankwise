@@ -143,3 +143,20 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   - If the removal does not finish, a neutral key `cacheCleanupPending` retries it at the next launch.
 - **Not done.** There is no Android dynamic-feature split (the area ships in the base APK). There is no Mac `.levelChange` haptic. The hold uses the standard haptic pulses, which do nothing on most Macs.
 - **Timing test.** "PIN engine work is the same for every outcome" now measures 9 interleaved rounds and takes the median for each outcome. The 1.5 limit is unchanged. Interleaving spreads load from other test files evenly; before, a load spike could land on one outcome. CI then passed twice in a row.
+
+## Phase 10: health
+
+- **Parts with nothing to measure yet.** Direct mode, media, presence, calls, updates and Firebase usage depend on later phases. They show a hollow dot ("no report yet") rather than a made-up green. "Crashes" also stays hollow until the first crash. After that it follows the spec rule: amber for 1 in 7 days, red for 2 or more.
+- **Fault injection.** `Faults.inject` and `--dart-define=RW_FAULTS=` record the code where the fault would be detected. They do not break the network or the files for real. Real detection is tested separately where it exists:
+  - delivery lag and decryption: the emulator suites
+  - DB-015: a corrupt log
+  - PRF-016 and PRF-017: the thresholds
+  - NTF-007: the permission check
+- **Storage.** The 14-day log (5 MB cap) is sealed in the private folder as `h.bin`. It is written only while the area is open, because the key exists only then. While the area is locked, events stay in memory and are saved the next time it opens, so events from a locked session that ends in a quit are lost. Every erase clears the log.
+- **Crash records.** A crash record keeps the error's type and up to 30 frames as `package:` paths with line numbers. It never keeps the error's message. The schema calls these fields `image` and `offset`. Native MetricKit and ApplicationExitInfo crash reports are not collected yet.
+- **Export.** The report goes to Downloads (or app documents), not to a folder picked by the user, to avoid adding a file-picker plugin. On Android only "Copy summary" is shown.
+  - The concealed clipboard uses `org.nspasteboard.ConcealedType` and `TransientType` on the Mac, and `EXTRA_IS_SENSITIVE` on Android.
+  - "Collect full report" is not built, because it needs direct mode.
+  - Model names are blank, since there is no device-info plugin.
+  - `buildUUID` comes from `--dart-define=RW_BUILD_UUID` (it is "dev" in debug builds).
+- **Labels.** Columns read "your Mac", "their phone" and so on. Device names someone typed never reach the report.

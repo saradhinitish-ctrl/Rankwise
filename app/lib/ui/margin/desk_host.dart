@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,9 @@ import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecora
 
 import '../../margin/desk_session.dart';
 import '../../margin/words.g.dart';
+import '../../health/export.dart';
+import '../../health/health.dart';
+import '../../health/report.dart';
 import '../../sync/pairing.dart';
 import 'desk_art.dart';
 import 'thread_view.dart';
@@ -449,6 +453,10 @@ class _DevicesState extends State<_Devices> {
                 ]),
                 if (s.watch!.cue == null) const _Body('No pings until you pick one.'),
               ],
+              if (s.health != null) ...[
+                const SizedBox(height: 18),
+                GestureDetector(key: const ValueKey('open-health'), onTap: () => showHealth(context, s), child: Text('Health →', style: t.script.copyWith(color: context.desk.icon))),
+              ],
               if (s.onEraseEverything != null) ...[
                 const SizedBox(height: 22),
                 const _Pen('erase'),
@@ -815,4 +823,221 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter o) => o.t != t;
+}
+
+
+// ---------------------------------------------------------------- health (24)
+
+Future<void> showHealth(BuildContext context, DeskSession s, {Future<String> Function(Map<String, Object?>, String)? write, Future<void> Function(String)? copy}) =>
+    Navigator.of(context).push(PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierColor: const Color(0x66000000),
+      pageBuilder: (c, a, b) => FadeTransition(opacity: a, child: HealthPage(session: s, write: write, copy: copy)),
+    ));
+
+/// Inks for the dots: pressed into the paper rather than traffic-light bright, and never the only signal (each
+/// cell also says its state to screen readers, and the detail names it in words).
+Color levelInk(Level l, DeskPalette p) => switch (l) {
+      Level.green => const Color(0xFF4F7A45),
+      Level.amber => const Color(0xFFC08A1E),
+      Level.red => p.rust,
+      Level.none => p.pencil.withValues(alpha: 0.35),
+    };
+
+String levelWord(Level l) => switch (l) { Level.green => 'fine', Level.amber => 'needs a look', Level.red => 'not working', Level.none => 'no report yet' };
+
+class HealthPage extends StatefulWidget {
+  const HealthPage({super.key, required this.session, this.write, this.copy, this.now, this.devices});
+  final DeskSession session;
+  final Future<String> Function(Map<String, Object?> json, String md)? write;
+  final Future<void> Function(String md)? copy;
+  final DateTime Function()? now;
+
+  /// Snapshot tests set the columns directly; the app reads them from the session.
+  final List<Labelled> Function()? devices;
+  @override
+  State<HealthPage> createState() => HealthPageState();
+}
+
+class HealthPageState extends State<HealthPage> {
+  ({int col, Part part})? picked;
+  String? note;
+
+  Health get h => widget.session.health!;
+
+  @override
+  void initState() {
+    super.initState();
+    h.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    h.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  Future<({Map<String, Object?> json, String md})> build0() async {
+    final j = reportJson(me: h, devices: (widget.devices ?? widget.session.healthDevices)(), pairHash: await widget.session.pairHash(), now: (widget.now ?? DateTime.now)());
+    return (json: j, md: reportMd(j));
+  }
+
+  static String _clock(DateTime t) {
+    final hh = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$hh:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'am' : 'pm'}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk, t = context.deskType;
+    final ds = (widget.devices ?? widget.session.healthDevices)();
+    final all = overall(ds);
+    final pick = picked;
+    Widget dot(Level l, {double size = 14}) => CustomPaint(size: Size.square(size), painter: _InkDot(levelInk(l, p), filled: l != Level.none));
+    final cell = pick == null || pick.col >= ds.length ? null : (d: ds[pick.col], s: ds[pick.col].d.parts[pick.part]);
+    final code = cell?.s?.lastCode == null ? null : HCode.byId(cell!.s!.lastCode!);
+    return GestureDetector(
+      onTap: () => Navigator.of(context).pop(),
+      behavior: HitTestBehavior.opaque,
+      child: Center(
+        child: GestureDetector(
+          onTap: () {},
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: SingleChildScrollView(child: _Note(seed: 17, children: [
+              const _Title('Health'),
+              Row(children: [
+                Semantics(label: 'Overall: ${levelWord(all)}', child: dot(all, size: 22)),
+                const SizedBox(width: 10),
+                Expanded(child: Text(verdict(ds), key: const ValueKey('health-verdict'), style: t.small.copyWith(fontSize: 17))),
+              ]),
+              const SizedBox(height: 16),
+              // The grid: one row per part, one column per device of both people.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Table(
+                  defaultColumnWidth: const IntrinsicColumnWidth(),
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  children: [
+                    TableRow(children: [
+                      const SizedBox(),
+                      for (final x in ds)
+                        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(x.label, style: t.script.copyWith(fontSize: 16))),
+                    ]),
+                    for (final part in Part.values)
+                      TableRow(children: [
+                        Padding(padding: const EdgeInsets.only(right: 10, top: 3, bottom: 3), child: Text(part.label, style: t.small.copyWith(fontSize: 13.5))),
+                        for (var i = 0; i < ds.length; i++)
+                          Semantics(
+                            button: true,
+                            label: '${part.label} on ${ds[i].label}: ${levelWord(ds[i].d.parts[part]?.level ?? Level.none)}',
+                            child: GestureDetector(
+                              key: ValueKey('cell-${part.name}-$i'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => picked = (col: i, part: part)),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                child: Center(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: pick?.col == i && pick?.part == part ? Border.all(color: p.ink, width: 1.2) : null,
+                                    ),
+                                    child: Padding(padding: const EdgeInsets.all(3), child: dot(ds[i].d.parts[part]?.level ?? Level.none)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ]),
+                  ],
+                ),
+              ),
+              if (pick != null && cell != null) ...[
+                const SizedBox(height: 14),
+                PaperSlip(
+                  key: const ValueKey('health-detail'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${pick.part.label} · ${cell.d.label}', style: t.script.copyWith(fontSize: 19)),
+                      const SizedBox(height: 4),
+                      Text(
+                        cell.s == null
+                            ? 'No report yet from this device.'
+                            : '${_upper(levelWord(cell.s!.level))} since ${_clock(cell.s!.since)}. ${cell.s!.count24h} in the last 24 h.',
+                        key: const ValueKey('health-status'),
+                        style: t.small,
+                      ),
+                      if (code != null) ...[
+                        const SizedBox(height: 6),
+                        Text('${code.id}: ${code.explain}', key: const ValueKey('health-code'), style: t.small),
+                        if (code.todo.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text('What to do: ${code.todo}', style: t.small.copyWith(fontStyle: FontStyle.italic)),
+                        ],
+                      ],
+                    ]),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(children: [
+                if (!Platform.isAndroid || widget.write != null) ...[
+                  Expanded(child: _Button(key: const ValueKey('health-export'), label: 'Export report', onTap: () async {
+                    final r = await build0();
+                    final path = await (widget.write ?? HealthExport.write)(r.json, r.md);
+                    if (mounted) setState(() => note = 'Saved $path and the .md beside it.');
+                  })),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: _Button(key: const ValueKey('health-copy'), label: 'Copy summary', dark: false, onTap: () async {
+                  final r = await build0();
+                  await (widget.copy ?? HealthExport.copy)(r.md);
+                  if (mounted) setState(() => note = 'Copied. It clears from the clipboard in a minute.');
+                })),
+              ]),
+              if (note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(note!, style: t.script.copyWith(fontSize: 17))),
+            ])),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _upper(String s) => s[0].toUpperCase() + s.substring(1);
+}
+
+/// A dot pressed with a pen: slightly uneven edge, ink pooled to one side.
+class _InkDot extends CustomPainter {
+  _InkDot(this.color, {required this.filled});
+  final Color color;
+  final bool filled;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.width / 2;
+    final path = Path();
+    for (var i = 0; i <= 24; i++) {
+      final a = i / 24 * 2 * math.pi;
+      final rr = r * (0.92 + 0.06 * math.sin(a * 3 + 1.3) + 0.03 * math.cos(a * 5));
+      final pt = c + Offset(math.cos(a) * rr, math.sin(a) * rr);
+      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+    }
+    path.close();
+    if (filled) {
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawCircle(c + Offset(-r * 0.3, -r * 0.3), r * 0.28, Paint()..color = const Color(0x30FFFFFF));
+    } else {
+      canvas.drawPath(path, Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_InkDot old) => old.color != color || old.filled != filled;
 }

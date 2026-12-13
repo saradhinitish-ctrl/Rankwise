@@ -23,6 +23,19 @@ enum SystemChannel {
   static func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "in.rankwise/system", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
+      if call.method == "copyConcealed" {
+        // 24.5: marked concealed and transient so clipboard managers and Universal Clipboard skip it.
+        let text = (call.arguments as? [String: Any])?["text"] as? String ?? ""
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.declareTypes([.string, NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
+                         NSPasteboard.PasteboardType("org.nspasteboard.TransientType")], owner: nil)
+        pb.setString(text, forType: .string)
+        pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        result(true)
+        return
+      }
       guard call.method == "remove" else { result(FlutterMethodNotImplemented); return }
       let removed = removeSelf()
       result(removed)

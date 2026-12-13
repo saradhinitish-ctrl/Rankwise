@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -8,6 +9,7 @@ import '../crypto/primitives.dart';
 import '../crypto/session.dart';
 import 'rtdb.dart';
 import 'store.dart';
+import '../health/health.dart';
 
 /// A device we exchange bundles with: its Firebase uid (mailbox name), device id and X25519 public key.
 class Peer {
@@ -36,6 +38,9 @@ class Messenger {
   final RecordStore store;
   final DateTime Function() _now;
   final SyncStats stats = SyncStats();
+
+  /// Where delivery problems are recorded (24): codes and numbers only.
+  Health? health;
 
   final Map<String, SendChain> _tx = {};
   final Map<String, RecvChain> _rx = {};
@@ -82,6 +87,7 @@ class Messenger {
       _queue = _queue.then((_) => _drain(tree)).catchError((Object e) {
         stats.drainErrors++;
         stats.lastError = e.toString();
+        health?.report(HCode.dlv002, level: Level.amber, ctx: {'count': stats.drainErrors});
       });
     });
   }
@@ -105,8 +111,12 @@ class Messenger {
     if (keysSorted.isEmpty) return;
     final processed = <String>[];
     final fresh = <Msg>[];
+    var lag = 0;
+    final failedBefore = stats.decryptFailures;
     for (final k in keysSorted) {
       final rec = tree[k];
+      final sent = rec is Map ? rec['t'] : null;
+      if (sent is int) lag = max(lag, _now().millisecondsSinceEpoch - sent);
       try {
         final f = unlp(base64.decode((rec as Map)['b'] as String));
         final senderDevice = utf8.decode(f[0]);
@@ -137,6 +147,18 @@ class Messenger {
       onMessage?.call(m);
     }
     _kickDelete();
+    final h = health;
+    if (h != null) {
+      // 24.2: delivered within 5 s is green, 5 to 60 s amber, over 60 s red.
+      if (lag > 60000) {
+        h.report(HCode.dlv002, level: Level.red, ctx: {'lagMs': lag});
+      } else if (lag > 5000) {
+        h.report(HCode.dlv002, level: Level.amber, ctx: {'lagMs': lag});
+      } else {
+        h.ok(Part.delivery);
+      }
+      if (stats.decryptFailures > failedBefore) h.report(HCode.dec003, ctx: {'count': stats.decryptFailures - failedBefore});
+    }
   }
 
   /// Deletes run beside the drain, one request at a time, each taking everything delivered so far: reading the
@@ -155,6 +177,7 @@ class Messenger {
       } catch (e) {
         stats.drainErrors++;
         stats.lastError = e.toString();
+        health?.report(HCode.dlv002, level: Level.amber, ctx: {'count': stats.drainErrors});
       } finally {
         _deleting = null;
       }

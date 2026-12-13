@@ -60,6 +60,13 @@ class OsNoticeSink implements NoticeSink {
   @override
   Future<void> cancel(int id) => _p.cancel(id: id);
 
+  /// Whether this device lets Rankwise show notifications (NTF-007). Null when the platform can't say.
+  Future<bool?> permitted() async {
+    if (Platform.isAndroid) return _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.areNotificationsEnabled();
+    if (Platform.isMacOS) return (await _p.resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>()?.checkPermissions())?.isEnabled;
+    return null;
+  }
+
   /// Android only: the ongoing study-goal notification that keeps the connection alive (14.4). Minimum importance,
   /// so it sits silently at the bottom of the shade.
   Future<void> keepAlive(String goalText) async {

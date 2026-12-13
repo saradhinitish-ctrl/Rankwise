@@ -11,7 +11,7 @@ const appVersion = '1.4.2';
 /// Settings (6.2): appearance, daily goal and About. Tapping the version 7 times opens the design sheet in debug builds (5.12 item 13).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.appearance, required this.onAppearance, required this.dailyGoal,
-      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute});
+      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute, this.diagnostics = const []});
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final int dailyGoal;
@@ -22,12 +22,17 @@ class SettingsScreen extends StatefulWidget {
   /// Daily study reminder time as minutes after midnight; null means off (14.2).
   final int? reminderMinute;
   final ValueChanged<int?>? onReminderMinute;
+
+  /// About > App diagnostics (24.1): Practice items only, as label and value.
+  final List<(String, String)> diagnostics;
+  static String clockText(int m) => _SettingsScreenState.clock(m);
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _taps = 0;
+  bool _diag = false;
 
   void _tapVersion() {
     if (!widget.debugBuild) return;
@@ -123,6 +128,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text('Your progress stays on your devices. Sync uses Google Firebase.', style: t.callout),
                 const SizedBox(height: 4),
                 Text('Fonts: Nunito, Inter, Kalam, JetBrains Mono (SIL Open Font License).', style: t.callout),
+                if (widget.diagnostics.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Keycap(key: const ValueKey('app-diagnostics'), label: _diag ? 'Hide app diagnostics' : 'App diagnostics', size: Keycaps.s,
+                      tone: KeycapTone.secondary, onPressed: () => setState(() => _diag = !_diag)),
+                  if (_diag) ...[
+                    const SizedBox(height: 8),
+                    for (final (k, v) in widget.diagnostics)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(children: [
+                          SizedBox(width: 170, child: Text(k, style: t.callout)),
+                          Expanded(child: Text(v, style: t.body)),
+                        ]),
+                      ),
+                  ],
+                ],
               ]),
             ),
           ]),

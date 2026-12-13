@@ -43,6 +43,12 @@ class OpsLink implements Link {
     await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true})], to: [to]);
   }
 
+  /// Health summaries from the other devices (24.4).
+  void Function(Object? summary)? onHealth;
+
+  /// Sends this device's health summary to every linked device (about 1 KB, codes and numbers only).
+  Future<void> sendHealth(Map<String, Object?> summary) => messenger.send([jsonEncode({'hs': summary})]);
+
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
 
@@ -63,6 +69,7 @@ class OpsLink implements Link {
         _handler?.call(list);
       }
     }
+    if (body.containsKey('hs')) onHealth?.call(body['hs']);
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
     if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {

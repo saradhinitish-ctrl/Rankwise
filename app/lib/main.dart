@@ -28,9 +28,28 @@ import 'ui/margin/desk_art.dart' show DeskTextures;
 import 'ui/widgets/paper.dart';
 import 'vault/door.dart';
 import 'vault/local_stores.dart';
+import 'health/health.dart';
+import 'ui/screens/settings.dart' show appVersion;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 24.3: codes and numbers only. Crashes keep the error's type and code locations, never its text.
+  final health = Health(deviceId: 'this', platform: Platform.isAndroid ? 'android' : 'macos', version: appVersion, os: Platform.operatingSystemVersion);
+  final prevError = FlutterError.onError;
+  FlutterError.onError = (d) {
+    health.crash(d.exception, d.stack ?? StackTrace.empty);
+    prevError?.call(d);
+  };
+  PlatformDispatcher.instance.onError = (e, st) {
+    health.crash(e, st);
+    return false;
+  };
+  WidgetsBinding.instance.addTimingsCallback((ts) {
+    for (final t in ts) {
+      if (t.totalSpan > const Duration(milliseconds: 34)) health.hitch(t.totalSpan);
+    }
+  });
+  Faults.fromDefines(health);
   await Grain.load();
   await DeskTextures.load();
   final content = await Content.load();
@@ -51,7 +70,7 @@ Future<void> main() async {
   final pool = ReminderPool.parse(await rootBundle.loadString('assets/content/notifications.json'));
   final closePrivate = ValueNotifier<int>(0);
   final background = await Background.start(repo: repo, pool: pool, config: config, secure: secure, door: door, closePrivate: closePrivate,
-      onRecord: (w) => record = w);
+      onRecord: (w) => record = w, health: health);
 
   Future<bool> checkPhrase(List<String> words) async {
     final mine = record?.rootId;
@@ -65,6 +84,7 @@ Future<void> main() async {
 
   Future<void> eraseEverything() async {
     await door.eraseEverything();
+    health.reset();
     record = null;
     await background.stopWatch();
     closePrivate.value++;
@@ -100,6 +120,7 @@ Future<void> main() async {
             onWatch: background.watchChanged,
             cueChoices: [for (final c in pool.cues) c.term],
             onEraseEverything: eraseEverything,
+            health: health,
           );
         },
       ),
@@ -110,7 +131,8 @@ Future<void> main() async {
 /// Everything that runs while Practice is on screen or the window is closed (14.4): the daily study reminder,
 /// the mailbox watch that turns new lines into pings, and on Android the ongoing study-goal notification.
 class Background {
-  Background._(this.repo, this.notices, this.config, this.sink, this.door, this.closePrivate, this.onRecord);
+  Background._(this.repo, this.notices, this.config, this.sink, this.door, this.closePrivate, this.onRecord, this.health);
+  final Health health;
   final PracticeRepo repo;
   final StudyNotices notices;
   final FirebaseConfig? config;
@@ -122,7 +144,7 @@ class Background {
   Rtdb? _db;
 
   static Future<Background> start({required PracticeRepo repo, required ReminderPool pool, required FirebaseConfig? config, required PlatformSecureStore secure,
-      required Door door, required ValueNotifier<int> closePrivate, required void Function(WatchRecord?) onRecord}) async {
+      required Door door, required ValueNotifier<int> closePrivate, required void Function(WatchRecord?) onRecord, required Health health}) async {
     late final StudyNotices notices;
     OsNoticeSink? sink;
     try {
@@ -137,7 +159,13 @@ class Background {
       loadMemory: () async => ReminderMemory.fromJson(await repo.db.setting('reminderMemo')),
       saveMemory: (m) => repo.db.setSetting('reminderMemo', m.toJson()),
     );
-    final b = Background._(repo, notices, config, sink, door, closePrivate, onRecord);
+    final b = Background._(repo, notices, config, sink, door, closePrivate, onRecord, health);
+    final allowed = await sink?.permitted().catchError((_) => null);
+    if (allowed == false) {
+      health.report(HCode.ntf007);
+    } else if (allowed == true) {
+      health.ok(Part.notices);
+    }
     final last = int.tryParse(await repo.db.setting('reminderDay') ?? '');
     ReminderClock(
       fire: () async {
@@ -169,7 +197,13 @@ class Background {
 
   /// 17.5: another device wiped. Shred here at once, silently, close the area, and remove the app (17.2 step 5).
   Future<void> _tombstone() async {
-    if (!await door.gate.wipe.checkTombstoneAndWipe()) return;
+    try {
+      if (!await door.gate.wipe.checkTombstoneAndWipe()) return;
+    } catch (_) {
+      health.report(HCode.wip019); // retried on the next tombstone check or launch
+      return;
+    }
+    health.reset();
     onRecord(null);
     await stopWatch();
     closePrivate.value++;
