@@ -11,3 +11,14 @@ app/config/firebase.local.json
 shared/firebase/*-debug.log
 __pycache__/
 app/test/failures/
+app/macos/Runner/Configs/Release.local.xcconfig
+app/android/key.properties
+*.update-key
+site/node_modules/
+site/dist/
+site/.astro/
+# made by tools/site_prep.py
+site/public/fonts/
+site/public/katex/
+site/public/grain.png
+site/src/assets/shots/

@@ -1,0 +1,161 @@
+---
+import Base from '../layouts/Base.astro';
+import Keycap from '../components/Keycap.astro';
+import Shot from '../components/Shot.astro';
+import Riso from '../components/Riso.astro';
+import facts from '../data/facts.json';
+import release from '../data/release.json';
+
+const fmt = (n: number) => n.toLocaleString('en-IN');
+const counters = [
+  { n: facts.questions, label: 'questions with solutions' },
+  { n: facts.chapters, label: 'chapters' },
+  { n: facts.mocks, label: 'full mock tests' },
+  { n: facts.ads, label: 'ads' },
+];
+const headline = ["Practice", "like", "it's"];
+const features = [
+  { riso: 'papers', shot: 'question', alt: 'A practice question with its worked solution',
+    title: 'Chapter-wise practice questions',
+    copy: 'Pick a chapter, filter by difficulty, and work through questions written to the JEE Main pattern. Every one has a full step-by-step solution.' },
+  { riso: 'mock', shot: 'mock_cbt', alt: 'A mock test in progress with the timer and question palette',
+    title: 'Mocks that feel like the real CBT',
+    copy: 'Three hours on the clock, a question palette, mark for review, and +4/−1 marking. The result shows exactly where your marks went.' },
+  { riso: 'formula', shot: 'formulas', alt: 'A formula sheet for one chapter',
+    title: "Formula sheets you'll actually use",
+    copy: `One sheet for each of the ${facts.chapters} chapters, typeset properly. Good for the last hour before a test.` },
+  { riso: 'weak', shot: 'stats', alt: 'Stats with accuracy by chapter and weak topics',
+    title: 'Your weak chapters, found for you',
+    copy: 'Accuracy by chapter builds up from your own attempts. The weakest ones get a ten-question "Fix next" set.' },
+] as const;
+const carousel = [
+  { shot: 'today', alt: 'Today, with the day’s plan and streak', cap: 'Today' },
+  { shot: 'question', alt: 'A question with maths typeset', cap: 'A question, with LaTeX' },
+  { shot: 'mock_cbt', alt: 'A mock test in progress', cap: 'Mock in progress' },
+  { shot: 'mock_result', alt: 'Mock result by subject', cap: 'Results' },
+  { shot: 'formulas', alt: 'A formula sheet', cap: 'Formula sheet' },
+  { shot: 'stats', alt: 'Stats by chapter', cap: 'Stats' },
+];
+const subjects = [
+  { cls: 'phy', name: 'Physics', n: facts.units.Physics },
+  { cls: 'che', name: 'Chemistry', n: facts.units.Chemistry },
+  { cls: 'mat', name: 'Mathematics', n: facts.units.Mathematics },
+];
+const reqs = `Version ${release.version} · ${release.minMac} · ${release.minAndroid}`;
+---
+<Base>
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div>
+        <h1>
+          {headline.map((w, i) => <><span class="w" style={`--i:${i}`}>{w}</span>{' '}</>)}
+          <span class="w" style="--i:3"><span class="hl">exam day.</span></span>
+        </h1>
+        <p class="lede">Every JEE Main chapter, {fmt(facts.questions)} questions with full solutions, real mock tests and formula sheets. Free, works offline, no ads.</p>
+        <div class="keys">
+          <Keycap href="/download/mac" tone="sky">Download for Mac</Keycap>
+          <Keycap href="/download/android" tone="mint">Download for Android</Keycap>
+        </div>
+        <p class="caption">{reqs}</p>
+      </div>
+      <div class="stage">
+        <span class="tape" aria-hidden="true"></span>
+        <Shot name="today" cls="mac" tilt={-2} eager alt="Rankwise on a Mac, showing Today" sizes="(max-width: 900px) 90vw, 540px" />
+        <Shot name="today_android" cls="phone" tilt={3} eager alt="Rankwise on an Android phone" widths={[200, 360]} sizes="180px" />
+        <p class="note" aria-hidden="true">
+          <svg viewBox="0 0 80 50"><path d="M4 44C18 40 40 30 52 12M52 12l-12 3M52 12l1 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+          your weak chapters, found for you
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="counters" aria-label="Rankwise in numbers">
+    <ul class="wrap">
+      {counters.map((c) => (
+        <li><span class="count" data-count={c.n}>{fmt(c.n)}</span><span class="label">{c.label}</span></li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      {features.map((f) => (
+        <div class="feature reveal">
+          <div class="copy">
+            <Riso kind={f.riso} />
+            <h2>{f.title}</h2>
+            <p>{f.copy}</p>
+          </div>
+          <Shot name={f.shot} alt={f.alt} tilt={0} />
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="block" style="padding-top:0" aria-labelledby="screens">
+    <div class="wrap">
+      <span class="kicker">have a look inside</span>
+      <h2 id="screens">Six screens you'll use every day</h2>
+      <div class="car" data-car>
+        <div class="car-track" tabindex="0" aria-label="Screenshots, scroll sideways">
+          {carousel.map((c, i) => (
+            <figure style="margin:0">
+              <Shot name={c.shot} alt={c.alt} tilt={i % 2 ? 1 : -1} sizes="(max-width: 700px) 82vw, 620px" />
+              <figcaption>{c.cap}</figcaption>
+            </figure>
+          ))}
+        </div>
+        <div class="car-ctl">
+          <button class="key key-s key-paper" type="button" data-dir="-1" aria-label="Previous screenshot"><span class="key-face">←</span></button>
+          <button class="key key-s key-paper" type="button" data-dir="1" aria-label="Next screenshot"><span class="key-face">→</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" style="padding-top:24px" aria-labelledby="syl">
+    <div class="wrap">
+      <span class="kicker">the whole syllabus</span>
+      <h2 id="syl">JEE Main 2026, unit by unit</h2>
+      <div class="subjects">
+        {subjects.map((s) => (
+          <a class:list={['card', s.cls]} href={`/syllabus#${s.name.toLowerCase()}`}>
+            <h3>{s.name}</h3>
+            <span class="big">{s.n}</span>
+            <span class="soft">units, each with formulas and practice</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="block dl" aria-labelledby="get">
+    <div class="wrap">
+      <h2 id="get">Get Rankwise</h2>
+      <div class="keys">
+        <Keycap href="/download/mac" tone="sky">Download for Mac</Keycap>
+        <Keycap href="/download/android" tone="mint">Download for Android</Keycap>
+      </div>
+      <p class="caption">{reqs}</p>
+      <p style="margin-top:14px">How to install: <a href="/download/mac">on a Mac</a> · <a href="/download/android">on Android</a></p>
+    </div>
+  </section>
+
+  <section class="block" id="faq" aria-labelledby="faqh">
+    <div class="wrap">
+      <h2 id="faqh" style="text-align:center">Questions people ask</h2>
+      <div class="faq">
+        <details><summary>Is it free?</summary><div><p>Yes. No ads, no subscription, nothing to unlock.</p></div></details>
+        <details><summary>Does it work offline?</summary><div><p>Yes. All the questions, solutions, mocks and formula sheets are inside the app. You only need the internet to download it and to get updates.</p></div></details>
+        <details><summary>Why does my Mac say it can't verify the app?</summary><div>
+          <p>Apple asks developers to pay US$99 a year to notarise their apps. Rankwise is made by students and isn't notarised, so macOS asks you to confirm once.</p>
+          <p><a href="/download/mac">The install steps</a> show exactly where to click. After that, updates install by themselves.</p>
+        </div></details>
+        <details><summary>Why does Android warn me?</summary><div><p>Rankwise isn't on the Play Store, so Android asks before installing an app from a website. <a href="/download/android">The install steps</a> walk you through it.</p></div></details>
+        <details><summary>Where do the questions come from?</summary><div><p>Every question in this version is an original practice question, written to the JEE Main syllabus and pattern, with a full solution.</p></div></details>
+        <details><summary>Does it track me?</summary><div><p>No. Your progress stays on your devices and syncs through an anonymous account. No analytics, no cookies. <a href="/privacy">Privacy</a>.</p></div></details>
+      </div>
+    </div>
+  </section>
+</Base>

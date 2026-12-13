@@ -13,4 +13,5 @@ if [ -f tools/verify_questions.py ]; then echo "== strings scan (7.1) =="; pytho
   echo "== questions =="; python3 tools/verify_questions.py; fi
 echo "== health codes (24.6) =="; python3 tools/health_codes.py
 echo "== health report schema (24.8) =="; python3 tools/validate_health.py app/build/health/*.json
+if [ -f site/package.json ]; then echo "== website (26) =="; ([ -d site/node_modules ] || (cd site && npm ci --silent)); python3 tools/site_prep.py >/dev/null; (cd site && npx astro build >/dev/null); bash tools/site_check.sh; fi
 echo "ALL CHECKS PASSED"

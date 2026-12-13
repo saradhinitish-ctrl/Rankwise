@@ -13,6 +13,8 @@ import 'practice/os_notices.dart';
 import 'practice/reminders.dart';
 import 'practice/repo.dart';
 import 'practice/study_notices.dart';
+import 'practice/updates.dart';
+import 'ui/widgets/move_sheet.dart';
 import 'ui/app.dart';
 import 'margin/desk_session.dart';
 import 'sync/auth.dart';
@@ -96,7 +98,27 @@ Future<void> main() async {
     await AppRemoval.request();
   }
 
+  // 19.4: Android checks the signed feed once a day; release builds carry the site and the public key as defines.
+  Updater? updater;
+  if (Platform.isAndroid && updatePublicKey.isNotEmpty && siteBase.isNotEmpty) {
+    final u = Updater(
+      feed: Uri.parse('$siteBase/updates/android.json'),
+      publicKey: base64.decode(updatePublicKey),
+      dir: Directory('${(await getApplicationSupportDirectory()).path}/updates'),
+      current: appVersion,
+      installer: NativeInstaller.install,
+      health: health,
+    );
+    updater = u;
+    unawaited(u.tidy().then((_) => u.run()));
+    Timer.periodic(const Duration(hours: 6), (_) => u.run());
+  }
+
+  final translocated = Platform.isMacOS && await MoveToApplications.needed();
+
   runApp(RankwiseApp(
+    updater: updater,
+    moveToApplications: translocated ? MoveToApplications.move : null,
     content: content,
     repo: repo,
     onEntry: door.knock,

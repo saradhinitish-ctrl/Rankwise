@@ -1,2 +1,7 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+
+// 19.4: written by tools/release.sh (kept out of git): RW_UPDATE_FEED and RW_SPARKLE_PUB.
+RW_UPDATE_FEED =
+RW_SPARKLE_PUB =
+#include? "Release.local.xcconfig"

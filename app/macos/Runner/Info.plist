@@ -34,5 +34,13 @@
 	<string>Rankwise snaps photos of your handwritten doubts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Rankwise syncs progress with your other devices nearby.</string>
+	<key>SUFeedURL</key>
+	<string>$(RW_UPDATE_FEED)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(RW_SPARKLE_PUB)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 </dict>
 </plist>

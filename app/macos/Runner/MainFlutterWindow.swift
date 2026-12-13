@@ -2,6 +2,9 @@ import AVFoundation
 import Cocoa
 import CoreAudio
 import FlutterMacOS
+#if canImport(Sparkle)
+import Sparkle
+#endif
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -13,6 +16,8 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     SystemChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    InstallChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    Updates.start()
     // Closing hides the window; the app (and its connection) keeps running (14.4).
     self.isReleasedWhenClosed = false
 
@@ -140,6 +145,66 @@ final class VoiceChannel: NSObject, FlutterStreamHandler, AVAudioPlayerDelegate 
       guard let self = self, let p = self.player, p.isPlaying else { return }
       p.pause()
       self.sink?(["e": "noisy"])
+    }
+  }
+}
+
+/// 19.4: Sparkle 2 with EdDSA. It starts only in release builds that carry a real feed and key, so debug builds and
+/// anything built without tools/release.sh never check. Sparkle shows its own "A new version of Rankwise is available".
+enum Updates {
+  #if canImport(Sparkle)
+  static var controller: SPUStandardUpdaterController?
+  #endif
+
+  static func start() {
+    #if canImport(Sparkle)
+    let info = Bundle.main.infoDictionary ?? [:]
+    guard let feed = info["SUFeedURL"] as? String, feed.hasPrefix("https://"),
+          let key = info["SUPublicEDKey"] as? String, !key.isEmpty else { return }
+    controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    #endif
+  }
+}
+
+/// 19.2: an app opened from the disk image or Downloads runs translocated from a random read-only path, where Sparkle
+/// can't replace it. Dart asks once at launch and shows the "Move Rankwise to Applications" sheet.
+enum InstallChannel {
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/install", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      switch call.method {
+      case "needsMove": result(needsMove())
+      case "moveToApplications": result(moveToApplications())
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  static func needsMove() -> Bool {
+    let path = Bundle.main.bundlePath
+    return path.contains("/AppTranslocation/") || path.hasPrefix("/Volumes/")
+  }
+
+  /// Copies this bundle into /Applications (the old copy goes to the Bin), relaunches from there and quits.
+  static func moveToApplications() -> Bool {
+    let fm = FileManager.default
+    let source = Bundle.main.bundleURL
+    let target = URL(fileURLWithPath: "/Applications").appendingPathComponent(source.lastPathComponent)
+    do {
+      if fm.fileExists(atPath: target.path) { try fm.trashItem(at: target, resultingItemURL: nil) }
+      try fm.copyItem(at: source, to: target)
+      // The person already chose Open Anyway for this exact copy; the moved copy keeps that choice.
+      let x = Process()
+      x.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+      x.arguments = ["-d", "-r", "com.apple.quarantine", target.path]
+      try? x.run(); x.waitUntilExit()
+      let open = Process()
+      open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+      open.arguments = ["-n", target.path]
+      try open.run()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+      return true
+    } catch {
+      return false
     }
   }
 }

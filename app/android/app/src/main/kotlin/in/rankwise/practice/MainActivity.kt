@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Voice(this).register(flutterEngine)
+        Updates(this).register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "in.rankwise/system").setMethodCallHandler { call, result ->
             when (call.method) {
                 // 17.3: an app can't uninstall itself; it opens the system dialog and the person taps Uninstall.
@@ -138,4 +139,69 @@ class Voice(private val ctx: Context) : EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { sink = events }
     override fun onCancel(arguments: Any?) { sink = null }
+}
+
+/**
+ * 19.4: installs a verified update through a PackageInstaller session. Dart has already checked SHA-256 and the
+ * Ed25519 signature; Android checks that the APK carries the same signing key as the installed app. The person
+ * confirms once in the system sheet ("Update"). The file is deleted afterwards either way.
+ */
+class Updates(private val ctx: Context) {
+    companion object {
+        const val ACTION = "in.rankwise.practice.UPDATE_STATUS"
+        var pending: MethodChannel.Result? = null
+    }
+
+    fun register(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "in.rankwise/update").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "install" -> install(call.argument<String>("path")!!, result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun install(path: String, result: MethodChannel.Result) {
+        val file = java.io.File(path)
+        // Only files in this app's own storage, never a path handed in from elsewhere.
+        if (!file.canonicalPath.startsWith(ctx.filesDir.parentFile!!.canonicalPath) || !file.exists()) {
+            result.success(false); return
+        }
+        try {
+            val installer = ctx.packageManager.packageInstaller
+            val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(ctx.packageName)
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                session.openWrite("rankwise.apk", 0, file.length()).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                pending = result
+                val intent = Intent(ctx, UpdateStatus::class.java).setAction(ACTION)
+                val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+                val sender = android.app.PendingIntent.getBroadcast(ctx, id, intent, flags)
+                session.commit(sender.intentSender)
+            }
+        } catch (e: Exception) {
+            file.delete()
+            result.success(false)
+        }
+    }
+}
+
+class UpdateStatus : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999)) {
+            android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (confirm != null) context.startActivity(confirm)
+            }
+            android.content.pm.PackageInstaller.STATUS_SUCCESS -> { Updates.pending?.success(true); Updates.pending = null }
+            else -> { Updates.pending?.success(false); Updates.pending = null }
+        }
+    }
 }

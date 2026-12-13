@@ -181,3 +181,35 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - **Two bugs found by the tests:**
   - The media store's load de-duplication used `whenComplete(() => map.remove(key))`. The arrow returned the removed future, so `whenComplete` waited on itself and a photo opened from disk never loaded.
   - The test binding replaces HTTP with a fake, so `media_emulator_test.dart` sets `HttpOverrides.global = null`.
+
+## Phase 12: website, release pipeline, updates (build side; tag phase-12-build)
+
+- **Honest numbers instead of the spec's.** The bank has 315 questions, all original. So the site says "315 questions", the first feature row is "Chapter-wise practice questions" (not previous-year questions), and the FAQ says every question in this version is original. The counters are computed from the content at build time (`tools/site_prep.py`), so they stay true as the bank grows.
+- **Install-step pictures are drawn stand-ins.** There is no macOS 26 or Android device here. Each step shows a hand-drawn sketch of the dialog. A real screenshot saved as `site/src/assets/install/<mac-1…4|android-1…4>.png` replaces its sketch automatically.
+- **Screenshots on the site.** Practice-only screenshots come from `docs/review` (the private area is refused by name). Results, formulas and stats exist only in Night, so Night stands in for now. All of them are regenerated after the Practice redesign.
+- **Measured:**
+  - Lighthouse 12, simulated mobile, served with brotli as Vercel does: home 97 / 100 / 100, Mac install 98 / 100 / 100, syllabus 96 / 100 / 100 (performance / accessibility / best practices).
+  - Every page is 183–269 KB over the wire before screenshots, against the 300 KB budget.
+  - The raw syllabus HTML is 718 KB because KaTeX writes verbose markup; it compresses to 42 KB. The budget is measured over the wire.
+- **Accessibility fixes the measurement found.** White on `sky500` keycaps was 3.31:1, so the web keycap face is now `primary` (4.63:1). The counters had `aria-label` on plain spans; they now carry visually hidden text.
+- **Banned-word scan.** `tools/site_check.py` checks words with word boundaries in English, Hindi and Telugu, in both Latin and native script, in visible text, alt and meta text, file names, the feeds and the release notes. The allow-list holds exact phrases only (`inert pair effect`, `pair of lines`, `lone pair`, `electron pair`, `aria-hidden`); the bare words still fail.
+- **Network check.** `tools/site_net_check.js` loads every built page in Chromium. It fails on any request to a host other than the site or GitHub's release hosts, and on any page over budget. The site check now runs in `tools/ci.sh`.
+- **Web tokens.** The private area's colour and motion tokens (`roomBg`, bubbles, ticks, send/receive springs) are no longer written into the site's CSS.
+- **App icon.** The Mac and Android apps still had Flutter's default icon. It is now drawn from spec 5.x: a cream squircle, a sky keycap with a white rounded R, a marigold swipe and a sticker star (`shared/design/icon.svg`, rendered by `tools/make_icons.js`). Android gets an adaptive icon with a monochrome themed layer.
+- **Android updates (19.4).**
+  - `android.json` is signed with Ed25519 over `rankwise-update\n<version>\n<sha256>`, so neither the version nor the hash can be swapped.
+  - The app checks at most once a day, downloads into app-private storage and verifies both the hash and the signature before showing the one-tap card. A failed check deletes the file and reports UPD-012; a failed install reports UPD-013.
+  - The feed format is pure Dart (`update_feed.dart`), so `tool/update_key.dart` signs with the same code the app verifies with.
+  - The installer is a PackageInstaller session in `MainActivity.kt`. It is not compiled here.
+- **Mac updates (19.4) and the move sheet (19.2).**
+  - Sparkle 2 comes in through CocoaPods (`app/macos/Podfile`, generated from Flutter's own template). It starts only when the build carries a real https feed and a key (`Release.local.xcconfig`, written by `release.sh`). The Swift code is behind `#if canImport(Sparkle)`.
+  - The translocation check and the move sheet are built. The move removes the quarantine flag on the copy in /Applications, as the person already chose Open Anyway for that same copy.
+  - None of this is compiled here.
+- **Android signing.** Release builds use `key.properties` when it exists, with R8 on and the mapping file kept in `releases/<version>/`. Without the file, the release build falls back to the debug key so `flutter run --release` works, and `release.sh` refuses to publish.
+- **Firebase config.** Git keeps `app/config/firebase.json` as `{}`. `release.sh` copies `firebase.local.json` over it for the build only and restores it on exit. The app uses REST, so `GoogleService-Info.plist` and `google-services.json` (spec 21 item 2) are not needed.
+- **Dry run.** `tools/release.sh --dry-run` passed here end to end: CI, signed feeds made from stand-in files, the appcast, the site build, 0 banned words and 0 external requests.
+- **Not done (needs Kira and real devices):**
+  - the GitHub organisation, Vercel, the keys, the first real release
+  - the 19.2 measure-and-report items (a: a Sparkle update without a new Gatekeeper prompt; b: the certificate expiry date, which `release.sh` writes to `releases/<v>/certificate-expiry.txt`)
+  - the `docs/SMOKE.md` run
+  - Android limited-distribution registration. The steps in SETUP.md follow Google's pages as read on 13 Dec 2026.

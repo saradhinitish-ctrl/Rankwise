@@ -4,17 +4,26 @@ import 'package:material_ui/material_ui.dart';
 import '../practice/content.dart';
 import '../practice/progress.dart';
 import '../practice/repo.dart';
+import '../practice/updates.dart';
 import '../vault/entry_gate.dart';
 import 'shell.dart';
 import 'theme.dart';
+import 'widgets/move_sheet.dart';
+import 'widgets/update_banner.dart';
 
 /// Root widget. Material is used only for app plumbing (overlays, text selection, localisation);
 /// every visible surface is Notebook Pop. Material You is off (6.10).
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
       this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
-      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate});
+      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate, this.updater, this.moveToApplications});
   final Content content;
+
+  /// Android self-updates (19.4); null on the Mac, where Sparkle shows its own window.
+  final Updater? updater;
+
+  /// Set when the Mac copy runs translocated (19.2): shows the move sheet once.
+  final Future<bool> Function()? moveToApplications;
 
   /// Routes from tapped study reminders (14.1): Practice opens the screen each one names.
   final ValueListenable<String?>? routes;
@@ -39,6 +48,7 @@ class RankwiseApp extends StatefulWidget {
 class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   EntryOutcome? opened;
+  late bool showMove = widget.moveToApplications != null;
 
   @override
   void initState() {
@@ -97,6 +107,8 @@ class _RankwiseAppState extends State<RankwiseApp> {
               ),
             ),
           ),
+          if (widget.updater != null && opened == null) UpdateBanner(updater: widget.updater!),
+          if (showMove && opened == null) MoveSheet(move: widget.moveToApplications!, dismiss: () => setState(() => showMove = false)),
           if (opened != null && widget.privateBuilder != null)
             widget.privateBuilder!(context, opened!, () => setState(() => opened = null)),
         ]),
