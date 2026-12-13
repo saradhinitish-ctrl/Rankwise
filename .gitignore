@@ -1,0 +1,10 @@
+*.jks
+*.keystore
+.dart_tool/
+build/
+node_modules/
+Secrets.xcconfig
+local.properties
+app/config/firebase.local.json
+.firebase/
+*.log
