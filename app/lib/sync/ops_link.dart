@@ -28,7 +28,10 @@ class OpsLink implements Link {
 
   @override
   Future<void> push(List<Map<String, Object?>> ops) async {
-    await messenger.send([jsonEncode({'ops': ops})]);
+    // Only a new line from me may ping the other person's devices; edits, reactions and reads never do.
+    final fresh = ops.any((o) => o['o'] == 't');
+    await messenger.send([jsonEncode({'ops': ops})],
+        ping: fresh ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
   /// Sends this device's history to one new device of mine.

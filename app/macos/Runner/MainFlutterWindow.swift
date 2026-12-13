@@ -9,6 +9,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    // Closing hides the window; the app (and its connection) keeps running (14.4).
+    self.isReleasedWhenClosed = false
 
     super.awakeFromNib()
   }

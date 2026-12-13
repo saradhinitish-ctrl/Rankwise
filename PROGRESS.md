@@ -38,3 +38,10 @@ Strings with words the strings scan forbids are stored XOR-encoded (`tools/gen_w
 - **Storage.** Sessions, steps and the thread are kept in sealed local files.
 - **Rules testing fixed.** The emulator tests had been running against an unprotected database namespace. They now run under the real rules, which caught and fixed a stranger-join hole in the tests' assumptions. A mailbox drain that waited on its own deletes was decoupled, and the 10,002-message soak now converges in about 20 s.
 - **Checks.** New pairing and session emulator tests, three pairing goldens and a 7.1 strings scan in CI. Analyze is clean, all Dart tests pass, the rules tests pass 19/19, and the sync, pairing and session emulator tests all pass under the rules.
+
+**Phase 8: disguised notifications.**
+- **How a ping works.** A new line from the other person now shows as an ordinary Rankwise study reminder, such as "Formula of the day: Kirchhoff's laws". Each one carries the cue term you picked, opens the real Practice screen it names, and comes once per burst (at most 6 an hour). It is taken back when you read on any device, when you open the area, or after 30 minutes.
+- **Real reminders.** A daily study reminder comes at a time chosen in Settings, never uses the cue term, and draws on 40 templates filled from real Practice data.
+- **Locked devices.** A locked device listens to its own mailbox through a small watch record in the Keychain. That record can tell that a new line came, but cannot open it, and every wipe removes it.
+- **Background.** The Mac keeps running with its window closed. Android has the manifest and the foreground service for a quiet study-goal notification.
+- **Tests.** Generator rules (11), the notice coordinator with fake time (8), tap routing (4), an emulator test of the watch with three real devices, and a rules test for the new flag. CI is green.

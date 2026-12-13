@@ -117,6 +117,13 @@ describe('mailbox (9.4)', () => {
     await assertFails(push(ref(db('sH1'), `p/${PID}/m/ghost`), { b: 'x', t: { '.sv': 'timestamp' } }));
     await assertSucceeds(push(ref(db('sH1'), `p/${PID}/m/hA1`), { b: 'x'.repeat(900_000), t: { '.sv': 'timestamp' } }));
   });
+  test('the ping flag (14.4) may only be true', async () => {
+    await pair();
+    const t = { '.sv': 'timestamp' };
+    await assertSucceeds(push(ref(db('sH1'), `p/${PID}/m/hA1`), { b: 'x', t, g: true }));
+    await assertFails(push(ref(db('sH1'), `p/${PID}/m/hA1`), { b: 'x', t, g: false }));
+    await assertFails(push(ref(db('sH1'), `p/${PID}/m/hA1`), { b: 'x', t, g: 'yes' }));
+  });
   test('one multi-path write delivers to several mailboxes', async () => {
     await pair();
     await assertSucceeds(mkInvite('hA1', 'inv3')); await assertSucceeds(join('hA2', ROOT_A, 'inv3', { n: 3 }));

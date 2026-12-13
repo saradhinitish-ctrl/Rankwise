@@ -42,7 +42,7 @@ class WipeCoordinator {
   static const pendingKey = 'pendingWipe';
 
   /// Names of every secret the Room owns; deleted first so the encrypted store is unreadable at once (crypto-shredding).
-  static const roomSecretKeys = ['pins', 'wrapKey', 'deviceKeys', 'recovery', 'areaPrefs'];
+  static const roomSecretKeys = ['pins', 'wrapKey', 'deviceKeys', 'recovery', 'areaPrefs', 'syncState'];
 
   bool _running = false;
   final List<String> log = []; // step names, for tests and the Health page (codes only)

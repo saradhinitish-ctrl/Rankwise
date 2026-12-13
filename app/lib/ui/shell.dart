@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -49,11 +51,12 @@ const sectionIcons = {
 /// The Practice shell (6.2): sidebar on wide windows (Mac), bottom tabs on narrow ones (Android).
 class PracticeShell extends StatefulWidget {
   const PracticeShell({super.key, required this.content, required this.appearance, required this.onAppearance,
-      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen});
+      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen, this.routes});
   final Content content;
   final PracticeRepo? repo;
   final Future<EntryOutcome> Function(String typed)? onEntry;
   final void Function(EntryOutcome outcome)? onOpen;
+  final ValueListenable<String?>? routes;
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final DateTime? now;
@@ -78,6 +81,62 @@ class PracticeShellState extends State<PracticeShell> {
   void initState() {
     super.initState();
     _refresh();
+    _loadReminder();
+    widget.routes?.addListener(_routed);
+    if (widget.routes?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _routed());
+  }
+
+  @override
+  void dispose() {
+    widget.routes?.removeListener(_routed);
+    super.dispose();
+  }
+
+  void _routed() {
+    final r = widget.routes?.value;
+    if (r != null) unawaited(openRoute(r));
+  }
+
+  /// The minute of the day for the daily study reminder (null: off). Stored in Practice settings.
+  int? reminderMinute = 18 * 60;
+  String? formulaUnit;
+
+  Future<void> _loadReminder() async {
+    final v = await widget.repo?.db.setting('reminderTime');
+    if (v != null && mounted) setState(() => reminderMinute = v.isEmpty ? null : int.tryParse(v));
+  }
+
+  /// Opens the exact screen a study reminder names (14.1): `today`, `daily`, `unit:<id>`, `formulas:<id>`,
+  /// `question:<id>`, `mock:<paperId>`. Unknown routes land on Today.
+  Future<void> openRoute(String route) async {
+    final i = route.indexOf(':');
+    final kind = i < 0 ? route : route.substring(0, i);
+    final arg = i < 0 ? '' : route.substring(i + 1);
+    final c = widget.content;
+    switch (kind) {
+      case 'daily':
+        _go(Section.today);
+        startSession('Daily practice set', c.dailySet(widget.now ?? DateTime.now()), 'daily');
+      case 'unit' when c.unitById[arg] != null:
+        _go(Section.chapters);
+        await _startUnit(c.unitById[arg]!);
+      case 'formulas' when c.unitById[arg] != null:
+        _go(Section.formulas);
+        setState(() => formulaUnit = arg);
+      case 'question':
+        final q = c.questions.where((q) => q.id == arg).firstOrNull;
+        if (q == null) return _go(Section.today);
+        _go(Section.chapters);
+        startSession(c.unitById[q.unit]?.name ?? 'Question', [q], 'practice');
+      case 'mock':
+        final paper = mocks.papers.where((p) => p.id == arg).firstOrNull;
+        final rec = (await widget.repo?.mockHistory())?.where((m) => m.mockId == arg).firstOrNull;
+        if (paper == null || rec == null) return _go(Section.tests);
+        _go(Section.tests);
+        showResult(paper, MockResult.fromDetail(paper, rec.detail));
+      default:
+        _go(Section.today);
+    }
   }
 
   Future<void> _refresh() async {
@@ -182,7 +241,7 @@ class PracticeShellState extends State<PracticeShell> {
           onRevise: _startRevision,
         ),
       Section.chapters => ChaptersScreen(content: widget.content, repo: widget.repo, onOpen: _startUnit),
-      Section.formulas => FormulaSheetsScreen(content: widget.content),
+      Section.formulas => FormulaSheetsScreen(key: ValueKey('formulas-$formulaUnit'), content: widget.content, initialUnit: formulaUnit),
       Section.practice => PracticeScreen(content: widget.content, repo: widget.repo, onStart: (t, qs) => startSession(t, qs, 'practice')),
       Section.tests => TestsScreen(
           library: mocks,
@@ -201,6 +260,11 @@ class PracticeShellState extends State<PracticeShell> {
             widget.repo?.setDailyGoal(g);
           },
           onOpenDesignSheet: () => setState(() => designSheet = true),
+          reminderMinute: reminderMinute,
+          onReminderMinute: (m) {
+            setState(() => reminderMinute = m);
+            widget.repo?.db.setSetting('reminderTime', m == null ? '' : '$m');
+          },
         ),
     };
   }
@@ -209,6 +273,7 @@ class PracticeShellState extends State<PracticeShell> {
     setState(() {
       inMock = false;
       section = s;
+      if (s != Section.formulas) formulaUnit = null;
       designSheet = false;
       session = null;
     });

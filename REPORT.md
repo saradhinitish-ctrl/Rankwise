@@ -97,3 +97,23 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - **Unlink.** "Remove and erase" deletes the device's certificate and profile (`k/{uid}`, `d/{uid}`; the rules now let any member delete a profile). The removed device notices that it is no longer a member on its next poll and erases its local data (`Door.eraseLocal`). It does not get a separate notice message.
 - **Renames for 7.1:** `RoomData` → `AreaData`, `PinKind.room` → `PinKind.main` (KDF label `'main'`, prefs key `'areaPrefs'`), the PIN error reads "your main PIN", and `MessageStore` → `RecordStore`. `tools/strings_scan.py` now enforces 7.1 in CI (string literals, type names, file names, asset paths) with 0 hits. It exempts the generated word files `words.g.dart` (XOR-encoded) and `bip39_words.g.dart` (the BIP-39 list contains ordinary English words such as "secret").
 - **The app needs Kira's Firebase config to pair.** `app/config/firebase.json` is `{}` until phase 12. With no config, the margin area shows "not configured" and Practice works offline.
+
+## Phase 8: disguised notifications
+
+- **Pool.** `shared/notifications.json` holds 40 templates in 8 families (daily set, solution, revision, mock, formula, streak, chapter set, concept), 8 cue templates and 20 cue terms. Every term is tied to a real chapter.
+- **Practice data only.** The generator fills templates only from this device's Practice data, and each route opens the screen it names: today, daily, unit, formulas, question, or mock. The mock family appears only once a mock has been submitted; revision needs a chapter unseen for 3+ days; solution needs a wrongly answered question. A fresh install gets daily, chapter, formula, concept and streak reminders.
+- **"Your doubt has a solution"** opens that question as a one-question set. Its worked solution is the question's own solution, shown after answering. There are no teacher answers.
+- **"New PYQ set"** is not used. The bank is all original questions (REPORT, phase 2), so the chapter family says "New practice set" instead.
+- **Six-hour rule scope.** It applies to chapter names that appear in a notification. Cue pings name the cue term, not a chapter, so up to 6 pings an hour can all point at the cue's chapter.
+- **The ping flag `g`.** A locked device cannot open a bundle, so it cannot tell a new line from a reaction or a receipt. The sender therefore marks a bundle carrying a new line with `g: true`, only in the copies for the other person's devices. The server learns which bundles are new lines, on top of the timing and sizes it already sees. The rules allow `g` only as `true`, with a rules test.
+- **Read cursor.** A device writes `c/{uid} = {r: time, t: server time}` when its read position moves. This is a time only, not the spec's per-sender sequence map. My other devices take their pings back when it changes.
+- **Watch record.** The record that lets a locked device listen is stored in the Keychain/Keystore under `syncState`. It holds the Firebase refresh token, pid, uid, the other person's device ids, my other uids, the cue term and the "Ping on this device" setting. It holds no key that opens the conversation (tested). It is in `roomSecretKeys`, so every wipe and unlink removes it.
+- **Default for "Ping on this device".** A device pings by default when it is my first device of its platform (by certificate time). That makes her first Mac and her phone ping, and other linked devices start with pings off.
+- **Mac.** Closing the window no longer quits the app, and clicking the Dock icon brings the window back. "Open at login" is not wired yet; it needs SMAppService, which comes with the Mac release build in phase 12.
+- **Android.**
+  - The manifest declares the notification and foreground-service permissions and the `remoteMessaging` service.
+  - The ongoing notification reads "Today: X of Y questions · N-day streak" at minimum importance, in a channel called "Daily goal". The pings and reminders share the one "Study reminders" channel.
+  - The battery-optimisation prompt and the WorkManager fallback are not done.
+  - Android can't be built in this VM (no Android SDK), so the Doze test (`dumpsys deviceidle force-idle`, a ping within 60 s) is still to be run on a phone.
+- **Chime.** `tools/make_ding.py` synthesises an original two-note chime and writes `res/raw/ding.ogg` and `macos/Runner/ding.caf`. The `.caf` is added to the Xcode project's resources.
+- **Timing flake.** "PIN engine work is the same for every outcome" failed once while the whole suite ran in parallel (ratio 1.58 against the 1.5 limit). It passed 6 of 6 runs on its own, on both the new and the committed tree. The test is unchanged; watch it.

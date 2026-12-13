@@ -1,0 +1,76 @@
+import 'dart:io';
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import 'study_notices.dart';
+
+/// Shows notifications through the OS (14.1, 14.3). Every notification looks the same: app name and icon only,
+/// the study text as the body, thread "Study", channel "Study reminders", the bundled soft chime, no badge.
+class OsNoticeSink implements NoticeSink {
+  OsNoticeSink._(this._p);
+  final FlutterLocalNotificationsPlugin _p;
+
+  static const channelId = 'study';
+  static const channelName = 'Study reminders';
+  static const serviceId = 7;
+
+  static const _android = AndroidNotificationDetails(
+    channelId,
+    channelName,
+    channelDescription: 'Daily practice, revision and test reminders',
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+    sound: RawResourceAndroidNotificationSound('ding'),
+    groupKey: 'Study',
+    channelShowBadge: false,
+    category: AndroidNotificationCategory.reminder,
+  );
+  static const _darwin = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBanner: true,
+    presentList: true,
+    presentSound: true,
+    presentBadge: false,
+    sound: 'ding.caf',
+    threadIdentifier: 'Study',
+  );
+
+  /// [onTap] receives the route of a tapped notification, including the one that launched the app.
+  static Future<OsNoticeSink> start(void Function(String? route) onTap) async {
+    final p = FlutterLocalNotificationsPlugin();
+    await p.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        macOS: DarwinInitializationSettings(requestBadgePermission: false),
+      ),
+      onDidReceiveNotificationResponse: (r) => onTap(r.payload),
+    );
+    final launch = await p.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) onTap(launch!.notificationResponse?.payload);
+    if (Platform.isAndroid) {
+      await p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+    }
+    return OsNoticeSink._(p);
+  }
+
+  @override
+  Future<void> show(int id, String text, String route) =>
+      _p.show(id: id, body: text, notificationDetails: const NotificationDetails(android: _android, macOS: _darwin), payload: route);
+
+  @override
+  Future<void> cancel(int id) => _p.cancel(id: id);
+
+  /// Android only: the ongoing study-goal notification that keeps the connection alive (14.4). Minimum importance,
+  /// so it sits silently at the bottom of the shade.
+  Future<void> keepAlive(String goalText) async {
+    if (!Platform.isAndroid) return;
+    await _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.startForegroundService(
+          id: serviceId,
+          body: goalText,
+          notificationDetails: const AndroidNotificationDetails('goal', 'Daily goal',
+              importance: Importance.min, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false),
+          payload: 'today',
+          foregroundServiceTypes: {AndroidServiceForegroundType.foregroundServiceTypeRemoteMessaging},
+        );
+  }
+}

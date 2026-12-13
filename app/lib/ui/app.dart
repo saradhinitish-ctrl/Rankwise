@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../practice/content.dart';
@@ -12,8 +13,11 @@ import 'theme.dart';
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
       this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
-      this.repo, this.onEntry, this.privateBuilder});
+      this.repo, this.onEntry, this.privateBuilder, this.routes});
   final Content content;
+
+  /// Routes from tapped study reminders (14.1): Practice opens the screen each one names.
+  final ValueListenable<String?>? routes;
   final PracticeRepo? repo;
   final Future<EntryOutcome> Function(String typed)? onEntry;
 
@@ -69,6 +73,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
                 progress: widget.progress,
                 repo: widget.repo,
                 onEntry: widget.onEntry,
+                routes: widget.routes,
                 onOpen: widget.privateBuilder == null ? null : (o) => setState(() => opened = o),
               ),
             ),

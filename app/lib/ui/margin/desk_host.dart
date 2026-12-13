@@ -323,7 +323,7 @@ class _DevicesState extends State<_Devices> {
           onTap: () {},
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: _Note(seed: 11, children: [
+            child: SingleChildScrollView(child: _Note(seed: 11, children: [
               const _Title('Devices'),
               const _Pen('yours'),
               for (final m in own) row(m),
@@ -343,7 +343,37 @@ class _DevicesState extends State<_Devices> {
               else
                 const _Body('You have 3 devices linked, the most allowed. Remove one to add another.'),
               if (s.error != null) _Error(s.error!),
-            ]),
+              if (s.watch != null && s.cueChoices.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                const _Pen('pings'),
+                const SizedBox(height: 4),
+                _Check(
+                  key: const ValueKey('ping-here'),
+                  value: s.watch!.pingHere,
+                  label: 'Ping on this device',
+                  onChanged: (v) async {
+                    await s.setPingSettings(pingHere: v);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(height: 8),
+                const _Body('Pings look like study reminders. Pick a cue: a ping always mentions it, and real reminders never do. Keep it to yourself.'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final c in s.cueChoices)
+                    _Chip(
+                      key: ValueKey('cue-$c'),
+                      label: c,
+                      on: s.watch!.cue == c,
+                      onTap: () async {
+                        await s.setPingSettings(cue: c);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                ]),
+                if (s.watch!.cue == null) const _Body('No pings until you pick one.'),
+              ],
+            ])),
           ),
         ),
       ),
@@ -551,8 +581,11 @@ class _Tap extends StatelessWidget {
 
 /// Owns one [DeskSession] while the private area is unlocked; locking disposes it (keys are zeroed by the caller).
 class DeskLoader extends StatefulWidget {
-  const DeskLoader({super.key, required this.create, required this.onLock});
+  const DeskLoader({super.key, required this.create, required this.onLock, this.onClosed});
   final DeskSession Function() create;
+
+  /// Called when the private area closes on this device (pings may show again, 14.3).
+  final VoidCallback? onClosed;
   final VoidCallback onLock;
   @override
   State<DeskLoader> createState() => _DeskLoaderState();
@@ -569,6 +602,7 @@ class _DeskLoaderState extends State<DeskLoader> {
   @override
   void dispose() {
     s.dispose();
+    widget.onClosed?.call();
     super.dispose();
   }
 

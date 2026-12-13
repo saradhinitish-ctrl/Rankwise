@@ -14,6 +14,8 @@ import '../sync/ops_link.dart';
 import '../sync/pairing.dart';
 import '../sync/rtdb.dart';
 import '../sync/store.dart';
+import '../sync/watch.dart';
+import '../vault/stores.dart';
 import 'thread.dart';
 
 /// A small file sealed with the database key (ChaCha20-Poly1305, fresh nonce per write, 13).
@@ -70,7 +72,8 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 
 /// Everything behind the private area once it is unlocked: pairing, the device list, and the live conversation.
 class DeskSession extends ChangeNotifier {
-  DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved});
+  DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
+      this.secure, this.onWatch, this.cueChoices = const []});
 
   final Directory dir;
   final Uint8List key;
@@ -79,6 +82,14 @@ class DeskSession extends ChangeNotifier {
 
   /// Called when another device unlinked this one: the caller erases the private area (10.3).
   final Future<void> Function()? onRemoved;
+
+  /// Where the watch record lives (Keychain / Keystore), and who to tell when it changes (14.4).
+  final SecureStore? secure;
+  final void Function(WatchRecord)? onWatch;
+
+  /// The cue terms offered in settings (from `shared/notifications.json`).
+  final List<String> cueChoices;
+  WatchRecord? watch;
 
   DeskStep step = DeskStep.welcome;
   PairState? state;
@@ -262,8 +273,60 @@ class DeskSession extends ChangeNotifier {
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
     await t.restore();
+    _readMark = t.readUpTo;
+    t.addListener(_readMoved);
     m.start();
     await pr.publishProfile(s);
+    await _saveWatch(mine);
+    notifyListeners();
+  }
+
+  String? _readMark;
+
+  /// The read cursor (spec 9: `c/{uid}`) holds only a time, never content. My other devices watch it to take
+  /// back their pings once I have read here (14.3).
+  void _readMoved() {
+    final t = thread;
+    if (t == null || t.readUpTo == _readMark) return;
+    _readMark = t.readUpTo;
+    final s = state!;
+    unawaited(_db!.put('p/${s.pid}/c/${s.uid}', {'r': DateTime.now().millisecondsSinceEpoch, 't': serverTimestamp}).catchError((_) {}));
+  }
+
+  /// Keeps the watch record current: who the other person's devices are, which uids are mine, and the
+  /// ping settings (kept across updates). A device pings by default when it is my first of its kind (14.3).
+  Future<void> _saveWatch(String mine) async {
+    final st = secure, s = state, auth = _auth;
+    if (st == null || s == null || auth?.refreshToken == null) return;
+    final old = WatchRecord.decode(await st.read(WatchRecord.storeKey));
+    final myDevices = [for (final x in members) if (x.rootId == mine) x];
+    final me = myDevices.where((x) => x.uid == s.uid).firstOrNull;
+    final firstOfKind = me == null || !myDevices.any((x) => x.uid != s.uid && x.cert.platform == me.cert.platform && x.cert.created < me.cert.created);
+    final w = WatchRecord(
+      uid: s.uid,
+      refreshToken: auth!.refreshToken!,
+      pid: s.pid,
+      theirDevices: {for (final x in members) if (x.rootId != mine) x.cert.deviceId},
+      ownUids: {for (final x in myDevices) if (x.uid != s.uid) x.uid},
+      cue: old?.cue,
+      pingHere: old?.pingHere ?? firstOfKind,
+    );
+    if (old != null && listEquals(old.encode(), w.encode())) {
+      watch = old;
+      return;
+    }
+    watch = w;
+    await st.write(WatchRecord.storeKey, w.encode());
+    onWatch?.call(w);
+  }
+
+  /// Settings > Pings: the cue term (14.2) and "Ping on this device" (14.3).
+  Future<void> setPingSettings({String? cue, bool? pingHere}) async {
+    final w = watch;
+    if (w == null) return;
+    final n = watch = w.copyWith(cue: cue, pingHere: pingHere);
+    await secure?.write(WatchRecord.storeKey, n.encode());
+    onWatch?.call(n);
     notifyListeners();
   }
 
@@ -295,8 +358,12 @@ class DeskSession extends ChangeNotifier {
       if (!before.contains(x.uid) && x.rootId == mine && x.uid != s.uid && before.isNotEmpty) await _link!.sendHistory(x.peer);
     }
     await pr.publishProfile(s);
+    await _saveWatch(mine);
     notifyListeners();
   }
+
+  /// Re-reads the device list now instead of on the next 30 s tick.
+  Future<void> refreshMembers() => _guard(_refresh);
 
   String get myRootId => members.isEmpty ? '' : members.firstWhere((m) => m.uid == state?.uid, orElse: () => members.first).rootId;
 
@@ -305,6 +372,7 @@ class DeskSession extends ChangeNotifier {
     _closed = true;
     _poll?.cancel();
     unawaited(_messenger?.stop());
+    thread?.removeListener(_readMoved);
     thread?.dispose();
     _db?.close();
     _auth?.close();

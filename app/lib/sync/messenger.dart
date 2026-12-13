@@ -54,7 +54,8 @@ class Messenger {
       pairRoot(staticShared: await Prim.xShared(keys.agreement, theirAgree), pid: pid, sender: sender, recipient: recipient);
 
   /// Sends several texts as one bundle to every peer. Returns the local copies (optimistic, shown immediately).
-  Future<List<Msg>> send(List<String> texts, {List<Peer>? to}) async {
+  /// Bundles to the devices in [ping] carry the `g` flag: a new line a locked device may announce (14.4).
+  Future<List<Msg>> send(List<String> texts, {List<Peer>? to, Set<String> ping = const {}}) async {
     final ts = _now().millisecondsSinceEpoch;
     final msgs = [for (final t in texts) Msg(id: '${keys.deviceId}-${ts.toRadixString(36)}-${_idx.toRadixString(36)}-${Rtdb.pushId().substring(8)}', sender: keys.deviceId, ts: ts, idx: _idx++, text: t)];
     for (final m in msgs) {
@@ -66,7 +67,7 @@ class Messenger {
       final chain = await _sendChain(p);
       final k = await chain.next();
       final env = await Bundle.seal(messageKey: k.key, seq: k.seq, pid: pid, sender: keys.deviceId, recipient: p.deviceId, records: records);
-      writes['p/$pid/m/${p.uid}/${Rtdb.pushId()}'] = {'b': base64.encode(lp([utf8.encode(keys.deviceId), env])), 't': serverTimestamp};
+      writes['p/$pid/m/${p.uid}/${Rtdb.pushId()}'] = {'b': base64.encode(lp([utf8.encode(keys.deviceId), env])), 't': serverTimestamp, if (ping.contains(p.deviceId)) 'g': true};
     }
     await db.multi(writes);
     stats.sent += msgs.length;

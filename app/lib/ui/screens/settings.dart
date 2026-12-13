@@ -11,13 +11,17 @@ const appVersion = '1.4.2';
 /// Settings (6.2): appearance, daily goal and About. Tapping the version 7 times opens the design sheet in debug builds (5.12 item 13).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.appearance, required this.onAppearance, required this.dailyGoal,
-      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode});
+      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute});
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final int dailyGoal;
   final ValueChanged<int> onDailyGoal;
   final VoidCallback? onOpenDesignSheet;
   final bool debugBuild;
+
+  /// Daily study reminder time as minutes after midnight; null means off (14.2).
+  final int? reminderMinute;
+  final ValueChanged<int?>? onReminderMinute;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -32,6 +36,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _taps = 0;
       widget.onOpenDesignSheet?.call();
     }
+  }
+
+  static String clock(int m) {
+    final h = m ~/ 60, mm = m % 60;
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:${mm.toString().padLeft(2, '0')} ${h < 12 ? 'AM' : 'PM'}';
+  }
+
+  Widget _reminderRow(Widget Function(String, String, Widget) row) {
+    final m = widget.reminderMinute;
+    final set = widget.onReminderMinute!;
+    return row('Study reminder', m == null ? 'Off' : 'Every day at ${clock(m)}', Row(mainAxisSize: MainAxisSize.min, children: [
+      Keycap(key: const ValueKey('reminder-earlier'), label: '−', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Earlier reminder',
+          onPressed: m != null && m >= 30 ? () => set(m - 30) : null),
+      const SizedBox(width: 8),
+      Keycap(key: const ValueKey('reminder-later'), label: '+', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Later reminder',
+          onPressed: m != null && m <= 23 * 60 ? () => set(m + 30) : null),
+      const SizedBox(width: 8),
+      Keycap(key: const ValueKey('reminder-toggle'), label: m == null ? 'Turn on' : 'Off', size: Keycaps.s,
+          tone: m == null ? KeycapTone.sky : KeycapTone.secondary, onPressed: () => set(m == null ? 18 * 60 : null)),
+    ]));
   }
 
   @override
@@ -76,6 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Keycap(label: '+', size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Raise daily goal',
                       onPressed: widget.dailyGoal < 100 ? () => widget.onDailyGoal(widget.dailyGoal + 5) : null),
                 ])),
+                if (widget.onReminderMinute != null) _reminderRow(row),
               ]),
             ),
             const SizedBox(height: 24),

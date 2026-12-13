@@ -355,7 +355,10 @@ class Thread extends ChangeNotifier {
     if (l == null || l.mine) return;
     final i = _lines.indexOf(l);
     final cur = readUpTo == null ? -1 : _lines.indexWhere((x) => x.id == readUpTo);
-    if (i > cur) readUpTo = id;
+    if (i > cur) {
+      readUpTo = id;
+      notifyListeners(); // the read cursor moves (14.3)
+    }
     if (!readReceipts) return;
     _readQueue.add(id);
     _readTimer ??= Timer(ThreadRules.readBatch, () {
