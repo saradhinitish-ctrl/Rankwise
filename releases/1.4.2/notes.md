@@ -1,5 +1,0 @@
-- Every JEE Main chapter with practice questions and full step-by-step solutions.
-- Four full mock tests with a CBT-style timer, question palette and +4/−1 marking.
-- Formula sheets for all 54 chapters, with the maths typeset properly.
-- Your weak chapters are picked out from your attempts.
-- Streaks, bookmarks and study reminders. Works offline.

@@ -1,7 +1,0 @@
-{
-  "version": "1.4.2",
-  "minMac": "macOS 15 or later",
-  "minAndroid": "Android 10 or later",
-  "mac": { "url": "", "bytes": 0 },
-  "android": { "url": "", "bytes": 0 }
-}

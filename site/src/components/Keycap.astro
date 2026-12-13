@@ -1,9 +1,0 @@
----
-// 5.6 keycaps on the web: face colour, a 700 lip, graphite outline, press moves 3 px down in 80 ms, spring back.
-interface Props { href: string; size?: 's' | 'm' | 'l'; tone?: 'sky' | 'mint' | 'marigold' | 'paper'; download?: boolean; id?: string; sub?: string }
-const { href, size = 'l', tone = 'sky', download = false, id, sub } = Astro.props;
----
-<a class:list={['key', `key-${size}`, `key-${tone}`]} href={href} id={id} download={download || undefined}>
-  <span class="key-face"><slot /></span>
-  {sub && <span class="key-sub">{sub}</span>}
-</a>
