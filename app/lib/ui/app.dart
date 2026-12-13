@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../practice/content.dart';
 import '../practice/progress.dart';
+import '../practice/repo.dart';
+import '../vault/entry_gate.dart';
 import 'shell.dart';
 import 'theme.dart';
 
@@ -9,8 +11,15 @@ import 'theme.dart';
 /// every visible surface is Notebook Pop. Material You is off (6.10).
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
-      this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess()});
+      this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
+      this.repo, this.onEntry, this.privateBuilder});
   final Content content;
+  final PracticeRepo? repo;
+  final Future<EntryOutcome> Function(String typed)? onEntry;
+
+  /// Builds the private area over Practice after a successful entry; [close] returns to the exact Practice screen
+  /// underneath, which stays mounted the whole time (quick hide, 7.4).
+  final Widget Function(BuildContext context, EntryOutcome outcome, VoidCallback close)? privateBuilder;
   final Appearance appearance;
   final DateTime? now;
   final Section initial;
@@ -22,6 +31,7 @@ class RankwiseApp extends StatefulWidget {
 
 class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
+  EntryOutcome? opened;
 
   @override
   Widget build(BuildContext context) {
@@ -44,14 +54,28 @@ class _RankwiseAppState extends State<RankwiseApp> {
         return RwScope(night: night, access: access, child: child!);
       },
       home: Builder(
-        builder: (context) => PracticeShell(
-          content: widget.content,
-          appearance: appearance,
-          onAppearance: (a) => setState(() => appearance = a),
-          now: widget.now,
-          initial: widget.initial,
-          progress: widget.progress,
-        ),
+        builder: (context) => Stack(fit: StackFit.expand, children: [
+          // Practice never unmounts, so hiding the private area lands back mid-question with the timer running.
+          ExcludeSemantics(
+            excluding: opened != null,
+            child: TickerMode(
+              enabled: true,
+              child: PracticeShell(
+                content: widget.content,
+                appearance: appearance,
+                onAppearance: (a) => setState(() => appearance = a),
+                now: widget.now,
+                initial: widget.initial,
+                progress: widget.progress,
+                repo: widget.repo,
+                onEntry: widget.onEntry,
+                onOpen: widget.privateBuilder == null ? null : (o) => setState(() => opened = o),
+              ),
+            ),
+          ),
+          if (opened != null && widget.privateBuilder != null)
+            widget.privateBuilder!(context, opened!, () => setState(() => opened = null)),
+        ]),
       ),
     );
   }

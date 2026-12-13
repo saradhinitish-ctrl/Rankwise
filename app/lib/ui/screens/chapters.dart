@@ -1,18 +1,29 @@
 import 'package:flutter/widgets.dart';
 
+import '../../practice/analytics.dart';
 import '../../practice/content.dart';
+import '../../practice/repo.dart';
 import '../theme.dart';
 import '../widgets/card.dart';
 import '../widgets/marks.dart';
 
 /// Chapters (6.2): the official units per subject with question counts and a proficiency level from real attempts.
 class ChaptersScreen extends StatelessWidget {
-  const ChaptersScreen({super.key, required this.content, this.onOpen});
+  const ChaptersScreen({super.key, required this.content, this.onOpen, this.repo});
   final Content content;
+  final PracticeRepo? repo;
   final ValueChanged<Unit>? onOpen;
 
   @override
   Widget build(BuildContext context) {
+    if (repo == null) return _build(context, const {});
+    return FutureBuilder<Map<String, UnitStats>>(
+      future: repo!.unitStats(),
+      builder: (context, snap) => _build(context, snap.data ?? const {}),
+    );
+  }
+
+  Widget _build(BuildContext context, Map<String, UnitStats> stats) {
     final t = context.type;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 760;
@@ -45,7 +56,7 @@ class ChaptersScreen extends StatelessWidget {
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cols, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 96),
               delegate: SliverChildBuilderDelegate(
-                (context, i) => _UnitTile(unit: s.units[i], count: content.forUnit(s.units[i].id).length, onTap: onOpen),
+                (context, i) => _UnitTile(unit: s.units[i], count: content.forUnit(s.units[i].id).length, stats: stats[s.units[i].id], onTap: onOpen),
                 childCount: s.units.length,
               ),
             ),
@@ -58,9 +69,10 @@ class ChaptersScreen extends StatelessWidget {
 }
 
 class _UnitTile extends StatelessWidget {
-  const _UnitTile({required this.unit, required this.count, this.onTap});
+  const _UnitTile({required this.unit, required this.count, this.stats, this.onTap});
   final Unit unit;
   final int count;
+  final UnitStats? stats;
   final ValueChanged<Unit>? onTap;
   @override
   Widget build(BuildContext context) {
@@ -77,7 +89,12 @@ class _UnitTile extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(unit.name, style: t.bodyEmph, maxLines: 2, overflow: TextOverflow.ellipsis),
               const Spacer(),
-              Text('$count questions · ${unit.topics.length} topics · Not started', style: t.caption),
+              Text(
+                stats == null
+                    ? '$count questions · ${unit.topics.length} topics · Not started'
+                    : '${stats!.attempted} answered · ${(stats!.accuracy * 100).round()}% correct · ${proficiencyLabels[stats!.level]}',
+                style: t.caption,
+              ),
             ]),
           ),
         ]),

@@ -1,0 +1,138 @@
+import 'package:drift/drift.dart';
+
+import 'analytics.dart';
+import 'content.dart';
+import 'db.dart';
+import 'progress.dart';
+
+class UnitStats {
+  const UnitStats({required this.attempted, required this.correct, required this.level, required this.timeMs});
+  final int attempted, correct, timeMs;
+  final Proficiency level;
+  double get accuracy => attempted == 0 ? 0 : correct / attempted;
+}
+
+/// Reads and writes Practice progress. All numbers come from recorded attempts.
+class PracticeRepo {
+  PracticeRepo(this.db, this.content, {DateTime Function()? clock}) : now = clock ?? DateTime.now;
+  final PracticeDb db;
+  final Content content;
+  final DateTime Function() now;
+
+  /// Bumped after every write so screens can rebuild.
+  int revision = 0;
+
+  Future<void> record(Question q, {required bool correct, required int timeMs, required String mode, String answer = ''}) async {
+    final t = now();
+    await db.into(db.attempts).insert(AttemptsCompanion.insert(
+        questionId: q.id, unitId: q.unit, correct: correct, timeMs: timeMs, at: t.millisecondsSinceEpoch, mode: mode, answer: Value(answer)));
+    // Wrong answers and bookmarked questions enter spaced repetition; existing ones move on their schedule.
+    final existing = await (db.select(db.reviews)..where((r) => r.questionId.equals(q.id))).getSingleOrNull();
+    if (existing != null || !correct) {
+      final s = Sm2(ease: existing?.ease ?? 2.5, interval: existing?.interval ?? 0, reps: existing?.reps ?? 0).next(correct: correct);
+      await db.into(db.reviews).insertOnConflictUpdate(ReviewsCompanion.insert(
+          questionId: q.id, ease: Value(s.ease), interval: Value(s.interval), reps: Value(s.reps), dueDay: dayIndex(t) + s.interval));
+    }
+    revision++;
+  }
+
+  Future<bool> isBookmarked(String qid) async =>
+      (await (db.select(db.bookmarks)..where((b) => b.questionId.equals(qid))).getSingleOrNull()) != null;
+
+  Future<void> setBookmark(String qid, bool on) async {
+    if (on) {
+      await db.into(db.bookmarks).insertOnConflictUpdate(BookmarksCompanion.insert(questionId: qid, at: now().millisecondsSinceEpoch));
+      final existing = await (db.select(db.reviews)..where((r) => r.questionId.equals(qid))).getSingleOrNull();
+      if (existing == null) {
+        await db.into(db.reviews).insert(ReviewsCompanion.insert(questionId: qid, dueDay: dayIndex(now()) + 1));
+      }
+    } else {
+      await (db.delete(db.bookmarks)..where((b) => b.questionId.equals(qid))).go();
+    }
+    revision++;
+  }
+
+  Future<List<Question>> bookmarked() async {
+    final rows = await (db.select(db.bookmarks)..orderBy([(b) => OrderingTerm.desc(b.at)])).get();
+    final byId = {for (final q in content.questions) q.id: q};
+    return [for (final r in rows) if (byId[r.questionId] != null) byId[r.questionId]!];
+  }
+
+  Future<List<Question>> dueForRevision() async {
+    final rows = await (db.select(db.reviews)..where((r) => r.dueDay.isSmallerOrEqualValue(dayIndex(now())))).get();
+    final byId = {for (final q in content.questions) q.id: q};
+    return [for (final r in rows) if (byId[r.questionId] != null) byId[r.questionId]!];
+  }
+
+  Future<Map<int, int>> answeredPerDay() async {
+    final rows = await db.select(db.attempts).get();
+    final m = <int, int>{};
+    for (final r in rows) {
+      final d = dayIndex(DateTime.fromMillisecondsSinceEpoch(r.at));
+      m[d] = (m[d] ?? 0) + 1;
+    }
+    return m;
+  }
+
+  Future<int> dailyGoal() async => int.tryParse(await db.setting('dailyGoal') ?? '') ?? 20;
+  Future<void> setDailyGoal(int g) async {
+    await db.setSetting('dailyGoal', '$g');
+    revision++;
+  }
+
+  Future<ProgressSnapshot> snapshot() async {
+    final perDay = await answeredPerDay();
+    final today = dayIndex(now());
+    final total = perDay.values.fold(0, (a, b) => a + b);
+    final last = await (db.select(db.attempts)
+          ..where((a) => a.mode.equals('practice'))
+          ..orderBy([(a) => OrderingTerm.desc(a.id)])
+          ..limit(1))
+        .getSingleOrNull();
+    var left = 0;
+    if (last != null) {
+      final done = (await (db.select(db.attempts)..where((a) => a.unitId.equals(last.unitId))).get()).map((a) => a.questionId).toSet();
+      left = content.forUnit(last.unitId).where((q) => !done.contains(q.id)).length;
+    }
+    return ProgressSnapshot(
+      streak: streak(perDay, today),
+      solvedToday: perDay[today] ?? 0,
+      solvedTotal: total,
+      dailyGoal: await dailyGoal(),
+      lastUnitId: left > 0 ? last?.unitId : null,
+      leftInLastUnit: left,
+      revisionDue: (await dueForRevision()).length,
+    );
+  }
+
+  Future<Map<String, UnitStats>> unitStats() async {
+    final rows = await (db.select(db.attempts)..orderBy([(a) => OrderingTerm.desc(a.id)])).get();
+    final diff = {for (final q in content.questions) q.id: q.difficulty};
+    final by = <String, List<Attempt>>{};
+    for (final r in rows) {
+      by.putIfAbsent(r.unitId, () => []).add(r);
+    }
+    return {
+      for (final e in by.entries)
+        e.key: UnitStats(
+          attempted: e.value.length,
+          correct: e.value.where((a) => a.correct).length,
+          timeMs: e.value.fold(0, (s, a) => s + a.timeMs),
+          level: proficiency([for (final a in e.value) AttemptLite(correct: a.correct, difficulty: diff[a.questionId] ?? 2, timeMs: a.timeMs)]),
+        ),
+    };
+  }
+
+  /// Weak topics (6.6): lowest proficiency among units with at least 5 attempts.
+  Future<List<String>> weakUnits({int max = 3}) async {
+    final s = await unitStats();
+    final eligible = s.entries.where((e) => e.value.attempted >= 5).toList()
+      ..sort((a, b) {
+        final c = a.value.level.index.compareTo(b.value.level.index);
+        return c != 0 ? c : a.value.accuracy.compareTo(b.value.accuracy);
+      });
+    return [for (final e in eligible.take(max)) e.key];
+  }
+
+  Future<Set<String>> attemptedIds() async => (await db.select(db.attempts).get()).map((a) => a.questionId).toSet();
+}

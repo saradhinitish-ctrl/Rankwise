@@ -7,8 +7,11 @@ import 'wipe.dart';
 
 /// What the Practice screen shows after the entry gesture. Anything except [opensRoom] looks like an ordinary answer.
 class EntryOutcome {
-  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0});
+  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin});
   final bool showsCorrect;
+
+  /// Set when nothing is set up on this device yet: the typed value becomes the PIN on the first-run screen (10.1 step 1).
+  final String? newPin;
   final bool opensRoom;
   final Uint8List? databaseKey;
   final int previousWrongAttempts; // shown once, inside the Room, after a correct unlock (7.2a)
@@ -75,6 +78,13 @@ class EntryGate {
 
     // 17.5: a tombstone from another device is checked before anything else is shown.
     if (networkCheck && await wipe.checkTombstoneAndWipe()) return const EntryOutcome(showsCorrect: false);
+
+    // Nothing set up on this device yet: a value in PIN format opens the first-run screen with it as the new PIN
+    // (10.1 step 1). Anything else is an ordinary wrong answer. No counter: there is nothing to protect yet.
+    if (pins == null) {
+      if (RegExp(r'^\d{6,10}$').hasMatch(typed)) return EntryOutcome(showsCorrect: false, opensRoom: true, newPin: typed);
+      return const EntryOutcome(showsCorrect: false);
+    }
 
     final before = await _read();
     // A counter at or above the limit can only mean tampering (a bad MAC reads as the limit) or a wipe that was cut short

@@ -19,11 +19,12 @@ String longDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[
 
 /// Today (6.2, 6.5): streak, daily goal ring, continue or the diagnostic invitation, the daily set, revision due.
 class TodayScreen extends StatelessWidget {
-  const TodayScreen({super.key, required this.content, required this.progress, required this.now, this.onStartSet, this.onStartDiagnostic});
+  const TodayScreen({super.key, required this.content, required this.progress, required this.now, this.onStartSet,
+      this.onStartDiagnostic, this.onContinue, this.onRevise});
   final Content content;
   final ProgressSnapshot progress;
   final DateTime now;
-  final VoidCallback? onStartSet, onStartDiagnostic;
+  final VoidCallback? onStartSet, onStartDiagnostic, onContinue, onRevise;
 
   @override
   Widget build(BuildContext context) {
@@ -59,11 +60,11 @@ class TodayScreen extends StatelessWidget {
               if (progress.solvedTotal == 0)
                 _DiagnosticCard(count: content.diagnostic().length, onStart: onStartDiagnostic, wide: wide)
               else if (progress.lastUnitId != null)
-                _ContinueCard(unit: content.unitById[progress.lastUnitId]!, left: progress.leftInLastUnit, onStart: onStartSet),
+                _ContinueCard(unit: content.unitById[progress.lastUnitId]!, left: progress.leftInLastUnit, onStart: onContinue),
               const SizedBox(height: 24),
               _DailySetCard(set: set, content: content, onStart: onStartSet, wide: wide),
               const SizedBox(height: 24),
-              _RevisionCard(due: progress.revisionDue, wide: wide),
+              _RevisionCard(due: progress.revisionDue, wide: wide, onRevise: onRevise),
             ]),
           ),
         ),
@@ -256,9 +257,10 @@ class _Difficulty extends StatelessWidget {
 }
 
 class _RevisionCard extends StatelessWidget {
-  const _RevisionCard({required this.due, this.wide = true});
+  const _RevisionCard({required this.due, this.wide = true, this.onRevise});
   final int due;
   final bool wide;
+  final VoidCallback? onRevise;
   @override
   Widget build(BuildContext context) {
     final t = context.type;
@@ -280,7 +282,10 @@ class _RevisionCard extends StatelessWidget {
             ),
           ]),
         ),
-        if (wide) Text('one step at a time', style: t.note.copyWith(color: context.pal.inkSoft)),
+        if (due > 0)
+          Keycap(label: 'Revise', tone: KeycapTone.mint, onPressed: onRevise ?? () {})
+        else if (wide)
+          Text('one step at a time', style: t.note.copyWith(color: context.pal.inkSoft)),
       ]),
     );
   }

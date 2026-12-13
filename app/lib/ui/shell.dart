@@ -2,14 +2,19 @@ import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../practice/content.dart';
+import '../practice/repo.dart';
+import '../vault/entry_gate.dart';
+import '../design/tokens.g.dart';
 import '../practice/progress.dart';
 import 'screens/chapters.dart';
 import 'screens/design_sheet.dart';
 import 'screens/formula_sheets.dart';
 import 'screens/placeholder.dart';
+import 'screens/question.dart';
 import 'screens/settings.dart';
 import 'screens/today.dart';
 import 'theme.dart';
+import 'widgets/keycap.dart';
 import 'widgets/marks.dart';
 import 'widgets/paper.dart';
 
@@ -40,32 +45,109 @@ const sectionIcons = {
 /// The Practice shell (6.2): sidebar on wide windows (Mac), bottom tabs on narrow ones (Android).
 class PracticeShell extends StatefulWidget {
   const PracticeShell({super.key, required this.content, required this.appearance, required this.onAppearance,
-      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh});
+      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen});
   final Content content;
+  final PracticeRepo? repo;
+  final Future<EntryOutcome> Function(String typed)? onEntry;
+  final void Function(EntryOutcome outcome)? onOpen;
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final DateTime? now;
   final Section initial;
   final ProgressSnapshot progress;
   @override
-  State<PracticeShell> createState() => _PracticeShellState();
+  State<PracticeShell> createState() => PracticeShellState();
 }
 
-class _PracticeShellState extends State<PracticeShell> {
+class PracticeShellState extends State<PracticeShell> {
   late Section section = widget.initial;
   bool designSheet = false;
   late int dailyGoal = widget.progress.dailyGoal;
+  late ProgressSnapshot progress = widget.progress;
+
+  /// The question run in progress, shown in place of the section until it is closed.
+  Widget? session;
+  String? sessionKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final r = widget.repo;
+    if (r == null) return;
+    final snap = await r.snapshot();
+    if (mounted) {
+      setState(() {
+        progress = snap;
+        dailyGoal = snap.dailyGoal;
+      });
+    }
+  }
+
+  void startSession(String title, List<Question> qs, String mode) {
+    setState(() {
+      sessionKey = '$mode-${DateTime.now().microsecondsSinceEpoch}';
+      session = QuestionSession(
+        title: title,
+        questions: qs,
+        content: widget.content,
+        mode: mode,
+        repo: widget.repo,
+        onEntry: widget.onEntry,
+        onOpen: widget.onOpen,
+        onDone: closeSession,
+      );
+    });
+  }
+
+  void closeSession() {
+    setState(() => session = null);
+    _refresh();
+  }
+
+  Future<void> _startRevision() async {
+    final qs = await widget.repo?.dueForRevision() ?? const <Question>[];
+    if (qs.isNotEmpty) startSession('Revision', qs, 'practice');
+  }
+
+  Future<void> _startUnit(Unit u) async {
+    final done = await widget.repo?.attemptedIds() ?? const <String>{};
+    final qs = widget.content.forUnit(u.id);
+    final fresh = qs.where((q) => !done.contains(q.id)).toList();
+    startSession(u.name, fresh.isEmpty ? qs : fresh, 'practice');
+  }
 
   Widget _body() {
     if (designSheet) return const DesignSheet();
+    if (session != null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: Keycap(key: const ValueKey('close-session'), icon: Icons.arrow_back_rounded, label: 'Back', size: Keycaps.s,
+              tone: KeycapTone.ghost, onPressed: closeSession),
+        ),
+        Expanded(child: KeyedSubtree(key: ValueKey(sessionKey), child: session!)),
+      ]);
+    }
     final now = widget.now ?? DateTime.now();
-    final progress = ProgressSnapshot(
-      streak: widget.progress.streak, solvedToday: widget.progress.solvedToday, solvedTotal: widget.progress.solvedTotal,
-      dailyGoal: dailyGoal, lastUnitId: widget.progress.lastUnitId, leftInLastUnit: widget.progress.leftInLastUnit,
-      revisionDue: widget.progress.revisionDue);
+    final p = ProgressSnapshot(
+      streak: progress.streak, solvedToday: progress.solvedToday, solvedTotal: progress.solvedTotal,
+      dailyGoal: dailyGoal, lastUnitId: progress.lastUnitId, leftInLastUnit: progress.leftInLastUnit,
+      revisionDue: progress.revisionDue);
     return switch (section) {
-      Section.today => TodayScreen(content: widget.content, progress: progress, now: now),
-      Section.chapters => ChaptersScreen(content: widget.content),
+      Section.today => TodayScreen(
+          content: widget.content,
+          progress: p,
+          now: now,
+          onStartSet: () => startSession('Daily practice set', widget.content.dailySet(now), 'daily'),
+          onStartDiagnostic: () => startSession('Diagnostic', widget.content.diagnostic(), 'diagnostic'),
+          onContinue: p.lastUnitId == null ? null : () => _startUnit(widget.content.unitById[p.lastUnitId]!),
+          onRevise: _startRevision,
+        ),
+      Section.chapters => ChaptersScreen(content: widget.content, repo: widget.repo, onOpen: _startUnit),
       Section.formulas => FormulaSheetsScreen(content: widget.content),
       Section.practice => const SectionEmpty(title: 'Practice', emptyTitle: 'Pick a chapter to practise',
           line: 'Filter by subject, chapter, difficulty and type, or start today\'s set from Today.'),
@@ -79,23 +161,30 @@ class _PracticeShellState extends State<PracticeShell> {
           appearance: widget.appearance,
           onAppearance: widget.onAppearance,
           dailyGoal: dailyGoal,
-          onDailyGoal: (g) => setState(() => dailyGoal = g),
+          onDailyGoal: (g) {
+            setState(() => dailyGoal = g);
+            widget.repo?.setDailyGoal(g);
+          },
           onOpenDesignSheet: () => setState(() => designSheet = true),
         ),
     };
   }
 
-  void _go(Section s) => setState(() {
-        section = s;
-        designSheet = false;
-      });
+  void _go(Section s) {
+    setState(() {
+      section = s;
+      designSheet = false;
+      session = null;
+    });
+    _refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 720;
-      final body = Paper(child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : section.name), child: _body()));
+      final body = Paper(child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
       if (wide) {
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(width: 232, child: _Sidebar(current: designSheet ? null : section, onSelect: _go)),
