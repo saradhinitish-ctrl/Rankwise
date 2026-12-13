@@ -9,9 +9,9 @@ import '../../design/tokens.g.dart';
 import '../theme.dart';
 import 'dots.dart';
 
-/// Face colour families. `primary` is the #1F6FEB face (5.2); `secondary` is a card face; `room` is the bubble gradient
+/// Face colour families. `primary` is the #1F6FEB face (5.2); `secondary` is a card face; `duo` is the bubble gradient
 /// with a grape 700 lip (the Room send button, 5.10). `ghost` has no face, lip or outline.
-enum KeycapTone { primary, sky, mint, marigold, coral, grape, bubblegum, secondary, room, ghost }
+enum KeycapTone { primary, sky, mint, marigold, coral, grape, bubblegum, secondary, duo, ghost }
 
 /// Forces a visual state; used only by the design sheet and snapshot tests (5.12 item 13).
 enum KeycapVisual { rest, hover, pressed, hardPressed, release, disabled, loading, focus }
@@ -301,7 +301,7 @@ KeycapColors _colors(RwTheme rw, KeycapTone tone, bool disabled) {
     KeycapTone.grape => hue(Hue.grape),
     KeycapTone.bubblegum => hue(Hue.bubblegum),
     KeycapTone.secondary => KeycapColors(face: p.card, lip: rw.night ? p.paperSunken : p.rule, label: p.ink, outline: p.graphite),
-    KeycapTone.room => KeycapColors(
+    KeycapTone.duo => KeycapColors(
         face: p.bubbleOutFrom, lip: p.grape700, label: const Color(0xFFFFFFFF), outline: p.graphite,
         gradient: [p.bubbleOutFrom, p.bubbleOutTo]),
     KeycapTone.ghost => KeycapColors(face: const Color(0x00000000), lip: const Color(0x00000000), label: p.skyText, outline: const Color(0x00000000)),

@@ -47,3 +47,12 @@
 - **PYQ-year filter** is not shown: the bank has no previous-year questions yet, so a year filter would have nothing to filter.
 - **"Add a note"** (text, voice memo, photo) on the question screen is not built yet.
 - Golden screenshots of Stats and Bookmarks use a test-only seeded history, written through the real repo. The app itself never seeds history (6.5).
+
+## Phase 6a: the conversation
+
+- **One Flutter UI, not AppKit/Compose**: the spec names NSCollectionView and LazyColumn; the whole app is Flutter (phase 0 decision), so the list is a reversed lazy `ListView`. The 10-million-row 60 fps test (18) has not been run; it needs a Mac and the SQLCipher store with paging (11.1).
+- **Storage**: thread state is one sealed JSON file for now, not SQLCipher `c.db` with 200-row paging. Fine for thousands of lines; it must move to paged SQLCipher before the soak test.
+- **"Read" (11.5)**: a line counts as seen when at least 50% of it is in the list's area for 500 ms while the conversation is open. Window-key and occlusion checks need the macOS embedder hook (not done).
+- **Spec conflicts**: 11.8 asks for a "Message" placeholder and "This message was deleted", while 7.1 bans "message" in binary strings. Resolved by keeping those strings XOR-encoded in `words.g.dart` and decoding them only when shown. Bubble radius uses the `lg` token (20), not the 18 written in 11.2.
+- **Not built yet (6b)**: floating date pill while scrolling, ⌘↑/⌘↓ selection and ⌘E, hover actions, message Info, pin and star, forward, multi-select, link previews, disappearing and scheduled messages, sounds, the partner info sheet, the protected clipboard flow (16.2; Copy uses the plain clipboard for now). Media (photos, voice, GIFs, video) is phase 11. The conversation isn't wired to the mailbox Messenger yet; it connects through `Link` when pairing (phase 7) creates the peers.
+- **Leaks still to rename**: `PinKind.room`, the `'room'` key-derivation label (changing it changes test vectors), `Messenger`/`MessageStore`/`Msg` class names (to be covered by `--obfuscate` builds and renames in the leak pass), and `roomSecretKeys`.

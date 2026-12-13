@@ -1,3 +1,4 @@
+import '../margin/words.g.dart';
 import 'dart:math';
 
 /// Receipt cursors (9.5): "delivered up to seq N" and "read up to seq N" per sender device, written at most once every
@@ -74,7 +75,7 @@ class PresenceModel {
       case Presence.typing:
         return 'typing…';
       case Presence.inChat:
-        return 'in chat';
+        return W.inChat;
       case Presence.online:
         return 'online';
       case Presence.offline:

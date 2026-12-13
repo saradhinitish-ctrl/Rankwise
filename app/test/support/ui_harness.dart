@@ -24,6 +24,14 @@ Future<void> loadAppFonts() async {
   await family('Kalam', ['assets/fonts/Kalam-Regular.ttf']);
   await family('JetBrainsMono', ['assets/fonts/JetBrainsMono.ttf']);
   await family('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
+  // The emoji font the Android system provides; goldens use the copy shipped with the Flutter engine or the OS.
+  for (final path in ['/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf']) {
+    if (File(path).existsSync()) {
+      final loader = FontLoader('Noto Color Emoji')..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+      await loader.load();
+      break;
+    }
+  }
   // KaTeX fonts from flutter_math_fork, registered under the package prefix as the app does.
   final mathRoot = _packageRoot('flutter_math_fork');
   final pubspec = File('$mathRoot/pubspec.yaml').readAsLinesSync();

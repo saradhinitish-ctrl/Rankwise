@@ -64,6 +64,8 @@ class RwType {
 
   TextStyle _s(TypeToken t, String family, {Color? color}) => TextStyle(
         fontFamily: family,
+        // Emoji come from the system font on each platform (Apple Color Emoji, Noto Color Emoji on Android).
+        fontFamilyFallback: const ['Apple Color Emoji', 'Noto Color Emoji'],
         fontSize: t.size * scale,
         height: t.lineHeight / t.size,
         letterSpacing: t.tracking,

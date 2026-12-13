@@ -74,7 +74,7 @@ class DesignSheet extends StatelessWidget {
       section('Keycaps: tones', Wrap(spacing: 12, runSpacing: 12, children: [
         for (final tone in KeycapTone.values)
           Keycap(label: tone.name[0].toUpperCase() + tone.name.substring(1), tone: tone, onPressed: () {}),
-        Keycap(icon: Icons.arrow_upward_rounded, tone: KeycapTone.room, semanticLabel: 'Send', onPressed: () {}),
+        Keycap(icon: Icons.arrow_upward_rounded, tone: KeycapTone.duo, semanticLabel: 'Send', onPressed: () {}),
         Keycap(icon: Icons.bookmark_rounded, tone: KeycapTone.secondary, size: Keycaps.s, semanticLabel: 'Bookmark', onPressed: () {}),
         if (animate) _LoopingPress(),
       ])),

@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:rankwise/margin/thread.dart';
+import 'package:rankwise/ui/margin/thread_view.dart';
 import 'package:rankwise/practice/mock.dart';
 import 'package:rankwise/practice/db.dart';
 import 'package:rankwise/practice/repo.dart';
@@ -203,4 +206,78 @@ void main() {
     await settle(tester);
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/bookmarks_day.png'));
   });
+
+  /// A believable evening: two days, groups, a reply, reactions, formatting, a big emoji, one unsent, every tick state.
+  Future<(Thread, Thread)> conversation(WidgetTester tester) async {
+    final (la, lb) = LoopLink.pair();
+    var t = DateTime(2026, 12, 12, 22, 40);
+    final me = Thread(link: la, clock: () => t, deviceId: 'me');
+    final them = Thread(link: lb, clock: () => t, deviceId: 'them');
+    Future<void> at(int dayOffset, int h, int m) async {
+      t = DateTime(2026, 12, 12 + dayOffset, h, m);
+      await tester.pump();
+    }
+
+    await at(0, 22, 40);
+    them.send('did you finish the *rotational motion* set?');
+    await at(0, 22, 41);
+    me.send('almost, stuck on the rolling disc one');
+    await at(0, 22, 41);
+    me.send('the one where it rolls without slipping 😭');
+    await at(0, 22, 44);
+    them.send('use _energy_, not torque. KE = ½Iω² + ½mv²');
+    await at(0, 22, 46);
+    me.send('ohhh that works');
+    await at(0, 22, 46);
+    them.react(them.lines.last.id, '❤️');
+    await at(1, 20, 2);
+    them.send('good morning nerd ☀️');
+    await at(1, 20, 3);
+    them.send('mock 2 tonight? www.nta.ac.in has the new pattern');
+    final ask = them.lines.last;
+    await at(1, 20, 15);
+    me.send('yes!! after dinner', replyTo: me.byId(ask.id)!.id);
+    await at(1, 20, 15);
+    me.send('🥳');
+    await at(1, 20, 18);
+    them.send('wrong chat lol');
+    await at(1, 20, 18);
+    them.unsend(them.lines.last.id);
+    await at(1, 20, 21);
+    me.send('`v = ωr` is all you need');
+    await at(1, 20, 21);
+    final seenUpTo = me.lines.where((l) => !l.mine).last.id;
+    me.seen(seenUpTo);
+    them.seen(them.lines.where((l) => !l.mine).toList()[them.lines.where((l) => !l.mine).length - 2].id);
+    await tester.pump(const Duration(seconds: 2));
+    la.peerUp = false;
+    await at(1, 20, 23);
+    me.send('ok see you at 9');
+    await tester.pump();
+    la.up = false;
+    me.online = false;
+    me.send('bring snacks');
+    await tester.pump();
+    return (me, them);
+  }
+
+  for (final (night, size, name) in [(false, const Size(1100, 760), 'thread_day'), (true, const Size(1100, 760), 'thread_night'), (false, const Size(412, 915), 'thread_android_day')]) {
+    testWidgets(name, (tester) async {
+      final (me, them) = await conversation(tester);
+      await shot(
+        tester,
+        size,
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          builder: (context, c) => RwScope(night: night, child: c!),
+          home: ThreadView(thread: me, name: 'Asha', subtitle: ValueNotifier('online'), theirTyping: ValueNotifier(true), clock: () => DateTime(2026, 12, 13, 20, 24)),
+        ),
+        name,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+      me.dispose();
+      them.dispose();
+    });
+  }
 }
