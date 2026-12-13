@@ -17,8 +17,5 @@ app/android/key.properties
 site/node_modules/
 site/dist/
 site/.astro/
-# made by tools/site_prep.py
-site/public/fonts/
-site/public/katex/
-site/public/grain.png
-site/src/assets/shots/
+# site/public/fonts, katex, grain.png and src/assets/shots are made by tools/site_prep.py and committed,
+# so a host that only runs `astro build` (Vercel) builds the same site.
