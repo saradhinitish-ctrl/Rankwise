@@ -35,8 +35,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: subosito/flutter-action@v2
-        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - name: Install Flutter
+        run: |
+          set -o pipefail
+          { git clone --depth 1 --branch $FLUTTER_VERSION https://github.com/flutter/flutter.git "$HOME/flutter" && "$HOME/flutter/bin/flutter" --version && "$HOME/flutter/bin/flutter" config --no-analytics; } 2>&1 | tee -a build-android.log
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
         run: if [ -n "$FIREBASE_CONFIG" ]; then printf '%s' "$FIREBASE_CONFIG" > app/config/firebase.json; fi
@@ -60,15 +63,20 @@ jobs:
         with: { name: apk, path: app/build/app/outputs/flutter-apk/app-release.apk, retention-days: 7 }
       - name: Log on failure
         if: failure()
-        run: bash .github/push-log.sh android build-android.log
+        run: |
+          echo "failed in run ${{ github.run_id }}, job android" >> build-android.log
+          bash .github/push-log.sh android build-android.log
 
   mac:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - name: Install Flutter
+        run: |
+          set -o pipefail
+          { git clone --depth 1 --branch $FLUTTER_VERSION https://github.com/flutter/flutter.git "$HOME/flutter" && "$HOME/flutter/bin/flutter" --version && "$HOME/flutter/bin/flutter" config --no-analytics; } 2>&1 | tee -a build-mac.log
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
         run: if [ -n "$FIREBASE_CONFIG" ]; then printf '%s' "$FIREBASE_CONFIG" > app/config/firebase.json; fi
@@ -93,7 +101,9 @@ jobs:
         with: { name: dmg, path: 'Rankwise-*.dmg', retention-days: 7 }
       - name: Log on failure
         if: failure()
-        run: bash .github/push-log.sh mac build-mac.log
+        run: |
+          echo "failed in run ${{ github.run_id }}, job mac; runner $(sw_vers -productVersion 2>/dev/null) xcode $(xcodebuild -version 2>/dev/null | head -1)" >> build-mac.log
+          bash .github/push-log.sh mac build-mac.log
 
   publish:
     needs: [android, mac]
