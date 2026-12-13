@@ -1,0 +1,2488 @@
+[
+ {
+  "id": "phy-units-01",
+  "unit": "phy-units",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "The period of a simple pendulum is measured as $T=2.00\\ \\text{s}$ with an error of $0.02\\ \\text{s}$ and its length as $l=1.00\\ \\text{m}$ with an error of $0.01\\ \\text{m}$. Find the percentage error in $g=4\\pi^2 l/T^2$.",
+  "steps": [
+   "$g\\propto l\\,T^{-2}$, so $\\frac{\\Delta g}{g}=\\frac{\\Delta l}{l}+2\\frac{\\Delta T}{T}$.",
+   "$=\\frac{0.01}{1.00}+2\\times\\frac{0.02}{2.00}=0.01+0.02=0.03$.",
+   "Percentage error $=3\\%$."
+  ],
+  "source": "original",
+  "answer": 3.0,
+  "unit_label": "%"
+ },
+ {
+  "id": "phy-units-02",
+  "unit": "phy-units",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The dimensional formula of $\\dfrac{\\text{pressure}\\times\\text{volume}}{\\text{time}^2}$ is",
+  "steps": [
+   "Pressure $\\times$ volume has the dimensions of energy, $ML^2T^{-2}$.",
+   "Dividing by $T^2$ gives $ML^2T^{-4}$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$M^2L^2T^{-4}$",
+    "$ML^{-1}T^{-4}$",
+    "$ML^2T^{-2}$",
+    "$ML^2T^{-4}$"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "phy-units-03",
+  "unit": "phy-units",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A screw gauge has pitch $0.5\\ \\text{mm}$ and $100$ divisions on its circular scale. A wire reads $4$ main-scale divisions and $37$ circular divisions, with zero error $+3$ divisions. Find the diameter in mm.",
+  "steps": [
+   "Least count $=0.5/100=0.005$ mm.",
+   "Reading $=4\\times0.5+37\\times0.005=2.185$ mm.",
+   "Correct for zero error: $2.185-3\\times0.005=2.170$ mm."
+  ],
+  "source": "original",
+  "answer": 2.17,
+  "unit_label": "mm"
+ },
+ {
+  "id": "phy-kinematics-01",
+  "unit": "phy-kinematics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A stone is dropped from the top of a tower and hits the ground after $4\\ \\text{s}$. Find the height of the tower in m ($g=10\\ \\text{m s}^{-2}$).",
+  "steps": [
+   "$h=\\tfrac12 g t^2=\\tfrac12\\times10\\times16=80$ m."
+  ],
+  "source": "original",
+  "answer": 80.0,
+  "unit_label": "m"
+ },
+ {
+  "id": "phy-kinematics-02",
+  "unit": "phy-kinematics",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "A projectile is launched at $30^\\circ$ above the horizontal with speed $40\\ \\text{m s}^{-1}$. Its range ($g=10$) in m is",
+  "steps": [
+   "$R=\\frac{u^2\\sin2\\theta}{g}=\\frac{1600\\sin60^\\circ}{10}=80\\sqrt3\\approx138.6$ m."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "111",
+    "139",
+    "208",
+    "69.3"
+   ],
+   "correct": 1
+  },
+  "unit_label": "m"
+ },
+ {
+  "id": "phy-kinematics-03",
+  "unit": "phy-kinematics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A car moving at $20\\ \\text{m s}^{-1}$ brakes with constant deceleration and stops in $40\\ \\text{m}$. Find the time to stop in s.",
+  "steps": [
+   "$v^2=u^2+2as\\Rightarrow a=-\\frac{400}{80}=-5$ m s$^{-2}$.",
+   "$t=\\frac{u}{|a|}=\\frac{20}{5}=4$ s.",
+   "(Average speed method: $t=\\frac{2s}{u}=\\frac{80}{20}=4$ s.)"
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": "s"
+ },
+ {
+  "id": "phy-laws-of-motion-01",
+  "unit": "phy-laws-of-motion",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A $5\\ \\text{kg}$ block on a smooth horizontal table is pulled by a $20\\ \\text{N}$ force. Find its acceleration in m s$^{-2}$.",
+  "steps": [
+   "$a=F/m=20/5=4$ m s$^{-2}$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": "m/s²"
+ },
+ {
+  "id": "phy-laws-of-motion-02",
+  "unit": "phy-laws-of-motion",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A block rests on a rough incline. It just starts to slide when the incline reaches $37^\\circ$. Take $\\tan37^\\circ=0.75$. Find the coefficient of static friction.",
+  "steps": [
+   "At the point of slipping $\\mu_s=\\tan\\theta=\\tan37^\\circ=0.75$."
+  ],
+  "source": "original",
+  "answer": 0.75,
+  "unit_label": ""
+ },
+ {
+  "id": "phy-laws-of-motion-03",
+  "unit": "phy-laws-of-motion",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Two blocks of masses $2\\ \\text{kg}$ and $3\\ \\text{kg}$ are connected by a light string over a smooth pulley. The acceleration of the system ($g=10$) in m s$^{-2}$ is",
+  "steps": [
+   "$a=\\frac{(m_2-m_1)g}{m_1+m_2}=\\frac{1\\times10}{5}=2$ m s$^{-2}$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "2",
+    "6",
+    "1",
+    "4"
+   ],
+   "correct": 0
+  },
+  "unit_label": "m/s²"
+ },
+ {
+  "id": "phy-work-energy-power-01",
+  "unit": "phy-work-energy-power",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A force $F=(3x^2+2)\\ \\text{N}$ acts on a particle along $x$. Find the work done from $x=0$ to $x=2\\ \\text{m}$ in J.",
+  "steps": [
+   "$W=\\int_0^2(3x^2+2)dx=[x^3+2x]_0^2=8+4=12$ J."
+  ],
+  "source": "original",
+  "answer": 12.0,
+  "unit_label": "J"
+ },
+ {
+  "id": "phy-work-energy-power-02",
+  "unit": "phy-work-energy-power",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A pump lifts $600\\ \\text{kg}$ of water per minute through $20\\ \\text{m}$. Its power output in W ($g=10$) is",
+  "steps": [
+   "Work per minute $=mgh=600\\times10\\times20=1.2\\times10^5$ J.",
+   "$P=1.2\\times10^5/60=2000$ W."
+  ],
+  "source": "original",
+  "answer": 2000.0,
+  "unit_label": "W"
+ },
+ {
+  "id": "phy-work-energy-power-03",
+  "unit": "phy-work-energy-power",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A ball of mass $1\\ \\text{kg}$ moving at $6\\ \\text{m s}^{-1}$ collides head-on with an identical stationary ball. The collision is perfectly inelastic. Find the loss in kinetic energy in J.",
+  "steps": [
+   "Common speed $=6/2=3$ m s$^{-1}$.",
+   "$K_i=\\tfrac12(1)(36)=18$ J, $K_f=\\tfrac12(2)(9)=9$ J.",
+   "Loss $=9$ J."
+  ],
+  "source": "original",
+  "answer": 9.0,
+  "unit_label": "J"
+ },
+ {
+  "id": "phy-rotational-motion-01",
+  "unit": "phy-rotational-motion",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A uniform disc of mass $4\\ \\text{kg}$ and radius $0.5\\ \\text{m}$ rotates about its axis at $10\\ \\text{rad s}^{-1}$. Find its angular momentum in kg m$^2$ s$^{-1}$.",
+  "steps": [
+   "$I=\\tfrac12MR^2=\\tfrac12(4)(0.25)=0.5$ kg m$^2$.",
+   "$L=I\\omega=0.5\\times10=5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": "kg m²/s"
+ },
+ {
+  "id": "phy-rotational-motion-02",
+  "unit": "phy-rotational-motion",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A solid sphere of mass $M$ and radius $R$ rolls without slipping. What fraction of its total kinetic energy is rotational? (answer as a decimal)",
+  "steps": [
+   "$K_{trans}=\\tfrac12Mv^2$, $K_{rot}=\\tfrac12\\cdot\\tfrac25MR^2\\cdot\\frac{v^2}{R^2}=\\tfrac15Mv^2$.",
+   "Fraction $=\\frac{1/5}{1/2+1/5}=\\frac{2}{7}\\approx0.286$."
+  ],
+  "source": "original",
+  "answer": 0.285714,
+  "unit_label": ""
+ },
+ {
+  "id": "phy-rotational-motion-03",
+  "unit": "phy-rotational-motion",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The moment of inertia of a uniform ring of mass $M$ and radius $R$ about a tangent in its plane is",
+  "steps": [
+   "About a diameter $I=\\tfrac12MR^2$.",
+   "Parallel axis theorem: $I=\\tfrac12MR^2+MR^2=\\tfrac32MR^2$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\frac32MR^2$",
+    "$MR^2$",
+    "$\\frac12MR^2$",
+    "$2MR^2$"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "phy-gravitation-01",
+  "unit": "phy-gravitation",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "The mass of a planet is $8$ times that of the Earth and its radius is $2$ times. If $g$ on Earth is $10\\ \\text{m s}^{-2}$, find $g$ on the planet in m s$^{-2}$.",
+  "steps": [
+   "$g\\propto M/R^2$, so $g_p=10\\times\\frac{8}{4}=20$ m s$^{-2}$."
+  ],
+  "source": "original",
+  "answer": 20.0,
+  "unit_label": "m/s²"
+ },
+ {
+  "id": "phy-gravitation-02",
+  "unit": "phy-gravitation",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "A satellite orbits the Earth at a height equal to the Earth's radius $R$. Its orbital speed in terms of $v_0=\\sqrt{gR}$ is",
+  "steps": [
+   "$v=\\sqrt{\\frac{GM}{2R}}=\\sqrt{\\frac{gR}{2}}=\\frac{v_0}{\\sqrt2}$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "0.354",
+    "1",
+    "0.707",
+    "1.41"
+   ],
+   "correct": 2
+  },
+  "unit_label": ""
+ },
+ {
+  "id": "phy-gravitation-03",
+  "unit": "phy-gravitation",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Find the escape speed from a planet whose $g=5\\ \\text{m s}^{-2}$ and radius $R=3.2\\times10^6\\ \\text{m}$, in km s$^{-1}$.",
+  "steps": [
+   "$v_e=\\sqrt{2gR}=\\sqrt{2\\times5\\times3.2\\times10^6}=\\sqrt{3.2\\times10^7}\\approx5657$ m s$^{-1}$.",
+   "$\\approx5.66$ km s$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 5.65685,
+  "unit_label": "km/s"
+ },
+ {
+  "id": "phy-properties-solids-liquids-01",
+  "unit": "phy-properties-solids-liquids",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A steel wire of length $2\\ \\text{m}$ and cross-section $1\\ \\text{mm}^2$ is stretched by a $200\\ \\text{N}$ force. $Y=2\\times10^{11}\\ \\text{Pa}$. Find the extension in mm.",
+  "steps": [
+   "$\\Delta L=\\frac{FL}{AY}=\\frac{200\\times2}{10^{-6}\\times2\\times10^{11}}=2\\times10^{-3}$ m.",
+   "$=2$ mm."
+  ],
+  "source": "original",
+  "answer": 2.0,
+  "unit_label": "mm"
+ },
+ {
+  "id": "phy-properties-solids-liquids-02",
+  "unit": "phy-properties-solids-liquids",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Water flows at $2\\ \\text{m s}^{-1}$ in a pipe of cross-section $10\\ \\text{cm}^2$ that narrows to $2.5\\ \\text{cm}^2$. Find the speed in the narrow part in m s$^{-1}$.",
+  "steps": [
+   "Continuity: $A_1v_1=A_2v_2$.",
+   "$v_2=2\\times\\frac{10}{2.5}=8$ m s$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 8.0,
+  "unit_label": "m/s"
+ },
+ {
+  "id": "phy-properties-solids-liquids-03",
+  "unit": "phy-properties-solids-liquids",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A metal ball at $100^\\circ\\text{C}$ is dropped into $0.5\\ \\text{kg}$ of water at $20^\\circ\\text{C}$. Ball: $m=0.2\\ \\text{kg}$, $c=0.4\\ \\text{kcal kg}^{-1}\\text{K}^{-1}$; water $c=1$. Find the final temperature in $^\\circ$C.",
+  "steps": [
+   "Heat lost = heat gained: $0.08(100-T)=0.5(T-20)$.",
+   "$8-0.08T=0.5T-10\\Rightarrow18=0.58T$.",
+   "$T=31.03^\\circ$C."
+  ],
+  "source": "original",
+  "answer": 31.0345,
+  "unit_label": "°C"
+ },
+ {
+  "id": "phy-thermodynamics-01",
+  "unit": "phy-thermodynamics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A gas absorbs $500\\ \\text{J}$ of heat and does $200\\ \\text{J}$ of work. Find the change in its internal energy in J.",
+  "steps": [
+   "$\\Delta U=Q-W=500-200=300$ J."
+  ],
+  "source": "original",
+  "answer": 300.0,
+  "unit_label": "J"
+ },
+ {
+  "id": "phy-thermodynamics-02",
+  "unit": "phy-thermodynamics",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A Carnot engine works between $500\\ \\text{K}$ and $300\\ \\text{K}$. If it absorbs $1000\\ \\text{J}$ per cycle, find the work done per cycle in J.",
+  "steps": [
+   "$\\eta=1-\\frac{300}{500}=0.4$.",
+   "$W=\\eta Q_1=400$ J."
+  ],
+  "source": "original",
+  "answer": 400.0,
+  "unit_label": "J"
+ },
+ {
+  "id": "phy-thermodynamics-03",
+  "unit": "phy-thermodynamics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "One mole of an ideal gas expands isothermally at $300\\ \\text{K}$ to double its volume. Find the work done by the gas in J. ($R=8.3\\ \\text{J mol}^{-1}\\text{K}^{-1}$, $\\ln2=0.693$)",
+  "steps": [
+   "$W=nRT\\ln\\frac{V_2}{V_1}=8.3\\times300\\times0.693\\approx1726$ J."
+  ],
+  "source": "original",
+  "answer": 1725.57,
+  "unit_label": "J"
+ },
+ {
+  "id": "phy-kinetic-theory-01",
+  "unit": "phy-kinetic-theory",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the rms speed of oxygen molecules ($M=32\\ \\text{g mol}^{-1}$) at $300\\ \\text{K}$ in m s$^{-1}$. ($R=8.3$)",
+  "steps": [
+   "$v_{rms}=\\sqrt{\\frac{3RT}{M}}=\\sqrt{\\frac{3\\times8.3\\times300}{0.032}}\\approx483$ m s$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 483.154,
+  "unit_label": "m/s"
+ },
+ {
+  "id": "phy-kinetic-theory-02",
+  "unit": "phy-kinetic-theory",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The ratio $C_p/C_v$ for a diatomic gas with all translational and rotational degrees of freedom is",
+  "steps": [
+   "$f=5\\Rightarrow\\gamma=1+\\frac2f=\\frac75=1.4$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "1.33",
+    "1.4",
+    "1.5",
+    "1.67"
+   ],
+   "correct": 1
+  },
+  "unit_label": ""
+ },
+ {
+  "id": "phy-kinetic-theory-03",
+  "unit": "phy-kinetic-theory",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "The temperature of an ideal gas is raised from $27^\\circ\\text{C}$ to $927^\\circ\\text{C}$. By what factor does the rms speed increase?",
+  "steps": [
+   "$v_{rms}\\propto\\sqrt T$.",
+   "$\\sqrt{1200/300}=2$."
+  ],
+  "source": "original",
+  "answer": 2.0,
+  "unit_label": ""
+ },
+ {
+  "id": "phy-oscillations-waves-01",
+  "unit": "phy-oscillations-waves",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A $0.5\\ \\text{kg}$ mass attached to a spring of constant $50\\ \\text{N m}^{-1}$ oscillates. Find the time period in s. ($\\pi=3.14$)",
+  "steps": [
+   "$T=2\\pi\\sqrt{m/k}=2\\pi\\sqrt{0.01}=0.628$ s."
+  ],
+  "source": "original",
+  "answer": 0.628,
+  "unit_label": "s"
+ },
+ {
+  "id": "phy-oscillations-waves-02",
+  "unit": "phy-oscillations-waves",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A wave $y=0.02\\sin(10\\pi x-200\\pi t)$ (SI) travels on a string. Find its speed in m s$^{-1}$.",
+  "steps": [
+   "$v=\\omega/k=\\frac{200\\pi}{10\\pi}=20$ m s$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 20.0,
+  "unit_label": "m/s"
+ },
+ {
+  "id": "phy-oscillations-waves-03",
+  "unit": "phy-oscillations-waves",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A source of frequency $500\\ \\text{Hz}$ moves towards a stationary observer at $30\\ \\text{m s}^{-1}$. Speed of sound $330\\ \\text{m s}^{-1}$. Find the observed frequency in Hz.",
+  "steps": [
+   "$f'=f\\frac{v}{v-v_s}=500\\times\\frac{330}{300}=550$ Hz."
+  ],
+  "source": "original",
+  "answer": 550.0,
+  "unit_label": "Hz"
+ },
+ {
+  "id": "phy-electrostatics-01",
+  "unit": "phy-electrostatics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Two point charges $2\\ \\mu\\text{C}$ and $3\\ \\mu\\text{C}$ are $30\\ \\text{cm}$ apart in air. Find the force between them in N. ($k=9\\times10^9$)",
+  "steps": [
+   "$F=\\frac{kq_1q_2}{r^2}=\\frac{9\\times10^9\\times6\\times10^{-12}}{0.09}=0.6$ N."
+  ],
+  "source": "original",
+  "answer": 0.6,
+  "unit_label": "N"
+ },
+ {
+  "id": "phy-electrostatics-02",
+  "unit": "phy-electrostatics",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Capacitors of $2\\ \\mu\\text{F}$ and $4\\ \\mu\\text{F}$ are connected in series across $60\\ \\text{V}$. Find the charge on each in $\\mu$C.",
+  "steps": [
+   "$C_{eq}=\\frac{2\\times4}{6}=\\frac43\\ \\mu$F.",
+   "$Q=C_{eq}V=\\frac43\\times60=80\\ \\mu$C."
+  ],
+  "source": "original",
+  "answer": 80.0,
+  "unit_label": "µC"
+ },
+ {
+  "id": "phy-electrostatics-03",
+  "unit": "phy-electrostatics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A parallel plate capacitor ($C=10\\ \\mu\\text{F}$) is charged to $100\\ \\text{V}$ and disconnected from the battery. A dielectric of $K=5$ is then inserted fully. Find the new energy in mJ.",
+  "steps": [
+   "Charge stays constant: $U=\\frac{Q^2}{2C}$ and $C\\to KC$.",
+   "$U_i=\\tfrac12(10^{-5})(10^4)=50$ mJ.",
+   "$U_f=U_i/K=10$ mJ."
+  ],
+  "source": "original",
+  "answer": 10.0,
+  "unit_label": "mJ"
+ },
+ {
+  "id": "phy-current-electricity-01",
+  "unit": "phy-current-electricity",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A $12\\ \\text{V}$ battery of internal resistance $1\\ \\Omega$ is connected to a $5\\ \\Omega$ resistor. Find the current in A.",
+  "steps": [
+   "$I=\\frac{\\varepsilon}{R+r}=\\frac{12}{6}=2$ A."
+  ],
+  "source": "original",
+  "answer": 2.0,
+  "unit_label": "A"
+ },
+ {
+  "id": "phy-current-electricity-02",
+  "unit": "phy-current-electricity",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Three resistors $6\\ \\Omega$, $3\\ \\Omega$ and $2\\ \\Omega$ are connected in parallel. Find the equivalent resistance in $\\Omega$.",
+  "steps": [
+   "$\\frac1R=\\frac16+\\frac13+\\frac12=1$.",
+   "$R=1\\ \\Omega$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": "Ω"
+ },
+ {
+  "id": "phy-current-electricity-03",
+  "unit": "phy-current-electricity",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A copper wire has $n=8.5\\times10^{28}\\ \\text{m}^{-3}$ free electrons and cross-section $1\\ \\text{mm}^2$. It carries $2\\ \\text{A}$. Find the drift speed in mm s$^{-1}$. ($e=1.6\\times10^{-19}$)",
+  "steps": [
+   "$v_d=\\frac{I}{neA}=\\frac{2}{8.5\\times10^{28}\\times1.6\\times10^{-19}\\times10^{-6}}$.",
+   "$=1.47\\times10^{-4}$ m s$^{-1}=0.147$ mm s$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 0.147059,
+  "unit_label": "mm/s"
+ },
+ {
+  "id": "phy-magnetism-01",
+  "unit": "phy-magnetism",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the magnetic field at $10\\ \\text{cm}$ from a long straight wire carrying $5\\ \\text{A}$, in $\\mu$T. ($\\mu_0=4\\pi\\times10^{-7}$)",
+  "steps": [
+   "$B=\\frac{\\mu_0I}{2\\pi r}=\\frac{2\\times10^{-7}\\times5}{0.1}=10^{-5}$ T $=10\\ \\mu$T."
+  ],
+  "source": "original",
+  "answer": 10.0,
+  "unit_label": "µT"
+ },
+ {
+  "id": "phy-magnetism-02",
+  "unit": "phy-magnetism",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A proton ($m=1.67\\times10^{-27}$ kg, $q=1.6\\times10^{-19}$ C) moves at $10^6\\ \\text{m s}^{-1}$ perpendicular to a $0.1\\ \\text{T}$ field. Find the radius of its path in cm.",
+  "steps": [
+   "$r=\\frac{mv}{qB}=\\frac{1.67\\times10^{-27}\\times10^6}{1.6\\times10^{-19}\\times0.1}=0.104$ m.",
+   "$=10.4$ cm."
+  ],
+  "source": "original",
+  "answer": 10.4375,
+  "unit_label": "cm"
+ },
+ {
+  "id": "phy-magnetism-03",
+  "unit": "phy-magnetism",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A circular loop of radius $5\\ \\text{cm}$ with $100$ turns carries $0.5\\ \\text{A}$. Find the magnetic field at its centre in mT. ($\\mu_0=4\\pi\\times10^{-7}$, $\\pi=3.14$)",
+  "steps": [
+   "$B=\\frac{\\mu_0NI}{2R}=\\frac{4\\pi\\times10^{-7}\\times100\\times0.5}{0.1}$.",
+   "$=6.28\\times10^{-4}$ T $=0.628$ mT."
+  ],
+  "source": "original",
+  "answer": 0.628,
+  "unit_label": "mT"
+ },
+ {
+  "id": "phy-emi-ac-01",
+  "unit": "phy-emi-ac",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "The flux through a coil changes from $0.04\\ \\text{Wb}$ to $0.01\\ \\text{Wb}$ in $0.1\\ \\text{s}$. Find the magnitude of the induced emf in V.",
+  "steps": [
+   "$|\\varepsilon|=\\left|\\frac{\\Delta\\Phi}{\\Delta t}\\right|=\\frac{0.03}{0.1}=0.3$ V."
+  ],
+  "source": "original",
+  "answer": 0.3,
+  "unit_label": "V"
+ },
+ {
+  "id": "phy-emi-ac-02",
+  "unit": "phy-emi-ac",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "In a series LCR circuit $R=30\\ \\Omega$, $X_L=60\\ \\Omega$ and $X_C=20\\ \\Omega$. Find the impedance in $\\Omega$.",
+  "steps": [
+   "$Z=\\sqrt{R^2+(X_L-X_C)^2}=\\sqrt{900+1600}=50\\ \\Omega$."
+  ],
+  "source": "original",
+  "answer": 50.0,
+  "unit_label": "Ω"
+ },
+ {
+  "id": "phy-emi-ac-03",
+  "unit": "phy-emi-ac",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "An ideal transformer has $200$ primary turns and $1000$ secondary turns. The primary is connected to $220\\ \\text{V}$. Find the secondary voltage in V.",
+  "steps": [
+   "$V_s=V_p\\frac{N_s}{N_p}=220\\times5=1100$ V."
+  ],
+  "source": "original",
+  "answer": 1100.0,
+  "unit_label": "V"
+ },
+ {
+  "id": "phy-em-waves-01",
+  "unit": "phy-em-waves",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "An electromagnetic wave has $E_0=60\\ \\text{V m}^{-1}$. Find $B_0$ in nT. ($c=3\\times10^8$)",
+  "steps": [
+   "$B_0=E_0/c=\\frac{60}{3\\times10^8}=2\\times10^{-7}$ T $=200$ nT."
+  ],
+  "source": "original",
+  "answer": 200.0,
+  "unit_label": "nT"
+ },
+ {
+  "id": "phy-em-waves-02",
+  "unit": "phy-em-waves",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which part of the electromagnetic spectrum has the shortest wavelength among the following?",
+  "steps": [
+   "Order of increasing wavelength: gamma rays, X-rays, ultraviolet, visible, infrared, microwaves, radio."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Gamma rays",
+    "Visible light",
+    "Microwaves",
+    "Ultraviolet"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "phy-em-waves-03",
+  "unit": "phy-em-waves",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A radio station broadcasts at $90\\ \\text{MHz}$. Find the wavelength in m. ($c=3\\times10^8$)",
+  "steps": [
+   "$\\lambda=c/f=\\frac{3\\times10^8}{9\\times10^7}=3.33$ m."
+  ],
+  "source": "original",
+  "answer": 3.33333,
+  "unit_label": "m"
+ },
+ {
+  "id": "phy-optics-01",
+  "unit": "phy-optics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A convex lens of focal length $20\\ \\text{cm}$ forms a real image of an object placed $30\\ \\text{cm}$ away. Find the image distance in cm.",
+  "steps": [
+   "$\\frac1v=\\frac1f+\\frac1u$ with $u=-30$: $\\frac1v=\\frac1{20}-\\frac1{30}=\\frac1{60}$.",
+   "$v=60$ cm."
+  ],
+  "source": "original",
+  "answer": 60.0,
+  "unit_label": "cm"
+ },
+ {
+  "id": "phy-optics-02",
+  "unit": "phy-optics",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "In Young's experiment $d=0.5\\ \\text{mm}$, $D=1\\ \\text{m}$ and $\\lambda=600\\ \\text{nm}$. Find the fringe width in mm.",
+  "steps": [
+   "$\\beta=\\frac{\\lambda D}{d}=\\frac{6\\times10^{-7}\\times1}{5\\times10^{-4}}=1.2\\times10^{-3}$ m.",
+   "$=1.2$ mm."
+  ],
+  "source": "original",
+  "answer": 1.2,
+  "unit_label": "mm"
+ },
+ {
+  "id": "phy-optics-03",
+  "unit": "phy-optics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Light travels from glass ($n=1.5$) to air. Find the critical angle in degrees.",
+  "steps": [
+   "$\\sin\\theta_c=\\frac1n=\\frac1{1.5}=0.667$.",
+   "$\\theta_c=41.8^\\circ$."
+  ],
+  "source": "original",
+  "answer": 41.8103,
+  "unit_label": "°"
+ },
+ {
+  "id": "phy-dual-nature-01",
+  "unit": "phy-dual-nature",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Light of frequency $1.2\\times10^{15}\\ \\text{Hz}$ falls on a metal of work function $2\\ \\text{eV}$. Find the maximum kinetic energy of photoelectrons in eV. ($h=4.14\\times10^{-15}\\ \\text{eV s}$)",
+  "steps": [
+   "$E=hf=4.14\\times10^{-15}\\times1.2\\times10^{15}=4.968$ eV.",
+   "$K_{max}=4.968-2=2.97$ eV."
+  ],
+  "source": "original",
+  "answer": 2.968,
+  "unit_label": "eV"
+ },
+ {
+  "id": "phy-dual-nature-02",
+  "unit": "phy-dual-nature",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the de Broglie wavelength of an electron accelerated through $150\\ \\text{V}$ in $\\text{\\AA}$.",
+  "steps": [
+   "$\\lambda=\\frac{12.27}{\\sqrt V}\\ \\text{\\AA}=\\frac{12.27}{12.25}\\approx1.00\\ \\text{\\AA}$."
+  ],
+  "source": "original",
+  "answer": 1.00184,
+  "unit_label": "Å"
+ },
+ {
+  "id": "phy-dual-nature-03",
+  "unit": "phy-dual-nature",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "The stopping potential for a metal is $1.5\\ \\text{V}$ when light of energy $3.5\\ \\text{eV}$ is used. Find the work function in eV.",
+  "steps": [
+   "$eV_0=hf-\\phi\\Rightarrow\\phi=3.5-1.5=2$ eV."
+  ],
+  "source": "original",
+  "answer": 2.0,
+  "unit_label": "eV"
+ },
+ {
+  "id": "phy-atoms-nuclei-01",
+  "unit": "phy-atoms-nuclei",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the energy of the photon emitted when a hydrogen electron falls from $n=3$ to $n=2$, in eV.",
+  "steps": [
+   "$\\Delta E=13.6\\left(\\frac1{2^2}-\\frac1{3^2}\\right)=13.6\\times\\frac5{36}=1.89$ eV."
+  ],
+  "source": "original",
+  "answer": 1.88889,
+  "unit_label": "eV"
+ },
+ {
+  "id": "phy-atoms-nuclei-02",
+  "unit": "phy-atoms-nuclei",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A radioactive sample has a half-life of $20\\ \\text{min}$. What fraction remains after $1$ hour? (answer as a decimal)",
+  "steps": [
+   "$60/20=3$ half-lives.",
+   "Fraction $=\\left(\\tfrac12\\right)^3=0.125$."
+  ],
+  "source": "original",
+  "answer": 0.125,
+  "unit_label": ""
+ },
+ {
+  "id": "phy-atoms-nuclei-03",
+  "unit": "phy-atoms-nuclei",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "The mass defect of a nucleus is $0.03\\ \\text{u}$. Find its binding energy in MeV. ($1\\ \\text{u}=931.5\\ \\text{MeV}/c^2$)",
+  "steps": [
+   "$E=\\Delta m\\times931.5=0.03\\times931.5=27.9$ MeV."
+  ],
+  "source": "original",
+  "answer": 27.945,
+  "unit_label": "MeV"
+ },
+ {
+  "id": "phy-electronic-devices-01",
+  "unit": "phy-electronic-devices",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "In a p-n junction under forward bias the width of the depletion layer",
+  "steps": [
+   "Forward bias pushes majority carriers toward the junction, reducing the depletion region."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "first increases then decreases",
+    "increases",
+    "decreases",
+    "remains the same"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "phy-electronic-devices-02",
+  "unit": "phy-electronic-devices",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The output of a NAND gate is $0$ only when",
+  "steps": [
+   "NAND $=\\overline{A\\cdot B}$, zero only when $A\\cdot B=1$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "both inputs are $1$",
+    "either input is $1$",
+    "inputs differ",
+    "both inputs are $0$"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "phy-electronic-devices-03",
+  "unit": "phy-electronic-devices",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A transistor has $I_B=40\\ \\mu\\text{A}$ and current gain $\\beta=100$. Find the collector current in mA.",
+  "steps": [
+   "$I_C=\\beta I_B=100\\times40\\ \\mu\\text{A}=4000\\ \\mu\\text{A}=4$ mA."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": "mA"
+ },
+ {
+  "id": "phy-experimental-skills-01",
+  "unit": "phy-experimental-skills",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A vernier calliper has $10$ vernier divisions equal to $9$ main-scale divisions ($1\\ \\text{MSD}=1\\ \\text{mm}$). Find the least count in mm.",
+  "steps": [
+   "$1$ VSD $=0.9$ mm.",
+   "LC $=1-0.9=0.1$ mm."
+  ],
+  "source": "original",
+  "answer": 0.1,
+  "unit_label": "mm"
+ },
+ {
+  "id": "phy-experimental-skills-02",
+  "unit": "phy-experimental-skills",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "In an experiment on a simple pendulum $l=100.0\\ \\text{cm}$ and $20$ oscillations take $40.0\\ \\text{s}$. Find $g$ in m s$^{-2}$. ($\\pi^2=9.87$)",
+  "steps": [
+   "$T=40/20=2.0$ s.",
+   "$g=\\frac{4\\pi^2l}{T^2}=\\frac{4\\times9.87\\times1.0}{4}=9.87$ m s$^{-2}$."
+  ],
+  "source": "original",
+  "answer": 9.87,
+  "unit_label": "m/s²"
+ },
+ {
+  "id": "phy-experimental-skills-03",
+  "unit": "phy-experimental-skills",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "A screw gauge shows a zero error of $-0.04$ mm. If a reading of $2.50$ mm is observed, the true diameter is",
+  "steps": [
+   "Zero error is negative, so the true value is larger: $2.50-(-0.04)=2.54$ mm."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "2.5",
+    "2.54",
+    "2.62",
+    "2.46"
+   ],
+   "correct": 1
+  },
+  "unit_label": "mm"
+ },
+ {
+  "id": "math-sets-relations-functions-01",
+  "unit": "math-sets-relations-functions",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "In a class $60$ students study maths, $45$ study physics and $30$ study both. Every student studies at least one. Find the class size.",
+  "steps": [
+   "$n(M\\cup P)=60+45-30=75$."
+  ],
+  "source": "original",
+  "answer": 75.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-sets-relations-functions-02",
+  "unit": "math-sets-relations-functions",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "How many relations on the set $\\{1,2,3\\}$ are both reflexive and symmetric?",
+  "steps": [
+   "A reflexive relation contains all $3$ diagonal pairs.",
+   "Symmetric choices for the $3$ unordered off-diagonal pairs: each in or out, $2^3=8$."
+  ],
+  "source": "original",
+  "answer": 8.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-sets-relations-functions-03",
+  "unit": "math-sets-relations-functions",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "If $f(x)=2x+3$ and $g(x)=x^2$, find $(f\\circ g)(2)$.",
+  "steps": [
+   "$g(2)=4$.",
+   "$f(4)=2(4)+3=11$."
+  ],
+  "source": "original",
+  "answer": 11.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-complex-quadratic-01",
+  "unit": "math-complex-quadratic",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find $|3+4i|$.",
+  "steps": [
+   "$|z|=\\sqrt{9+16}=5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-complex-quadratic-02",
+  "unit": "math-complex-quadratic",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "If $\\alpha,\\beta$ are the roots of $x^2-5x+6=0$, find $\\alpha^2+\\beta^2$.",
+  "steps": [
+   "$\\alpha+\\beta=5$, $\\alpha\\beta=6$.",
+   "$\\alpha^2+\\beta^2=(\\alpha+\\beta)^2-2\\alpha\\beta=25-12=13$."
+  ],
+  "source": "original",
+  "answer": 13.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-complex-quadratic-03",
+  "unit": "math-complex-quadratic",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "If $\\omega$ is a non-real cube root of unity, find $(1+\\omega)^3$.",
+  "steps": [
+   "$1+\\omega=-\\omega^2$.",
+   "$(-\\omega^2)^3=-\\omega^6=-1$."
+  ],
+  "source": "original",
+  "answer": -1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-matrices-determinants-01",
+  "unit": "math-matrices-determinants",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find $\\begin{vmatrix}2&3\\\\4&5\\end{vmatrix}$.",
+  "steps": [
+   "$2\\times5-3\\times4=10-12=-2$."
+  ],
+  "source": "original",
+  "answer": -2.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-matrices-determinants-02",
+  "unit": "math-matrices-determinants",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "If $A$ is a $3\\times3$ matrix with $|A|=4$, find $|2A|$.",
+  "steps": [
+   "$|kA|=k^n|A|=2^3\\times4=32$."
+  ],
+  "source": "original",
+  "answer": 32.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-matrices-determinants-03",
+  "unit": "math-matrices-determinants",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "For which value of $k$ does the system $x+2y=3$, $2x+ky=6$ have infinitely many solutions?",
+  "steps": [
+   "Coefficients must be proportional: $\\frac12=\\frac2k=\\frac36\\Rightarrow k=4$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-permutations-01",
+  "unit": "math-permutations",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "In how many ways can the letters of the word MATHS be arranged?",
+  "steps": [
+   "All $5$ letters are distinct: $5!=120$."
+  ],
+  "source": "original",
+  "answer": 120.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-permutations-02",
+  "unit": "math-permutations",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A committee of $3$ is chosen from $5$ men and $4$ women with at least one woman. How many ways?",
+  "steps": [
+   "Total $={}^9C_3=84$. All men $={}^5C_3=10$.",
+   "$84-10=74$."
+  ],
+  "source": "original",
+  "answer": 74.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-permutations-03",
+  "unit": "math-permutations",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "How many $4$-digit numbers can be formed from $1,2,3,4,5$ (no repetition) that are even?",
+  "steps": [
+   "Last digit $2$ or $4$: $2$ ways.",
+   "Remaining three places from $4$ digits: $4\\times3\\times2=24$.",
+   "Total $=48$."
+  ],
+  "source": "original",
+  "answer": 48.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-binomial-01",
+  "unit": "math-binomial",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the coefficient of $x^2$ in $(1+x)^6$.",
+  "steps": [
+   "$T_3={}^6C_2x^2=15x^2$."
+  ],
+  "source": "original",
+  "answer": 15.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-binomial-02",
+  "unit": "math-binomial",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the term independent of $x$ in $\\left(x+\\dfrac1x\\right)^6$.",
+  "steps": [
+   "$T_{r+1}={}^6C_rx^{6-2r}$; independent when $r=3$.",
+   "${}^6C_3=20$."
+  ],
+  "source": "original",
+  "answer": 20.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-binomial-03",
+  "unit": "math-binomial",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the sum $\\ {}^{10}C_0+{}^{10}C_1+\\dots+{}^{10}C_{10}$.",
+  "steps": [
+   "$\\sum{}^nC_r=2^n=1024$."
+  ],
+  "source": "original",
+  "answer": 1024.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-sequences-series-01",
+  "unit": "math-sequences-series",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "The $5$th term of an AP is $17$ and the $9$th term is $29$. Find the first term.",
+  "steps": [
+   "$d=\\frac{29-17}{4}=3$.",
+   "$a=a_5-4d=17-12=5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-sequences-series-02",
+  "unit": "math-sequences-series",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the sum of the infinite series $8+4+2+1+\\dots$",
+  "steps": [
+   "$a=8$, $r=\\tfrac12$.",
+   "$S_\\infty=\\frac{8}{1/2}=16$."
+  ],
+  "source": "original",
+  "answer": 16.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-sequences-series-03",
+  "unit": "math-sequences-series",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the sum $1^2+2^2+\\dots+10^2$.",
+  "steps": [
+   "$\\frac{n(n+1)(2n+1)}6=\\frac{10\\times11\\times21}6=385$."
+  ],
+  "source": "original",
+  "answer": 385.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-limits-continuity-differentiability-01",
+  "unit": "math-limits-continuity-differentiability",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Evaluate $\\displaystyle\\lim_{x\\to0}\\frac{\\sin5x}{x}$.",
+  "steps": [
+   "$\\frac{\\sin5x}{x}=5\\cdot\\frac{\\sin5x}{5x}\\to5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-limits-continuity-differentiability-02",
+  "unit": "math-limits-continuity-differentiability",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Evaluate $\\displaystyle\\lim_{x\\to2}\\frac{x^2-4}{x-2}$.",
+  "steps": [
+   "$\\frac{(x-2)(x+2)}{x-2}=x+2\\to4$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-limits-continuity-differentiability-03",
+  "unit": "math-limits-continuity-differentiability",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "If $f(x)=x^3-3x$, find the value of $x>0$ where $f'(x)=0$.",
+  "steps": [
+   "$f'(x)=3x^2-3=0\\Rightarrow x=\\pm1$.",
+   "Positive root: $1$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-integral-calculus-01",
+  "unit": "math-integral-calculus",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Evaluate $\\displaystyle\\int_0^1(2x+3)\\,dx$.",
+  "steps": [
+   "$[x^2+3x]_0^1=1+3=4$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-integral-calculus-02",
+  "unit": "math-integral-calculus",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Evaluate $\\displaystyle\\int_0^{\\pi/2}\\sin x\\cos x\\,dx$.",
+  "steps": [
+   "Put $t=\\sin x$: $\\int_0^1t\\,dt=\\tfrac12$."
+  ],
+  "source": "original",
+  "answer": 0.5,
+  "unit_label": ""
+ },
+ {
+  "id": "math-integral-calculus-03",
+  "unit": "math-integral-calculus",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Find the area enclosed by $y=x^2$ and $y=x$.",
+  "steps": [
+   "Intersections at $x=0,1$.",
+   "Area $=\\int_0^1(x-x^2)dx=\\tfrac12-\\tfrac13=\\tfrac16$."
+  ],
+  "source": "original",
+  "answer": 0.166667,
+  "unit_label": ""
+ },
+ {
+  "id": "math-differential-equations-01",
+  "unit": "math-differential-equations",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the order of $\\left(\\dfrac{d^3y}{dx^3}\\right)^2+\\left(\\dfrac{dy}{dx}\\right)^4=0$.",
+  "steps": [
+   "Highest derivative is of order $3$."
+  ],
+  "source": "original",
+  "answer": 3.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-differential-equations-02",
+  "unit": "math-differential-equations",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Solve $\\dfrac{dy}{dx}=2y$ with $y(0)=1$. Find $y(\\ln2)$.",
+  "steps": [
+   "$y=e^{2x}$.",
+   "$y(\\ln2)=e^{2\\ln2}=4$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-differential-equations-03",
+  "unit": "math-differential-equations",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Solve $\\dfrac{dy}{dx}+y=1$ with $y(0)=3$. Find $y(0)$'s limit as $x\\to\\infty$.",
+  "steps": [
+   "Solution $y=1+2e^{-x}$.",
+   "As $x\\to\\infty$, $y\\to1$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-coordinate-geometry-01",
+  "unit": "math-coordinate-geometry",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the distance of the point $(3,4)$ from the line $3x+4y-25=0$.",
+  "steps": [
+   "$d=\\frac{|9+16-25|}{5}=0$. The point lies on the line."
+  ],
+  "source": "original",
+  "answer": 0.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-coordinate-geometry-02",
+  "unit": "math-coordinate-geometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the radius of the circle $x^2+y^2-6x+8y=0$.",
+  "steps": [
+   "Centre $(3,-4)$.",
+   "$r=\\sqrt{9+16-0}=5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-coordinate-geometry-03",
+  "unit": "math-coordinate-geometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the eccentricity of $\\dfrac{x^2}{25}+\\dfrac{y^2}{16}=1$.",
+  "steps": [
+   "$e=\\sqrt{1-\\frac{b^2}{a^2}}=\\sqrt{1-\\frac{16}{25}}=\\frac35=0.6$."
+  ],
+  "source": "original",
+  "answer": 0.6,
+  "unit_label": ""
+ },
+ {
+  "id": "math-3d-geometry-01",
+  "unit": "math-3d-geometry",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the distance between the points $(1,2,3)$ and $(4,6,15)$.",
+  "steps": [
+   "$\\sqrt{9+16+144}=13$."
+  ],
+  "source": "original",
+  "answer": 13.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-3d-geometry-02",
+  "unit": "math-3d-geometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the distance of $(1,2,3)$ from the plane $2x+3y+6z=4$.",
+  "steps": [
+   "$d=\\frac{|2+6+18-4|}{\\sqrt{49}}=\\frac{22}{7}\\approx3.14$."
+  ],
+  "source": "original",
+  "answer": 3.14286,
+  "unit_label": ""
+ },
+ {
+  "id": "math-3d-geometry-03",
+  "unit": "math-3d-geometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find $\\cos\\theta$ between the lines with direction ratios $(1,2,2)$ and $(2,3,6)$.",
+  "steps": [
+   "$\\cos\\theta=\\frac{2+6+12}{3\\times7}=\\frac{20}{21}$."
+  ],
+  "source": "original",
+  "answer": 0.952381,
+  "unit_label": ""
+ },
+ {
+  "id": "math-vectors-01",
+  "unit": "math-vectors",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find $\\vec a\\cdot\\vec b$ for $\\vec a=2\\hat i+3\\hat j-\\hat k$ and $\\vec b=\\hat i-\\hat j+4\\hat k$.",
+  "steps": [
+   "$2-3-4=-5$."
+  ],
+  "source": "original",
+  "answer": -5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-vectors-02",
+  "unit": "math-vectors",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find $|\\vec a\\times\\vec b|$ for $\\vec a=\\hat i+\\hat j$ and $\\vec b=\\hat j+\\hat k$.",
+  "steps": [
+   "$\\vec a\\times\\vec b=\\hat i-\\hat j+\\hat k$.",
+   "Magnitude $=\\sqrt3$."
+  ],
+  "source": "original",
+  "answer": 1.73205,
+  "unit_label": ""
+ },
+ {
+  "id": "math-vectors-03",
+  "unit": "math-vectors",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Find the volume of the parallelepiped with edges $\\hat i$, $\\hat i+\\hat j$, $\\hat i+\\hat j+\\hat k$.",
+  "steps": [
+   "Triple product $=\\begin{vmatrix}1&0&0\\\\1&1&0\\\\1&1&1\\end{vmatrix}=1$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-statistics-probability-01",
+  "unit": "math-statistics-probability",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the variance of the data $2,4,6,8$.",
+  "steps": [
+   "Mean $=5$.",
+   "$\\frac{\\sum x^2}{n}-\\bar x^2=\\frac{120}4-25=5$."
+  ],
+  "source": "original",
+  "answer": 5.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-statistics-probability-02",
+  "unit": "math-statistics-probability",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Two fair dice are thrown. Find the probability that the sum is $8$. (decimal)",
+  "steps": [
+   "Favourable: $(2,6),(3,5),(4,4),(5,3),(6,2)=5$.",
+   "$P=5/36\\approx0.139$."
+  ],
+  "source": "original",
+  "answer": 0.138889,
+  "unit_label": ""
+ },
+ {
+  "id": "math-statistics-probability-03",
+  "unit": "math-statistics-probability",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "A fair coin is tossed $4$ times. Find the probability of exactly $2$ heads. (decimal)",
+  "steps": [
+   "$P={}^4C_2\\left(\\tfrac12\\right)^4=\\frac6{16}=0.375$."
+  ],
+  "source": "original",
+  "answer": 0.375,
+  "unit_label": ""
+ },
+ {
+  "id": "math-trigonometry-01",
+  "unit": "math-trigonometry",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find $\\sin75^\\circ\\cos15^\\circ+\\cos75^\\circ\\sin15^\\circ$.",
+  "steps": [
+   "$=\\sin(75^\\circ+15^\\circ)=\\sin90^\\circ=1$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "math-trigonometry-02",
+  "unit": "math-trigonometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "If $\\tan\\theta=\\frac34$ ($\\theta$ acute), find $\\sin2\\theta$. (decimal)",
+  "steps": [
+   "$\\sin\\theta=\\frac35$, $\\cos\\theta=\\frac45$.",
+   "$\\sin2\\theta=2\\cdot\\frac35\\cdot\\frac45=\\frac{24}{25}=0.96$."
+  ],
+  "source": "original",
+  "answer": 0.96,
+  "unit_label": ""
+ },
+ {
+  "id": "math-trigonometry-03",
+  "unit": "math-trigonometry",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find $\\tan^{-1}1+\\tan^{-1}2+\\tan^{-1}3$ in units of $\\pi$.",
+  "steps": [
+   "$\\tan^{-1}1+\\tan^{-1}2=\\pi+\\tan^{-1}\\frac{3}{1-2}=\\pi-\\tan^{-1}3$.",
+   "Adding $\\tan^{-1}3$ gives $\\pi$."
+  ],
+  "source": "original",
+  "answer": 1.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-basic-concepts-01",
+  "unit": "chem-basic-concepts",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the number of moles in $5.6\\ \\text{L}$ of a gas at STP.",
+  "steps": [
+   "$n=\\frac{V}{22.4}=\\frac{5.6}{22.4}=0.25$ mol."
+  ],
+  "source": "original",
+  "answer": 0.25,
+  "unit_label": "mol"
+ },
+ {
+  "id": "chem-basic-concepts-02",
+  "unit": "chem-basic-concepts",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "$4\\ \\text{g}$ of NaOH ($M=40$) is dissolved to make $500\\ \\text{mL}$ of solution. Find its molarity.",
+  "steps": [
+   "$n=0.1$ mol, $V=0.5$ L.",
+   "$M=0.1/0.5=0.2$ mol L$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 0.2,
+  "unit_label": "M"
+ },
+ {
+  "id": "chem-basic-concepts-03",
+  "unit": "chem-basic-concepts",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Find the mass of $\\text{CO}_2$ (in g) produced on complete combustion of $12\\ \\text{g}$ of carbon.",
+  "steps": [
+   "$C+O_2\\to CO_2$.",
+   "$12$ g C $=1$ mol gives $1$ mol CO$_2=44$ g."
+  ],
+  "source": "original",
+  "answer": 44.0,
+  "unit_label": "g"
+ },
+ {
+  "id": "chem-atomic-structure-01",
+  "unit": "chem-atomic-structure",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the radius of the second Bohr orbit of hydrogen in $\\text{\\AA}$. ($a_0=0.529\\ \\text{\\AA}$)",
+  "steps": [
+   "$r_n=a_0\\frac{n^2}{Z}=0.529\\times4=2.116\\ \\text{\\AA}$."
+  ],
+  "source": "original",
+  "answer": 2.116,
+  "unit_label": "Å"
+ },
+ {
+  "id": "chem-atomic-structure-02",
+  "unit": "chem-atomic-structure",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the spin-only magnetic moment of $\\text{Fe}^{3+}$ ($\\text{Z}=26$) in BM.",
+  "steps": [
+   "$Fe^{3+}:[Ar]3d^5$, five unpaired electrons.",
+   "$\\mu=\\sqrt{n(n+2)}=\\sqrt{35}=5.92$ BM."
+  ],
+  "source": "original",
+  "answer": 5.91608,
+  "unit_label": "BM"
+ },
+ {
+  "id": "chem-atomic-structure-03",
+  "unit": "chem-atomic-structure",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The number of radial nodes in a $3p$ orbital is",
+  "steps": [
+   "Radial nodes $=n-l-1=3-1-1=1$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "1",
+    "2",
+    "3",
+    "0"
+   ],
+   "correct": 0
+  },
+  "unit_label": ""
+ },
+ {
+  "id": "chem-bonding-01",
+  "unit": "chem-bonding",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the bond order of $\\text{O}_2^+$ (valence-shell MO count: $10$ bonding, $5$ antibonding electrons).",
+  "steps": [
+   "Bond order $=\\frac{N_b-N_a}{2}=\\frac{10-5}{2}=2.5$."
+  ],
+  "source": "original",
+  "answer": 2.5,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-bonding-02",
+  "unit": "chem-bonding",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The shape of $\\text{XeF}_4$ is",
+  "steps": [
+   "Xe has $4$ bond pairs and $2$ lone pairs: $sp^3d^2$, lone pairs trans."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "octahedral",
+    "tetrahedral",
+    "see-saw",
+    "square planar"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-bonding-03",
+  "unit": "chem-bonding",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Which of the following has the highest lattice energy?",
+  "steps": [
+   "Lattice energy increases with charge and decreases with ionic size: $MgO$ ($2+,2-$, small ions) is highest."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "MgO",
+    "KBr",
+    "NaCl",
+    "CsI"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-thermodynamics-01",
+  "unit": "chem-thermodynamics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "For a reaction at $300\\ \\text{K}$, $\\Delta U=-5.0\\ \\text{kJ}$ and $\\Delta n_g=-1$. Find $\\Delta H$ in kJ. ($R=8.3\\ \\text{J K}^{-1}\\text{mol}^{-1}$)",
+  "steps": [
+   "$\\Delta H=\\Delta U+\\Delta n_gRT=-5.0-2.49=-7.49$ kJ."
+  ],
+  "source": "original",
+  "answer": -7.49,
+  "unit_label": "kJ"
+ },
+ {
+  "id": "chem-thermodynamics-02",
+  "unit": "chem-thermodynamics",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "A reaction has $\\Delta H=-40\\ \\text{kJ}$ and $\\Delta S=-100\\ \\text{J K}^{-1}$ at $300\\ \\text{K}$. Find $\\Delta G$ in kJ.",
+  "steps": [
+   "$\\Delta G=\\Delta H-T\\Delta S=-40-300(-0.1)=-10$ kJ."
+  ],
+  "source": "original",
+  "answer": -10.0,
+  "unit_label": "kJ"
+ },
+ {
+  "id": "chem-thermodynamics-03",
+  "unit": "chem-thermodynamics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Given $\\text{C(s)}+\\text{O}_2\\to\\text{CO}_2$, $\\Delta H=-394$ and $\\text{CO}+\\tfrac12\\text{O}_2\\to\\text{CO}_2$, $\\Delta H=-283$ (kJ). Find $\\Delta H$ for $\\text{C(s)}+\\tfrac12\\text{O}_2\\to\\text{CO}$ in kJ.",
+  "steps": [
+   "Subtract the second equation from the first (Hess's law).",
+   "$\\Delta H=-394+283=-111$ kJ."
+  ],
+  "source": "original",
+  "answer": -111.0,
+  "unit_label": "kJ"
+ },
+ {
+  "id": "chem-solutions-01",
+  "unit": "chem-solutions",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "$6\\ \\text{g}$ of urea ($M=60$) is dissolved in $200\\ \\text{g}$ of water. Find the elevation in boiling point in K. ($K_b=0.52$)",
+  "steps": [
+   "$m=\\frac{0.1}{0.2}=0.5$ mol kg$^{-1}$.",
+   "$\\Delta T_b=K_bm=0.26$ K."
+  ],
+  "source": "original",
+  "answer": 0.26,
+  "unit_label": "K"
+ },
+ {
+  "id": "chem-solutions-02",
+  "unit": "chem-solutions",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Pure liquids A and B have vapour pressures $80$ and $40\\ \\text{mmHg}$. Find the total vapour pressure of an ideal solution with $0.25$ mole fraction of A, in mmHg.",
+  "steps": [
+   "$P=x_AP_A^\\circ+x_BP_B^\\circ=20+30=50$ mmHg."
+  ],
+  "source": "original",
+  "answer": 50.0,
+  "unit_label": "mmHg"
+ },
+ {
+  "id": "chem-solutions-03",
+  "unit": "chem-solutions",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "Find the van't Hoff factor if $\\text{NaCl}$ is $90\\%$ dissociated.",
+  "steps": [
+   "$i=1+\\alpha(n-1)=1+0.9(2-1)=1.9$."
+  ],
+  "source": "original",
+  "answer": 1.9,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-equilibrium-01",
+  "unit": "chem-equilibrium",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the pH of $0.01\\ \\text{M}$ HCl.",
+  "steps": [
+   "$[H^+]=10^{-2}$, $pH=2$."
+  ],
+  "source": "original",
+  "answer": 2.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-equilibrium-02",
+  "unit": "chem-equilibrium",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the pH of $0.1\\ \\text{M}$ acetic acid ($K_a=1.8\\times10^{-5}$). ($\\log1.34=0.127$)",
+  "steps": [
+   "$[H^+]=\\sqrt{K_aC}=\\sqrt{1.8\\times10^{-6}}=1.34\\times10^{-3}$.",
+   "$pH=3-0.127=2.87$."
+  ],
+  "source": "original",
+  "answer": 2.873,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-equilibrium-03",
+  "unit": "chem-equilibrium",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "For $N_2+3H_2\\rightleftharpoons2NH_3$, $K_c=4\\ \\text{(mol/L)}^{-2}$ at $T=\\frac{100}{R}$ K with $R$ in L atm. Find $K_p$ in atm$^{-2}$ ($K_p=K_c(RT)^{\\Delta n_g}$).",
+  "steps": [
+   "$\\Delta n_g=2-4=-2$, $RT=100$.",
+   "$K_p=4\\times100^{-2}=4\\times10^{-4}$."
+  ],
+  "source": "original",
+  "answer": 0.0004,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-redox-electrochem-01",
+  "unit": "chem-redox-electrochem",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the mass of copper deposited (g) when $2\\ \\text{A}$ flows for $965\\ \\text{s}$ through $\\text{CuSO}_4$. ($M=63.5$, $F=96500$)",
+  "steps": [
+   "$m=\\frac{MIt}{nF}=\\frac{63.5\\times2\\times965}{2\\times96500}=0.635$ g."
+  ],
+  "source": "original",
+  "answer": 0.635,
+  "unit_label": "g"
+ },
+ {
+  "id": "chem-redox-electrochem-02",
+  "unit": "chem-redox-electrochem",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find $E_{cell}$ in V for $\\text{Zn}|\\text{Zn}^{2+}(0.01\\ \\text{M})\\|\\text{Cu}^{2+}(1\\ \\text{M})|\\text{Cu}$ with $E^\\circ=1.10\\ \\text{V}$. ($\\log10^{2}=2$)",
+  "steps": [
+   "$E=E^\\circ-\\frac{0.0591}{2}\\log\\frac{[Zn^{2+}]}{[Cu^{2+}]}=1.10-0.02955(-2)$.",
+   "$=1.159$ V."
+  ],
+  "source": "original",
+  "answer": 1.1591,
+  "unit_label": "V"
+ },
+ {
+  "id": "chem-redox-electrochem-03",
+  "unit": "chem-redox-electrochem",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the oxidation number of Cr in $\\text{K}_2\\text{Cr}_2\\text{O}_7$.",
+  "steps": [
+   "$2(+1)+2x+7(-2)=0\\Rightarrow x=+6$."
+  ],
+  "source": "original",
+  "answer": 6.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-kinetics-01",
+  "unit": "chem-kinetics",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "A first-order reaction has $k=0.0693\\ \\text{min}^{-1}$. Find the half-life in min.",
+  "steps": [
+   "$t_{1/2}=\\frac{0.693}{k}=10$ min."
+  ],
+  "source": "original",
+  "answer": 10.0,
+  "unit_label": "min"
+ },
+ {
+  "id": "chem-kinetics-02",
+  "unit": "chem-kinetics",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "For a first-order reaction with $t_{1/2}=20\\ \\text{min}$, find the time for $75\\%$ completion in min.",
+  "steps": [
+   "$75\\%$ completion needs two half-lives.",
+   "$t=40$ min."
+  ],
+  "source": "original",
+  "answer": 40.0,
+  "unit_label": "min"
+ },
+ {
+  "id": "chem-kinetics-03",
+  "unit": "chem-kinetics",
+  "kind": "num",
+  "difficulty": 3,
+  "stem": "The rate of a reaction doubles when $T$ rises from $300$ to $310\\ \\text{K}$. Find $E_a$ in kJ mol$^{-1}$. ($R=8.3$, $\\ln2=0.693$)",
+  "steps": [
+   "$\\ln\\frac{k_2}{k_1}=\\frac{E_a}{R}\\frac{T_2-T_1}{T_1T_2}$.",
+   "$E_a=\\frac{8.3\\times0.693\\times300\\times310}{10}=53.5$ kJ mol$^{-1}$."
+  ],
+  "source": "original",
+  "answer": 53.4927,
+  "unit_label": "kJ/mol"
+ },
+ {
+  "id": "chem-periodicity-01",
+  "unit": "chem-periodicity",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which has the largest atomic radius?",
+  "steps": [
+   "Radius increases down a group and decreases across a period; Cs is lowest-left among the options."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Cs",
+    "Na",
+    "K",
+    "Li"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-periodicity-02",
+  "unit": "chem-periodicity",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The correct order of first ionisation enthalpy is",
+  "steps": [
+   "Be ($2s^2$, full) is higher than B ($2p^1$); N ($2p^3$, half full) is higher than O."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Li < B < Be < C < N < O",
+    "B < Li < Be < C < O < N",
+    "Li < Be < B < C < N < O",
+    "Li < B < Be < C < O < N"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-periodicity-03",
+  "unit": "chem-periodicity",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Which of the following isoelectronic ions has the smallest radius?",
+  "steps": [
+   "For isoelectronic species radius falls as nuclear charge rises: $Al^{3+}$ has $Z=13$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{Al}^{3+}$",
+    "$\\text{O}^{2-}$",
+    "$\\text{Mg}^{2+}$",
+    "$\\text{Na}^{+}$"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-p-block-01",
+  "unit": "chem-p-block",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The most acidic oxoacid among the following is",
+  "steps": [
+   "Acid strength rises with the number of terminal oxygens on the central halogen."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{HClO}_4$",
+    "$\\text{HClO}_3$",
+    "$\\text{HClO}_2$",
+    "$\\text{HClO}$"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-p-block-02",
+  "unit": "chem-p-block",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Which noble gas forms the most compounds?",
+  "steps": [
+   "Xenon has the lowest ionisation enthalpy among the common noble gases that form stable compounds."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Ne",
+    "Ar",
+    "Xe",
+    "He"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-p-block-03",
+  "unit": "chem-p-block",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Ozone is produced by the action of silent electric discharge on",
+  "steps": [
+   "$3O_2\\xrightarrow{\\text{silent discharge}}2O_3$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{H}_2\\text{O}$",
+    "$\\text{N}_2$",
+    "$\\text{CO}_2$",
+    "$\\text{O}_2$"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-d-f-block-01",
+  "unit": "chem-d-f-block",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which of these ions is colourless in aqueous solution?",
+  "steps": [
+   "$Zn^{2+}$ is $3d^{10}$: no d-d transitions."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{Fe}^{3+}$",
+    "$\\text{Ni}^{2+}$",
+    "$\\text{Zn}^{2+}$",
+    "$\\text{Cu}^{2+}$"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-d-f-block-02",
+  "unit": "chem-d-f-block",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the oxidation number of Mn in $\\text{KMnO}_4$.",
+  "steps": [
+   "$+1+x+4(-2)=0\\Rightarrow x=+7$."
+  ],
+  "source": "original",
+  "answer": 7.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-d-f-block-03",
+  "unit": "chem-d-f-block",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Lanthanoid contraction is caused by the poor shielding of the nuclear charge by electrons in",
+  "steps": [
+   "4f electrons shield poorly, so the effective nuclear charge rises across the series."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$4f$ orbitals",
+    "$6s$ orbitals",
+    "$5d$ orbitals",
+    "$4d$ orbitals"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-coordination-01",
+  "unit": "chem-coordination",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the oxidation state of cobalt in $[\\text{Co}(\\text{NH}_3)_5\\text{Cl}]\\text{Cl}_2$.",
+  "steps": [
+   "$x+0+(-1)=+2\\Rightarrow x=+3$ (the complex ion carries charge $+2$)."
+  ],
+  "source": "original",
+  "answer": 3.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-coordination-02",
+  "unit": "chem-coordination",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the number of unpaired electrons in the high-spin octahedral complex $[\\text{Fe}(\\text{H}_2\\text{O})_6]^{2+}$.",
+  "steps": [
+   "$Fe^{2+}$ is $d^6$; $H_2O$ is a weak-field ligand.",
+   "High spin: $t_{2g}^4e_g^2$ has $4$ unpaired electrons."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-coordination-03",
+  "unit": "chem-coordination",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The IUPAC name of $\\text{K}_3[\\text{Fe}(\\text{CN})_6]$ is",
+  "steps": [
+   "Cation first, then the complex anion ending in -ate with the metal oxidation state."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "tripotassium iron hexacyanide",
+    "potassium hexacyanoferrate(II)",
+    "potassium ferricyanide(II)",
+    "potassium hexacyanidoferrate(III)"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-purification-01",
+  "unit": "chem-purification",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "$0.3\\ \\text{g}$ of an organic compound gives $0.44\\ \\text{g}$ of $\\text{CO}_2$ on combustion. Find the percentage of carbon.",
+  "steps": [
+   "$\\%C=\\frac{12}{44}\\times\\frac{0.44}{0.3}\\times100=40\\%$."
+  ],
+  "source": "original",
+  "answer": 40.0,
+  "unit_label": "%"
+ },
+ {
+  "id": "chem-purification-02",
+  "unit": "chem-purification",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The Lassaigne test turns Prussian blue when the compound contains",
+  "steps": [
+   "Sodium extract with $Fe^{2+}$/$Fe^{3+}$ gives Prussian blue with nitrogen (as cyanide)."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "nitrogen",
+    "phosphorus",
+    "sulfur",
+    "halogen"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-purification-03",
+  "unit": "chem-purification",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "In Kjeldahl's method $0.5\\ \\text{g}$ of a compound neutralised $20\\ \\text{mL}$ of $0.5\\ \\text{N}$ $\\text{H}_2\\text{SO}_4$. Find the percentage of nitrogen.",
+  "steps": [
+   "$\\%N=\\frac{1.4NV}{m}=\\frac{1.4\\times0.5\\times20}{0.5}=28\\%$."
+  ],
+  "source": "original",
+  "answer": 28.0,
+  "unit_label": "%"
+ },
+ {
+  "id": "chem-organic-principles-01",
+  "unit": "chem-organic-principles",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "Find the degree of unsaturation of $\\text{C}_6\\text{H}_6$.",
+  "steps": [
+   "$\\frac{2C+2-H}{2}=\\frac{14-6}{2}=4$."
+  ],
+  "source": "original",
+  "answer": 4.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-organic-principles-02",
+  "unit": "chem-organic-principles",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The most stable carbocation among the following is",
+  "steps": [
+   "Hyperconjugation and the +I effect stabilise the tertiary carbocation most."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$(\\text{CH}_3)_2\\text{CH}^+$",
+    "$(\\text{CH}_3)_3\\text{C}^+$",
+    "$\\text{CH}_3^+$",
+    "$\\text{CH}_3\\text{CH}_2^+$"
+   ],
+   "correct": 1
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-organic-principles-03",
+  "unit": "chem-organic-principles",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "How many stereoisomers does a compound with $3$ different chiral centres (no symmetry) have?",
+  "steps": [
+   "$2^n=8$."
+  ],
+  "source": "original",
+  "answer": 8.0,
+  "unit_label": ""
+ },
+ {
+  "id": "chem-hydrocarbons-01",
+  "unit": "chem-hydrocarbons",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The addition of HBr to propene in the absence of peroxide gives mainly",
+  "steps": [
+   "Markovnikov: H goes to the carbon already carrying more hydrogens."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "2,2-dibromopropane",
+    "propane",
+    "2-bromopropane",
+    "1-bromopropane"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-hydrocarbons-02",
+  "unit": "chem-hydrocarbons",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Which of the following is aromatic?",
+  "steps": [
+   "Aromatic: cyclic, planar, fully conjugated, $(4n+2)\\pi$ electrons. Cyclopentadienyl anion has $6$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Cyclooctatetraene",
+    "Cyclopentadienyl cation",
+    "Cyclobutadiene",
+    "Cyclopentadienyl anion"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-hydrocarbons-03",
+  "unit": "chem-hydrocarbons",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the number of moles of $\\text{O}_2$ needed to burn $1$ mol of propane completely.",
+  "steps": [
+   "$C_3H_8+5O_2\\to3CO_2+4H_2O$.",
+   "$5$ mol."
+  ],
+  "source": "original",
+  "answer": 7.0,
+  "unit_label": "mol"
+ },
+ {
+  "id": "chem-haloalkanes-01",
+  "unit": "chem-haloalkanes",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which halide reacts fastest by the SN2 mechanism with $\\text{OH}^-$?",
+  "steps": [
+   "SN2 is fastest for unhindered primary halides with the best leaving group."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{CH}_3\\text{CH}_2\\text{Br}$",
+    "$\\text{C}_6\\text{H}_5\\text{Br}$",
+    "$(\\text{CH}_3)_2\\text{CHBr}$",
+    "$(\\text{CH}_3)_3\\text{CBr}$"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-haloalkanes-02",
+  "unit": "chem-haloalkanes",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "SN1 reactions of an optically active halide typically give",
+  "steps": [
+   "The planar carbocation is attacked from both faces."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "a racemic mixture",
+    "complete inversion",
+    "complete retention",
+    "an optically pure product"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-haloalkanes-03",
+  "unit": "chem-haloalkanes",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The major product of dehydrohalogenation of 2-bromobutane with alcoholic KOH is",
+  "steps": [
+   "Saytzeff: the more substituted alkene predominates."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "but-1-ene",
+    "butane",
+    "but-2-ene",
+    "butan-2-ol"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-oxygen-compounds-01",
+  "unit": "chem-oxygen-compounds",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which reagent distinguishes aldehydes from ketones?",
+  "steps": [
+   "Tollens' reagent is reduced by aldehydes (silver mirror) but not ketones."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Tollens' reagent",
+    "2,4-DNP",
+    "Sodium bisulfite",
+    "Iodine in alkali"
+   ],
+   "correct": 0
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-oxygen-compounds-02",
+  "unit": "chem-oxygen-compounds",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Which compound gives a positive iodoform test?",
+  "steps": [
+   "Needs $CH_3CO-$ or $CH_3CH(OH)-$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "Propan-1-ol",
+    "Benzaldehyde",
+    "Methanol",
+    "Ethanol"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-oxygen-compounds-03",
+  "unit": "chem-oxygen-compounds",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The correct order of acidic strength is",
+  "steps": [
+   "Carboxylic acids > phenol > water > alcohol."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{C}_6\\text{H}_5\\text{OH}>\\text{CH}_3\\text{COOH}>\\text{H}_2\\text{O}>\\text{C}_2\\text{H}_5\\text{OH}$",
+    "$\\text{CH}_3\\text{COOH}>\\text{C}_6\\text{H}_5\\text{OH}>\\text{H}_2\\text{O}>\\text{C}_2\\text{H}_5\\text{OH}$",
+    "$\\text{H}_2\\text{O}>\\text{CH}_3\\text{COOH}>\\text{C}_6\\text{H}_5\\text{OH}>\\text{C}_2\\text{H}_5\\text{OH}$",
+    "$\\text{CH}_3\\text{COOH}>\\text{H}_2\\text{O}>\\text{C}_6\\text{H}_5\\text{OH}>\\text{C}_2\\text{H}_5\\text{OH}$"
+   ],
+   "correct": 1
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-nitrogen-compounds-01",
+  "unit": "chem-nitrogen-compounds",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Which amine is the strongest base in aqueous solution?",
+  "steps": [
+   "Secondary aliphatic amines balance +I effect and solvation best in water."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$(\\text{CH}_3)_3\\text{N}$",
+    "$\\text{CH}_3\\text{NH}_2$",
+    "$(\\text{CH}_3)_2\\text{NH}$",
+    "$\\text{C}_6\\text{H}_5\\text{NH}_2$"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-nitrogen-compounds-02",
+  "unit": "chem-nitrogen-compounds",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "The Hoffmann bromamide reaction of $\\text{CH}_3\\text{CONH}_2$ gives",
+  "steps": [
+   "The amine has one carbon fewer than the amide."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "$\\text{CH}_3\\text{CN}$",
+    "$\\text{CH}_3\\text{NH}_2$",
+    "$\\text{CH}_3\\text{CH}_2\\text{NH}_2$",
+    "$\\text{CH}_3\\text{COOH}$"
+   ],
+   "correct": 1
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-nitrogen-compounds-03",
+  "unit": "chem-nitrogen-compounds",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "Benzenediazonium chloride on heating with CuCN gives",
+  "steps": [
+   "Sandmeyer reaction replaces the diazo group by CN."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "phenol",
+    "benzonitrile",
+    "aniline",
+    "chlorobenzene"
+   ],
+   "correct": 1
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-biomolecules-01",
+  "unit": "chem-biomolecules",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "Glucose is classified as",
+  "steps": [
+   "It has an aldehyde group and six carbons."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "a disaccharide",
+    "an aldopentose",
+    "an aldohexose",
+    "a ketohexose"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-biomolecules-02",
+  "unit": "chem-biomolecules",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The linkage joining two amino acids in a protein is",
+  "steps": [
+   "Condensation between $-COOH$ and $-NH_2$."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "a glycosidic bond",
+    "an ester bond",
+    "a phosphodiester bond",
+    "a peptide bond"
+   ],
+   "correct": 3
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-biomolecules-03",
+  "unit": "chem-biomolecules",
+  "kind": "mcq",
+  "difficulty": 2,
+  "stem": "On hydrolysis, sucrose gives",
+  "steps": [
+   "Invert sugar: glucose and fructose in equal amounts."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "fructose and mannose",
+    "two glucose units",
+    "glucose and fructose",
+    "glucose and galactose"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-practical-01",
+  "unit": "chem-practical",
+  "kind": "num",
+  "difficulty": 1,
+  "stem": "$25\\ \\text{mL}$ of $0.1\\ \\text{N}$ NaOH is neutralised by $20\\ \\text{mL}$ of HCl. Find the normality of HCl.",
+  "steps": [
+   "$N_1V_1=N_2V_2$.",
+   "$N_2=\\frac{25\\times0.1}{20}=0.125$ N."
+  ],
+  "source": "original",
+  "answer": 0.125,
+  "unit_label": "N"
+ },
+ {
+  "id": "chem-practical-02",
+  "unit": "chem-practical",
+  "kind": "mcq",
+  "difficulty": 1,
+  "stem": "The indicator generally used for strong acid-strong base titrations is",
+  "steps": [
+   "Phenolphthalein or methyl orange both work since the pH jump at equivalence is large."
+  ],
+  "source": "original",
+  "options": {
+   "choices": [
+    "eriochrome black T",
+    "starch",
+    "phenolphthalein",
+    "diphenylamine"
+   ],
+   "correct": 2
+  },
+  "manual": true
+ },
+ {
+  "id": "chem-practical-03",
+  "unit": "chem-practical",
+  "kind": "num",
+  "difficulty": 2,
+  "stem": "Find the equivalent mass of $\\text{KMnO}_4$ ($M=158$) in acidic medium.",
+  "steps": [
+   "$MnO_4^-\\to Mn^{2+}$ involves $5$ electrons.",
+   "$E=158/5=31.6$."
+  ],
+  "source": "original",
+  "answer": 31.6,
+  "unit_label": ""
+ }
+]
