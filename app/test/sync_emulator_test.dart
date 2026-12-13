@@ -32,7 +32,10 @@ void main() {
     await until(() => a.store.all().length == 40 && b.store.all().length == 40, what: '40 messages on both');
     expect([for (final m in a.store.all()) m.id], [for (final m in b.store.all()) m.id]);
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    expect(await a.db.get('p/${f.pid}/m'), isNull, reason: 'server holds nothing once everyone has it');
+    // Each device may read only its own mailbox (rules), so every device checks its own.
+    for (final d in f.devices) {
+      expect(await d.db.get('p/${f.pid}/m/${d.uid}'), isNull, reason: 'server holds nothing once everyone has it');
+    }
     expect(a.messenger.stats.decryptFailures + b.messenger.stats.decryptFailures, 0);
     await a.messenger.stop();
     await b.messenger.stop();
@@ -70,10 +73,14 @@ void main() {
     final total = perDevice * f.devices.length;
     // ignore: avoid_print
     print('DIAG sending finished after ${DateTime.now().difference(startedAt).inSeconds}s');
+    final progress = Timer.periodic(const Duration(seconds: 10), (_) {
+      // ignore: avoid_print
+      print('PROG ${DateTime.now().difference(startedAt).inSeconds}s ${[for (final d in f.devices) d.store.all().length]} events=${[for (final d in f.devices) d.messenger.stats.events]}');
+    });
     try {
       await until(() => f.devices.every((d) => d.store.all().length == total), limit: const Duration(seconds: 180), what: 'every device to hold $total messages');
     } catch (_) {
-      final left = await f.devices.first.db.get('p/${f.pid}/m');
+      final Object left = {for (final d in f.devices) d.uid: await d.db.get('p/${f.pid}/m/${d.uid}') ?? const {}};
       final per = left is Map ? {for (final e in left.entries) e.key: (e.value as Map).length} : left;
       // ignore: avoid_print
       print('DIAG total=$total mailboxes=${left is Map ? left.map((k, v) => MapEntry(k, (v as Map).length)) : left}');
@@ -97,6 +104,8 @@ void main() {
         }
       }
       rethrow;
+    } finally {
+      progress.cancel();
     }
     final reference = [for (final m in f.devices.first.store.all()) m.id];
     for (final d in f.devices) {
@@ -104,7 +113,9 @@ void main() {
       expect(d.messenger.stats.decryptFailures, 0, reason: '${d.name} had no decryption failures');
     }
     await Future<void>.delayed(const Duration(seconds: 2));
-    expect(await f.devices.first.db.get('p/${f.pid}/m'), isNull, reason: 'every mailbox is empty');
+    for (final d in f.devices) {
+      expect(await d.db.get('p/${f.pid}/m/${d.uid}'), isNull, reason: 'every mailbox is empty');
+    }
     // own messages never travel back to the sender, and each message was delivered to the 5 other devices exactly once
     final recv = f.devices.fold<int>(0, (s, d) => s + d.messenger.stats.received);
     expect(recv, total * 5);

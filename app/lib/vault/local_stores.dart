@@ -73,8 +73,8 @@ class FileSettingsStore implements SettingsStore {
 }
 
 /// The private area's folder (`cache/s/` under the app support folder, neutral name; 13).
-class FolderRoomData implements RoomData {
-  FolderRoomData(this.dir);
+class FolderAreaData implements AreaData {
+  FolderAreaData(this.dir);
   final Directory dir;
 
   @override

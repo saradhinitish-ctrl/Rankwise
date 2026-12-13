@@ -1,0 +1,577 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, Material, MaterialType, TextInputType;
+
+import '../../margin/desk_session.dart';
+import '../../margin/words.g.dart';
+import '../../sync/pairing.dart';
+import 'desk_art.dart';
+import 'thread_view.dart';
+
+/// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
+class DeskHost extends StatefulWidget {
+  const DeskHost({super.key, required this.session, required this.onLock, this.name = ''});
+  final DeskSession session;
+  final VoidCallback onLock;
+
+  /// The other person's name as shown in the header.
+  final String name;
+
+  @override
+  State<DeskHost> createState() => _DeskHostState();
+}
+
+class _DeskHostState extends State<DeskHost> {
+  DeskSession get s => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    s.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    s.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    if (s.step == DeskStep.ready && s.thread != null) {
+      final theirs = s.members.where((m) => m.rootId != s.myRootId).toList();
+      return ThreadView(
+        thread: s.thread!,
+        name: widget.name.isNotEmpty ? widget.name : (theirs.isEmpty ? '' : (theirs.first.name ?? '')),
+        onLock: widget.onLock,
+        onDevices: () => showDevices(context, s),
+        safetySeed: s.state?.pid ?? 'rankwise',
+      );
+    }
+    return Stack(children: [
+      const Positioned.fill(child: DeskBoard()),
+      Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: _step(context)),
+        ),
+      ),
+      Positioned(top: 8, right: 8, child: _Tap(icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock)),
+    ]);
+  }
+
+  Widget _step(BuildContext context) => switch (s.step) {
+        DeskStep.notConfigured => _Note(seed: 1, children: [
+            const _Title('Not set up yet'),
+            const _Body('This build has no sync settings. Add the settings file and build again (see SETUP in the repository).'),
+          ]),
+        DeskStep.welcome => _Welcome(session: s),
+        DeskStep.waiting => _Waiting(session: s),
+        DeskStep.safety => _Safety(session: s),
+        DeskStep.consent => _Consent(session: s),
+        DeskStep.phrase => _Phrase(session: s),
+        DeskStep.removed => _Note(seed: 4, children: [const _Title('Unlinked'), _Body(W.removedNote)]),
+        DeskStep.ready => const _Note(seed: 5, children: [_Pen('opening…')]),
+      };
+}
+
+// ---------------------------------------------------------------- steps
+
+class _Welcome extends StatefulWidget {
+  const _Welcome({required this.session});
+  final DeskSession session;
+  @override
+  State<_Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<_Welcome> {
+  final code = TextEditingController();
+  bool own = false, busy = false;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => busy = true);
+    await f();
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    return _Note(seed: 2, children: [
+      const _Title('Set up'),
+      const _Body('One of you starts and shows a code; the other types it in. Adding another of your own devices works the same way, from a device you already use.'),
+      const SizedBox(height: 18),
+      _Button(key: const ValueKey('pair-start'), label: 'Start, and show a code', onTap: busy ? null : () => _run(s.invite)),
+      const SizedBox(height: 22),
+      const _Pen('or type a code'),
+      const SizedBox(height: 6),
+      _CodeField(controller: code, onSubmit: (_) => _go(), onChanged: (_) => setState(() {})),
+      const SizedBox(height: 10),
+      _Check(key: const ValueKey('pair-own'), value: own, label: 'This is my device (I already use this on another)', onChanged: (v) => setState(() => own = v)),
+      const SizedBox(height: 14),
+      _Button(key: const ValueKey('pair-join'), label: 'Continue', dark: false, onTap: busy || Pairing.normalise(code.text) == null ? null : _go),
+      if (s.error != null) _Error(s.error!),
+    ]);
+  }
+
+  void _go() {
+    final s = widget.session;
+    _run(() => own ? s.linkThis(code.text) : s.join(code.text));
+  }
+}
+
+class _Waiting extends StatelessWidget {
+  const _Waiting({required this.session});
+  final DeskSession session;
+  @override
+  Widget build(BuildContext context) {
+    final c = session.code;
+    return _Note(seed: 3, children: [
+      const _Title('Waiting'),
+      if (c != null) ...[
+        const _Body('On the other device, type this code. It works for 10 minutes.'),
+        const SizedBox(height: 16),
+        Center(child: _BigCode(c)),
+      ] else
+        const _Body('Joined. Waiting for the other device to confirm…'),
+      const SizedBox(height: 16),
+      const _Pen('checking every few seconds'),
+      if (session.error != null) _Error(session.error!),
+    ]);
+  }
+}
+
+class _Safety extends StatelessWidget {
+  const _Safety({required this.session});
+  final DeskSession session;
+  @override
+  Widget build(BuildContext context) {
+    final sc = session.safety;
+    final t = context.deskType;
+    return _Note(seed: 6, children: [
+      const _Title('Compare'),
+      const _Body('Both screens should show the same four pictures and twelve digits. Check them side by side or on a call.'),
+      const SizedBox(height: 16),
+      if (sc != null) ...[
+        Row(
+          key: const ValueKey('safety-emojis'),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [for (final e in sc.emojis) Padding(padding: const EdgeInsets.symmetric(horizontal: 9), child: Text(e, style: t.emoji.copyWith(fontSize: 34)))],
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Text(
+            [for (var i = 0; i < sc.digits.length; i += 4) sc.digits.substring(i, math.min(i + 4, sc.digits.length))].join(' '),
+            style: t.stampT.copyWith(fontSize: 20, color: context.desk.ink, letterSpacing: 2),
+          ),
+        ),
+      ],
+      const SizedBox(height: 18),
+      _Button(key: const ValueKey('safety-match'), label: 'They match', onTap: session.confirmSafety),
+      const SizedBox(height: 8),
+      const _Body("If they don't match, don't continue: close this and start again."),
+    ]);
+  }
+}
+
+class _Consent extends StatelessWidget {
+  const _Consent({required this.session});
+  final DeskSession session;
+  @override
+  Widget build(BuildContext context) {
+    final agreed = session.state?.consented ?? false;
+    return _Note(seed: 7, children: [
+      const _Title('Before you finish'),
+      const _Body('You both have to agree to this:'),
+      const SizedBox(height: 10),
+      for (final line in [W.consentErase, W.consentWipe, W.consentSee])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const _Pen('–  '), Expanded(child: _Body(line))]),
+        ),
+      const SizedBox(height: 8),
+      if (!agreed)
+        _Button(key: const ValueKey('consent-agree'), label: 'I agree', onTap: session.agree)
+      else
+        const _Pen('agreed · waiting for the other device'),
+      if (session.error != null) _Error(session.error!),
+    ]);
+  }
+}
+
+/// The 12-word recovery phrase, shown once, then confirmed by picking 3 words (10.1 step 5).
+class _Phrase extends StatefulWidget {
+  const _Phrase({required this.session});
+  final DeskSession session;
+  @override
+  State<_Phrase> createState() => _PhraseState();
+}
+
+class _PhraseState extends State<_Phrase> {
+  List<String>? words;
+  late final List<int> ask = (List.generate(12, (i) => i)..shuffle(math.Random.secure())).take(3).toList()..sort();
+  bool checking = false;
+  final picked = <int, String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.phrase().then((w) => mounted ? setState(() => words = w) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = words;
+    final t = context.deskType;
+    if (w == null) return const _Note(seed: 8, children: [_Pen('…')]);
+    if (!checking) {
+      return _Note(seed: 8, children: [
+        const _Title('Your recovery words'),
+        const _Body('Write these 12 words on paper and keep them somewhere safe. They bring your history back if every device of yours is lost. They are shown only once.'),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          for (final (i, x) in w.indexed)
+            SizedBox(width: 120, child: Text('${i + 1}. $x', style: t.stampT.copyWith(fontSize: 15, color: context.desk.ink, letterSpacing: 0.3))),
+        ]),
+        const SizedBox(height: 18),
+        _Button(key: const ValueKey('phrase-written'), label: "I've written them down", onTap: () => setState(() => checking = true)),
+      ]);
+    }
+    final rng = math.Random(w.join().hashCode);
+    return _Note(seed: 9, children: [
+      const _Title('Check'),
+      const _Body('Pick the right word for each number.'),
+      const SizedBox(height: 12),
+      for (final i in ask) ...[
+        _Pen('word ${i + 1}'),
+        const SizedBox(height: 4),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final opt in ({w[i], w[(i + 3) % 12], w[(i + 7) % 12]}.toList()..shuffle(rng)))
+            _Chip(key: ValueKey('pick-$i-$opt'), label: opt, on: picked[i] == opt, onTap: () => setState(() => picked[i] = opt)),
+        ]),
+        const SizedBox(height: 10),
+      ],
+      _Button(
+        key: const ValueKey('phrase-done'),
+        label: 'Finish',
+        onTap: ask.every((i) => picked[i] == w[i]) ? widget.session.phraseWritten : null,
+      ),
+      if (picked.length == 3 && !ask.every((i) => picked[i] == w[i]))
+        TextButtonLink(label: 'Show the words again', onTap: () => setState(() {
+              checking = false;
+              picked.clear();
+            })),
+    ]);
+  }
+}
+
+/// Devices (10.2, 10.3, 27.9): every linked device of both people; link one more of mine; unlink any.
+Future<void> showDevices(BuildContext context, DeskSession s) => Navigator.of(context).push(PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierColor: const Color(0x66000000),
+      pageBuilder: (c, a, b) => FadeTransition(opacity: a, child: _Devices(session: s)),
+    ));
+
+class _Devices extends StatefulWidget {
+  const _Devices({required this.session});
+  final DeskSession session;
+  @override
+  State<_Devices> createState() => _DevicesState();
+}
+
+class _DevicesState extends State<_Devices> {
+  String? code;
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    final mine = s.myRootId;
+    final t = context.deskType;
+    Widget row(Member m) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Icon(m.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_mac_rounded, size: 20, color: context.desk.icon),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}', style: t.small),
+                if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
+              ]),
+            ),
+            if (m.uid != s.state?.uid)
+              GestureDetector(
+                key: ValueKey('unlink-${m.uid}'),
+                onTap: () async {
+                  await s.unlink(m.uid);
+                  if (mounted) setState(() {});
+                },
+                child: Text('Remove and erase', style: t.script.copyWith(fontSize: 18, color: context.desk.rust)),
+              ),
+          ]),
+        );
+    final own = s.members.where((m) => m.rootId == mine).toList();
+    final theirs = s.members.where((m) => m.rootId != mine).toList();
+    return GestureDetector(
+      onTap: () => Navigator.of(context).pop(),
+      behavior: HitTestBehavior.opaque,
+      child: Center(
+        child: GestureDetector(
+          onTap: () {},
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: _Note(seed: 11, children: [
+              const _Title('Devices'),
+              const _Pen('yours'),
+              for (final m in own) row(m),
+              const SizedBox(height: 10),
+              const _Pen('theirs'),
+              for (final m in theirs) row(m),
+              const SizedBox(height: 14),
+              if (code != null) ...[
+                const _Body('On the new device: open this page, tick "This is my device" and type:'),
+                const SizedBox(height: 10),
+                Center(child: _BigCode(code!)),
+              ] else if (own.length < maxDevicesPerPerson)
+                _Button(key: const ValueKey('link-device'), label: 'Link a device', onTap: () async {
+                  final c = await s.linkCode();
+                  if (mounted) setState(() => code = c);
+                })
+              else
+                const _Body('You have 3 devices linked, the most allowed. Remove one to add another.'),
+              if (s.error != null) _Error(s.error!),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 2) return 'active now';
+    if (d.inHours < 1) return 'active ${d.inMinutes} min ago';
+    if (d.inDays < 1) return 'active ${d.inHours} h ago';
+    return 'active ${d.inDays} d ago';
+  }
+}
+
+// ---------------------------------------------------------------- paper pieces
+
+class _Note extends StatelessWidget {
+  const _Note({required this.children, required this.seed});
+  final List<Widget> children;
+  final int seed;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return Transform.rotate(
+      angle: ((seed % 5) - 2) * 0.25 * math.pi / 180,
+      child: CustomPaint(
+        painter: NotePainter(face: p.night ? p.strip : p.her, seed: seed * 977, p: p, amp: 2.2, lift: 1.3),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: children),
+        ),
+      ),
+    );
+  }
+}
+
+class _Title extends StatelessWidget {
+  const _Title(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(text, style: context.deskType.name.copyWith(fontSize: 28)));
+}
+
+class _Body extends StatelessWidget {
+  const _Body(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(text, style: context.deskType.small.copyWith(fontSize: 16, height: 1.4));
+}
+
+class _Pen extends StatelessWidget {
+  const _Pen(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(text, style: context.deskType.script);
+}
+
+class _Error extends StatelessWidget {
+  const _Error(this.code);
+  final String code;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(
+          switch (code) {
+            'bad-code' => "That code doesn't work. Check the digits.",
+            'expired' => 'That code has run out. Make a new one.',
+            'full' => 'Already 3 devices. Remove one first.',
+            'taken' => 'That code belongs to a pair that is already complete.',
+            'own-device-code' => 'That code is for adding your own device: tick "This is my device".',
+            'not-own-device-code' => 'That code is for the other person, not for adding your own device.',
+            'offline' => "Can't reach the server. Check the connection and try again.",
+            _ => 'Something went wrong ($code).',
+          },
+          style: context.deskType.script.copyWith(fontSize: 19, color: context.desk.rust),
+        ),
+      );
+}
+
+class _BigCode extends StatelessWidget {
+  const _BigCode(this.code);
+  final String code;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () => Clipboard.setData(ClipboardData(text: code)),
+        child: StampText(Pairing.show(code), key: const ValueKey('pair-code'), color: context.desk.rust, seed: 7, size: 26),
+      );
+}
+
+class _CodeField extends StatelessWidget {
+  const _CodeField({required this.controller, required this.onSubmit, required this.onChanged});
+  final TextEditingController controller;
+  final ValueChanged<String> onSubmit, onChanged;
+  @override
+  Widget build(BuildContext context) => PaperSlip(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: Material(
+            type: MaterialType.transparency,
+            child: TextField(
+              key: const ValueKey('pair-code-field'),
+              controller: controller,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9 ]')), LengthLimitingTextInputFormatter(19)],
+              style: context.deskType.stampT.copyWith(fontSize: 20, color: context.desk.ink, letterSpacing: 2),
+              decoration: InputDecoration(border: InputBorder.none, hintText: '0000 0000 0000 0000', hintStyle: context.deskType.stampT.copyWith(fontSize: 20, color: context.desk.pencil.withValues(alpha: 0.5), letterSpacing: 2)),
+              onChanged: onChanged,
+              onSubmitted: onSubmit,
+            ),
+          ),
+        ),
+      );
+}
+
+class _Button extends StatelessWidget {
+  const _Button({super.key, required this.label, required this.onTap, this.dark = true});
+  final String label;
+  final VoidCallback? onTap;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final on = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: on,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: on ? 1 : 0.45,
+          child: CustomPaint(
+            painter: NotePainter(face: dark ? p.mine : p.strip, seed: label.hashCode & 0xffff, p: p, dark: dark, lift: 1.1),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: Center(child: Text(label, style: context.deskType.small.copyWith(fontSize: 17, color: dark ? p.mineInk : p.ink))),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TextButtonLink extends StatelessWidget {
+  const TextButtonLink({super.key, required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: GestureDetector(onTap: onTap, child: Text(label, style: context.deskType.script.copyWith(decoration: TextDecoration.underline))),
+      );
+}
+
+class _Check extends StatelessWidget {
+  const _Check({super.key, required this.value, required this.label, required this.onChanged});
+  final bool value;
+  final String label;
+  final ValueChanged<bool> onChanged;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () => onChanged(!value),
+        behavior: HitTestBehavior.opaque,
+        child: Row(children: [
+          Icon(value ? Icons.check_box_outlined : Icons.check_box_outline_blank_rounded, size: 22, color: context.desk.icon),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, style: context.deskType.small)),
+        ]),
+      );
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({super.key, required this.label, required this.on, required this.onTap});
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? p.rust : p.pencil.withValues(alpha: 0.3), width: on ? 2 : 1))),
+        child: Text(label, style: context.deskType.stampT.copyWith(fontSize: 15, color: p.ink)),
+      ),
+    );
+  }
+}
+
+class _Tap extends StatelessWidget {
+  const _Tap({required this.icon, required this.label, this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(onTap: onTap, child: Padding(padding: const EdgeInsets.all(10), child: Icon(icon, size: 22, color: context.desk.icon))),
+      );
+}
+
+/// Owns one [DeskSession] while the private area is unlocked; locking disposes it (keys are zeroed by the caller).
+class DeskLoader extends StatefulWidget {
+  const DeskLoader({super.key, required this.create, required this.onLock});
+  final DeskSession Function() create;
+  final VoidCallback onLock;
+  @override
+  State<DeskLoader> createState() => _DeskLoaderState();
+}
+
+class _DeskLoaderState extends State<DeskLoader> {
+  late final DeskSession s = widget.create();
+  @override
+  void initState() {
+    super.initState();
+    s.open();
+  }
+
+  @override
+  void dispose() {
+    s.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DeskHost(session: s, onLock: widget.onLock);
+}

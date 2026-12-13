@@ -15,7 +15,7 @@ abstract interface class SettingsStore {
 }
 
 /// Everything the Room keeps on disk: c.db, media, drafts, preferences, health log.
-abstract interface class RoomData {
+abstract interface class AreaData {
   Future<void> deleteAll();
 }
 

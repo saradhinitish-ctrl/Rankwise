@@ -105,7 +105,7 @@ class EntryGate {
     }
 
     switch (result.kind) {
-      case PinKind.room:
+      case PinKind.main:
         await _store(0);
         return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: result.databaseKey, previousWrongAttempts: before);
       case PinKind.decoy:

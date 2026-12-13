@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:rankwise/margin/thread.dart';
 import 'package:rankwise/ui/margin/thread_view.dart';
+import 'package:rankwise/ui/margin/desk_host.dart';
+import 'package:rankwise/margin/desk_session.dart';
 import 'package:rankwise/practice/mock.dart';
 import 'package:rankwise/practice/db.dart';
 import 'package:rankwise/practice/repo.dart';
@@ -278,6 +282,27 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       me.dispose();
       them.dispose();
+    });
+  }
+
+  // Pairing screens (10.1), offline: the session is put at each step by hand.
+  for (final (step, name) in [(DeskStep.welcome, 'pair_welcome'), (DeskStep.safety, 'pair_safety'), (DeskStep.consent, 'pair_consent')]) {
+    testWidgets(name, (tester) async {
+      final s = DeskSession(dir: Directory.systemTemp, key: Uint8List(32), config: null)
+        ..step = step
+        ..safety = (emojis: ['🦊', '🌵', '⚓', '🎈'], digits: '402915738264');
+      await shot(
+        tester,
+        const Size(412, 915),
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          builder: (context, c) => RwScope(night: false, child: c!),
+          home: DeskHost(session: s, onLock: () {}),
+        ),
+        name,
+      );
+      await tester.pumpWidget(const SizedBox());
+      s.dispose();
     });
   }
 }

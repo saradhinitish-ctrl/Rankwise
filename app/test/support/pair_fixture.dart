@@ -39,7 +39,8 @@ class PairFixture {
     final keys = await DeviceKeys.fromSeed(id, _seed(64, 40 + devices.length));
     final cert = await DeviceCert.issue(root, keys, person: person, platform: 'macos', created: 1765584000000 + devices.length);
     final inv = 'inv${_n++}-$pid';
-    await db.put('i/$inv', {'p': pid, 'e': DateTime.now().millisecondsSinceEpoch + 300000});
+    // Only a member may invite into an existing pair (rules); the first device invites itself.
+    await (devices.isEmpty ? db : devices.first.db).put('i/$inv', {'p': pid, 'e': DateTime.now().millisecondsSinceEpoch + 300000});
     final rid = await root.rootId();
     final slot = devices.isEmpty ? 'a' : (person != devices.first.person && !devices.any((d) => d.person == person) ? 'b' : null);
     await db.multi({

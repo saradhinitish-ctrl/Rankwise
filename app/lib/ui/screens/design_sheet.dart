@@ -107,7 +107,7 @@ class DesignSheet extends StatelessWidget {
             Align(alignment: Alignment.centerRight, child: Bubble(text: text, outgoing: true, time: '10:42', ticks: tick)),
             const SizedBox(height: 4),
           ],
-          Align(alignment: Alignment.centerRight, child: Bubble(text: 'edited message', outgoing: true, time: '10:43', ticks: TickState.read, edited: true)),
+          Align(alignment: Alignment.centerRight, child: Bubble(text: 'edited line', outgoing: true, time: '10:43', ticks: TickState.read, edited: true)),
           const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerLeft,
@@ -152,7 +152,7 @@ class _Swatches extends StatelessWidget {
     final t = rw.type;
     final base = [
       ('paper', p.paper), ('paperSunken', p.paperSunken), ('card', p.card), ('rule', p.rule), ('ink', p.ink),
-      ('inkSoft', p.inkSoft), ('inkFaint', p.inkFaint), ('graphite', p.graphite), ('primary', p.primary), ('roomBg', p.roomBg),
+      ('inkSoft', p.inkSoft), ('inkFaint', p.inkFaint), ('graphite', p.graphite), ('primary', p.primary), ('deskBg', p.roomBg),
     ];
     Widget chip(String name, Color c) => SizedBox(
           width: 84,

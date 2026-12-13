@@ -21,5 +21,5 @@ class FirebaseConfig {
       );
 
   factory FirebaseConfig.emulator({String project = 'demo-rankwise', String host = '127.0.0.1', int dbPort = 9000, int authPort = 9099}) =>
-      FirebaseConfig(apiKey: 'fake-key', dbBase: 'http://$host:$dbPort', authBase: 'http://$host:$authPort/identitytoolkit.googleapis.com', namespace: project);
+      FirebaseConfig(apiKey: 'fake-key', dbBase: 'http://$host:$dbPort', authBase: 'http://$host:$authPort/identitytoolkit.googleapis.com', namespace: '$project-default-rtdb');
 }

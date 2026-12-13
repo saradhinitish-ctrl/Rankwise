@@ -33,7 +33,7 @@ class Messenger {
   final String pid, selfUid;
   final DeviceKeys keys;
   final List<Peer> peers;
-  final MessageStore store;
+  final RecordStore store;
   final DateTime Function() _now;
   final SyncStats stats = SyncStats();
 
@@ -43,6 +43,7 @@ class Messenger {
   final Set<String> _toDelete = {};
   StreamSubscription<dynamic>? _sub;
   Future<void> _queue = Future.value();
+  Future<void>? _deleting;
   int _idx = 0;
   void Function(Msg)? onMessage;
 
@@ -53,7 +54,7 @@ class Messenger {
       pairRoot(staticShared: await Prim.xShared(keys.agreement, theirAgree), pid: pid, sender: sender, recipient: recipient);
 
   /// Sends several texts as one bundle to every peer. Returns the local copies (optimistic, shown immediately).
-  Future<List<Msg>> send(List<String> texts) async {
+  Future<List<Msg>> send(List<String> texts, {List<Peer>? to}) async {
     final ts = _now().millisecondsSinceEpoch;
     final msgs = [for (final t in texts) Msg(id: '${keys.deviceId}-${ts.toRadixString(36)}-${_idx.toRadixString(36)}-${Rtdb.pushId().substring(8)}', sender: keys.deviceId, ts: ts, idx: _idx++, text: t)];
     for (final m in msgs) {
@@ -61,7 +62,7 @@ class Messenger {
     }
     final records = utf8.encode(jsonEncode([for (final m in msgs) m.toJson()]));
     final writes = <String, Object?>{};
-    for (final p in peers) {
+    for (final p in to ?? peers) {
       final chain = await _sendChain(p);
       final k = await chain.next();
       final env = await Bundle.seal(messageKey: k.key, seq: k.seq, pid: pid, sender: keys.deviceId, recipient: p.deviceId, records: records);
@@ -86,16 +87,19 @@ class Messenger {
 
   Future<void> stop() async {
     await _sub?.cancel();
-    await _queue;
+    await flush();
   }
 
-  /// Wait until the mailbox has been drained at least once and holds nothing we know of.
-  Future<void> flush() => _queue;
+  /// Wait until every snapshot seen so far is drained and its deletes have been attempted.
+  Future<void> flush() async {
+    await _queue;
+    await _deleting;
+  }
 
   Future<void> _drain(dynamic tree) async {
     stats.lastDrainAt = DateTime.now();
     if (tree is! Map) return;
-    await _deletePending();
+    _kickDelete();
     final keysSorted = tree.keys.cast<String>().where((k) => !_seen.contains(k)).toList()..sort();
     if (keysSorted.isEmpty) return;
     final processed = <String>[];
@@ -105,7 +109,7 @@ class Messenger {
       try {
         final f = unlp(base64.decode((rec as Map)['b'] as String));
         final senderDevice = utf8.decode(f[0]);
-        final peer = peers.firstWhere((p) => p.deviceId == senderDevice);
+        final peer = peers.firstWhere((p) => p.deviceId == senderDevice); // an unlinked device's bundles fail here
         final env = f[1];
         final chain = await _recvChain(senderDevice, peer.agreePublic);
         final key = await chain.keyFor(Bundle.seqOf(env), _now());
@@ -131,15 +135,28 @@ class Messenger {
     for (final m in fresh) {
       onMessage?.call(m);
     }
-    await _deletePending();
+    _kickDelete();
   }
 
-  /// A failed delete is retried on the next event; the bundle is already stored and remembered, so it is never re-applied.
-  Future<void> _deletePending() async {
-    if (_toDelete.isEmpty) return;
-    final batch = _toDelete.toList();
-    await db.multi({for (final k in batch) 'p/$pid/m/$selfUid/$k': null});
-    _toDelete.removeAll(batch);
-    stats.deleted += batch.length;
+  /// Deletes run beside the drain, one request at a time, each taking everything delivered so far: reading the
+  /// mailbox never waits on a delete round trip. A failed delete is retried on the next event; the bundle is
+  /// already stored and remembered, so it is never re-applied.
+  void _kickDelete() {
+    if (_deleting != null || _toDelete.isEmpty) return;
+    _deleting = () async {
+      try {
+        while (_toDelete.isNotEmpty) {
+          final batch = _toDelete.toList();
+          await db.multi({for (final k in batch) 'p/$pid/m/$selfUid/$k': null});
+          _toDelete.removeAll(batch);
+          stats.deleted += batch.length;
+        }
+      } catch (e) {
+        stats.drainErrors++;
+        stats.lastError = e.toString();
+      } finally {
+        _deleting = null;
+      }
+    }();
   }
 }

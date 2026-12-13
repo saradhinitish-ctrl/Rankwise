@@ -8,11 +8,14 @@ import 'firebase_config.dart';
 const serverTimestamp = {'.sv': 'timestamp'};
 
 class RtdbException implements Exception {
-  RtdbException(this.status, this.body);
+  RtdbException(this.status, this.body, {this.where = ''});
   final int status;
   final String body;
+
+  /// Method and path (no query, so never a token).
+  final String where;
   @override
-  String toString() => 'RtdbException($status): $body';
+  String toString() => 'RtdbException($status) $where: $body';
 }
 
 /// Realtime Database over REST (4.3): reads and writes, multi-path PATCH, push ids, streaming.
@@ -53,7 +56,7 @@ class Rtdb {
     }
     bytesDown += bytes.length;
     final text = utf8.decode(bytes);
-    if (res.statusCode >= 300) throw RtdbException(res.statusCode, text);
+    if (res.statusCode >= 300) throw RtdbException(res.statusCode, text, where: '$method /$path');
     return text.isEmpty ? null : jsonDecode(text);
   }
 

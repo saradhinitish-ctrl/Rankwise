@@ -1,4 +1,5 @@
 // Renders the paper textures as seamless tiles (feTurbulence stitchTiles), from the same filters as the approved mockup.
+// After rendering, run tools/fix_tile_edges.py to remove the seam row.
 const { chromium } = require('playwright');
 const tiles = {
   // kraft board fibres + grain, as alpha over transparent (multiplied over the board colour in the app)

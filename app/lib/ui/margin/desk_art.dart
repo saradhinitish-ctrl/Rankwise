@@ -62,7 +62,7 @@ class DeskTextures {
   }
 
   static Paint tile(ui.Image img, {double opacity = 1, BlendMode mode = BlendMode.srcOver, Offset shift = Offset.zero, ColorFilter? filter}) => Paint()
-    ..shader = ImageShader(img, TileMode.mirror, TileMode.mirror, (Matrix4.identity()..translateByDouble(shift.dx, shift.dy, 0, 1)).storage)
+    ..shader = ImageShader(img, TileMode.repeated, TileMode.repeated, (Matrix4.identity()..translateByDouble(shift.dx, shift.dy, 0, 1)).storage)
     ..blendMode = mode
     ..colorFilter = filter
     ..color = Color.fromRGBO(0, 0, 0, opacity);
@@ -361,13 +361,14 @@ class _TapePainter extends CustomPainter {
 
 /// Text pressed with a date stamper: the ink is patchy where the rubber didn't quite meet the paper.
 class StampText extends StatelessWidget {
-  const StampText(this.text, {super.key, required this.color, this.seed = 0});
+  const StampText(this.text, {super.key, required this.color, this.seed = 0, this.size});
   final String text;
   final Color color;
   final int seed;
+  final double? size;
   @override
   Widget build(BuildContext context) {
-    final t = Text(text, style: context.deskType.stampT.copyWith(color: color));
+    final t = Text(text, style: context.deskType.stampT.copyWith(color: color, fontSize: size, letterSpacing: size == null ? null : size! * 0.12));
     final ink = DeskTextures.ink;
     if (ink == null || context.rw.access.increaseContrast) return t;
     return ShaderMask(

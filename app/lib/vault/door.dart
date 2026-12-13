@@ -48,7 +48,7 @@ class Door {
     final privateDir = Directory(p.join(supportDir.path, 'cache', 's'));
     final pinsRecord = await secure.read(EntryGate.pinsKey);
     final net = network ?? UnpairedNetwork();
-    final wipe = WipeCoordinator(secure: secure, settings: st, room: FolderRoomData(privateDir), network: net, closedKey: closedKeyName);
+    final wipe = WipeCoordinator(secure: secure, settings: st, room: FolderAreaData(privateDir), network: net, closedKey: closedKeyName);
     final gate = EntryGate(
       secure: secure,
       settings: st,
@@ -66,9 +66,20 @@ class Door {
 
   Future<EntryOutcome> knock(String typed) => gate.submit(typed);
 
+  /// This device was unlinked from another (10.3, 27.9): keys first, then the private folder. Practice is untouched
+  /// and the device can be set up again later; nothing is published, the pair carries on without it.
+  Future<void> eraseLocal() async {
+    for (final k in WipeCoordinator.roomSecretKeys) {
+      await secure.delete(k);
+    }
+    await secure.delete(EntryGate.pinsKey);
+    gate.pins = null;
+    await FolderAreaData(privateDir).deleteAll();
+  }
+
   /// Saves the PINs chosen on the first-run screen (and later in PIN settings) with a fresh database key.
   /// Pass the current [databaseKey] when changing PINs; a new one is made the first time. The key is only ever
-  /// stored sealed under the Room PIN.
+  /// stored sealed under your main PIN.
   Future<Uint8List> setPins({required String room, String? decoy, String? wipe, Uint8List? databaseKey, PinEngine? engine}) async {
     final dbKey = databaseKey ?? randomBytes(32);
     final set = await (engine ?? PinEngine()).create(

@@ -88,6 +88,13 @@ describe('two-person lock and device limits (9.3, 10)', () => {
     await assertSucceeds(remove(ref(db('sH1'), `p/${PID}/k/hA1`)));
     await assertFails(get(ref(db('hA1'), `p/${PID}/k`)));       // removed device is cut off immediately
   });
+  test('device profiles: only the owner writes its own; any member may delete one on unlink; strangers neither', async () => {
+    await pair();
+    await assertSucceeds(set(ref(db('hA1'), `p/${PID}/d/hA1`), '{"n":"Mac"}'));
+    await assertFails(set(ref(db('sH1'), `p/${PID}/d/hA1`), '{"n":"evil"}'));
+    await assertFails(remove(ref(db('x9'), `p/${PID}/d/hA1`)));
+    await assertSucceeds(remove(ref(db('sH1'), `p/${PID}/d/hA1`)));
+  });
 });
 
 describe('mailbox (9.4)', () => {

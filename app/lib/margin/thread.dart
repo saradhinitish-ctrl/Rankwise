@@ -174,7 +174,10 @@ class Thread extends ChangeNotifier {
     _byId[l.id] = l;
     // Insert in time order; arrivals out of order still land in the right place.
     var i = _lines.length;
-    while (i > 0 && _lines[i - 1].at.isAfter(l.at)) {
+    // Same millisecond from two devices: the sending device's id decides, so every device agrees; lines from one
+    // device keep their send order (11.9).
+    String dev(Line x) => x.id.split('-').first;
+    while (i > 0 && (_lines[i - 1].at.isAfter(l.at) || (_lines[i - 1].at == l.at && dev(_lines[i - 1]).compareTo(dev(l)) > 0))) {
       i--;
     }
     _lines.insert(i, l);
@@ -182,7 +185,9 @@ class Thread extends ChangeNotifier {
 
   Line send(String text, {String? replyTo, bool forwarded = false}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
-    final l = Line(id: _newId(), mine: true, at: _now(), text: t, replyTo: replyTo, forwarded: forwarded);
+    // Kept to the millisecond, as every other device will see it.
+    final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
+    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded);
     _add(l);
     _queue({'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': t, 'q': replyTo, 'f': forwarded}, l.id);
     draft = '';
@@ -426,6 +431,87 @@ class Thread extends ChangeNotifier {
       unawaited(save());
     }
   }
+
+  // ---------------------------------------------------------------- my other devices (10.2)
+
+  /// Ops that one of my own other devices sent: they are mine, so they mirror here as mine.
+  void receiveOwn(List<Map<String, Object?>> ops) {
+    var changed = false;
+    for (final op in ops) {
+      final u = op['u'] as String?;
+      if (u != null && !_seenOps.add(u)) continue;
+      final id = op['id'] as String?;
+      switch (op['o']) {
+        case 't':
+          if (_byId.containsKey(id)) break;
+          final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
+          _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false)
+            ..sentAt = at);
+          changed = true;
+        case 'e':
+          final l = _byId[id];
+          if (l != null && l.mine && !l.gone) {
+            l.text = op['x'] as String;
+            l.editedAt = _now();
+            changed = true;
+          }
+        case 'd':
+          final l = _byId[id];
+          if (l != null && l.mine) {
+            _gone(l);
+            changed = true;
+          }
+        case 'r':
+          final l = _byId[id];
+          if (l != null && !l.gone) {
+            final v = op['v'] as String;
+            l.myReaction = v.isEmpty ? null : v;
+            changed = true;
+          }
+        case 'k':
+          // What I read on another device counts as read here too.
+          if (op['s'] != LineState.read.index) break;
+          for (final x in (op['ids'] as List).cast<String>()) {
+            final l = _byId[x];
+            if (l == null || l.mine) continue;
+            final cur = readUpTo == null ? -1 : _lines.indexWhere((m) => m.id == readUpTo);
+            if (_lines.indexOf(l) > cur) {
+              readUpTo = l.id;
+              changed = true;
+            }
+          }
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      unawaited(save());
+    }
+  }
+
+  /// History from one of my own devices when this device is linked (10.2): lines this device lacks are added.
+  void mergeSnapshot(String json) {
+    final j = jsonDecode(json) as Map<String, dynamic>;
+    var changed = false;
+    for (final l in (j['l'] as List).cast<Map<String, dynamic>>()) {
+      final line = Line.fromJson(l);
+      if (_byId.containsKey(line.id)) continue;
+      _add(line);
+      changed = true;
+    }
+    _seenOps.addAll((j['seen'] as List).cast<String>());
+    readUpTo ??= j['ru'] as String?;
+    if (changed) {
+      notifyListeners();
+      unawaited(save());
+    }
+  }
+
+  /// The history part of [snapshot], without this device's outbox, draft or hidden lines.
+  String history() => jsonEncode({
+        'l': [for (final l in _lines) l.toJson()],
+        'seen': _seenOps.toList(),
+        'ru': readUpTo,
+      });
 
   String? takeReactionNotice() {
     final r = reactionNotice;

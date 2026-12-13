@@ -35,14 +35,14 @@ class WipeCoordinator {
   WipeCoordinator({required this.secure, required this.settings, required this.room, required this.network, required this.closedKey, this.networkTimeout = const Duration(milliseconds: 1500)});
   final SecureStore secure;
   final SettingsStore settings;
-  final RoomData room;
+  final AreaData room;
   final WipeNetwork network;
   final Duration networkTimeout;
   final String closedKey; // neutral key, e.g. 'syncMigrationDone'
   static const pendingKey = 'pendingWipe';
 
   /// Names of every secret the Room owns; deleted first so the encrypted store is unreadable at once (crypto-shredding).
-  static const roomSecretKeys = ['pins', 'wrapKey', 'deviceKeys', 'recovery', 'roomPrefs'];
+  static const roomSecretKeys = ['pins', 'wrapKey', 'deviceKeys', 'recovery', 'areaPrefs'];
 
   bool _running = false;
   final List<String> log = []; // step names, for tests and the Health page (codes only)

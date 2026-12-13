@@ -19,7 +19,7 @@ class MemStore implements SecureStore, SettingsStore {
   Future<void> delete(String key) async => m.remove(key);
 }
 
-class FakeRoom implements RoomData {
+class FakeRoom implements AreaData {
   int deletes = 0;
   final List<String> order;
   FakeRoom(this.order);
@@ -115,12 +115,12 @@ void main() {
   });
 
   group('PIN engine', () {
-    test('classifies room, decoy, wipe and wrong values; only the Room PIN yields the database key', () async {
+    test('classifies room, decoy, wipe and wrong values; only your main PIN yields the database key', () async {
       final set = await makePins();
       final e = PinEngine(memoryKiB: 1024, iterations: 1);
       final dk = pat(32, 3);
       final room = await e.check('482913', set, dk);
-      expect(room.kind, PinKind.room);
+      expect(room.kind, PinKind.main);
       expect(room.databaseKey, pat(32, 9));
       expect((await e.check('135790', set, dk)).kind, PinKind.decoy);
       expect((await e.check('482099', set, dk)).kind, PinKind.wipe);
@@ -134,7 +134,7 @@ void main() {
     test('stored record round trips', () async {
       final set = await makePins();
       final back = PinSet.decode(set.encode());
-      expect((await PinEngine(memoryKiB: 1024, iterations: 1).check('482913', back, pat(32, 3))).kind, PinKind.room);
+      expect((await PinEngine(memoryKiB: 1024, iterations: 1).check('482913', back, pat(32, 3))).kind, PinKind.main);
     });
     test('work is the same for every outcome (one stretch, all comparisons always run)', () async {
       final set = await makePins();

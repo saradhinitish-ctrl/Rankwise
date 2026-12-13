@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import '../crypto/bytes.dart';
 import '../crypto/primitives.dart';
 
-enum PinKind { room, decoy, wipe, none }
+enum PinKind { main, decoy, wipe, none }
 
 class PinPolicyException implements Exception {
   PinPolicyException(this.message);
@@ -12,7 +12,7 @@ class PinPolicyException implements Exception {
   String toString() => message;
 }
 
-/// PIN rules (7.2): 6 to 10 digits; the wipe PIN must differ from the Room PIN and the decoy PIN in at least 2 digits,
+/// PIN rules (7.2): 6 to 10 digits; the wipe PIN must differ from your main PIN and the decoy PIN in at least 2 digits,
 /// so a typo of the real PIN can never trigger it.
 class PinPolicy {
   static void checkFormat(String pin) {
@@ -33,18 +33,18 @@ class PinPolicy {
     checkFormat(room);
     if (decoy != null) {
       checkFormat(decoy);
-      if (decoy == room) throw PinPolicyException('The decoy PIN must differ from the Room PIN.');
+      if (decoy == room) throw PinPolicyException('The decoy PIN must differ from your main PIN.');
     }
     if (wipe != null) {
       checkFormat(wipe);
-      if (digitDifferences(wipe, room) < 2) throw PinPolicyException('The wipe PIN must differ from the Room PIN in at least 2 digits.');
+      if (digitDifferences(wipe, room) < 2) throw PinPolicyException('The wipe PIN must differ from your main PIN in at least 2 digits.');
       if (decoy != null && digitDifferences(wipe, decoy) < 2) throw PinPolicyException('The wipe PIN must differ from the decoy PIN in at least 2 digits.');
     }
   }
 }
 
 /// What is stored for the three PINs. Nothing here lets anyone read a PIN: one Argon2id stretch of whatever was typed
-/// gives a master key; the Room blob opens only with the Room PIN's master, and the decoy and wipe verifiers are
+/// gives a master key; the Room blob opens only with your main PIN's master, and the decoy and wipe verifiers are
 /// HMACs under their own PIN's master. Checking a typed value costs one stretch whatever the outcome (7.2a timing).
 class PinSet {
   PinSet({required this.salt, required this.roomBlob, this.decoyVerifier, this.wipeVerifier});
@@ -62,7 +62,7 @@ class PinSet {
 class PinCheck {
   PinCheck(this.kind, this.databaseKey);
   final PinKind kind;
-  final Uint8List? databaseKey; // only for the Room PIN
+  final Uint8List? databaseKey; // only for your main PIN
 }
 
 class PinEngine {
@@ -77,7 +77,7 @@ class PinEngine {
   /// Create the stored record for a set of PINs and a fresh 32-byte database key.
   Future<PinSet> create({required String room, String? decoy, String? wipe, required List<int> deviceKey, required List<int> databaseKey, required List<int> salt, required List<int> nonce}) async {
     PinPolicy.validate(room: room, decoy: decoy, wipe: wipe);
-    final rk = await _label(await _master(room, salt, deviceKey), 'room');
+    final rk = await _label(await _master(room, salt, deviceKey), 'main');
     final sealed = await Prim.seal(rk, nonce, databaseKey, aad: utf8.encode('rankwise-dbkey'));
     Future<Uint8List?> ver(String? p, String label) async => p == null ? null : Prim.hmac(await _label(await _master(p, salt, deviceKey), label), utf8.encode(label));
     return PinSet(salt: u8(salt), roomBlob: lp([nonce, sealed]), decoyVerifier: await ver(decoy, 'decoy'), wipeVerifier: await ver(wipe, 'wipe'));
@@ -89,7 +89,7 @@ class PinEngine {
     final rf = unlp(set.roomBlob);
     Uint8List? dbKey;
     try {
-      dbKey = await Prim.open(await _label(master, 'room'), rf[0], rf[1], aad: utf8.encode('rankwise-dbkey'));
+      dbKey = await Prim.open(await _label(master, 'main'), rf[0], rf[1], aad: utf8.encode('rankwise-dbkey'));
     } catch (_) {
       dbKey = null;
     }
@@ -97,7 +97,7 @@ class PinEngine {
     final wipeMac = await Prim.hmac(await _label(master, 'wipe'), utf8.encode('wipe'));
     final isDecoy = set.decoyVerifier != null && constantTimeEquals(decoyMac, set.decoyVerifier!);
     final isWipe = set.wipeVerifier != null && constantTimeEquals(wipeMac, set.wipeVerifier!);
-    if (dbKey != null) return PinCheck(PinKind.room, dbKey);
+    if (dbKey != null) return PinCheck(PinKind.main, dbKey);
     if (isWipe) return PinCheck(PinKind.wipe, null);
     if (isDecoy) return PinCheck(PinKind.decoy, null);
     return PinCheck(PinKind.none, null);

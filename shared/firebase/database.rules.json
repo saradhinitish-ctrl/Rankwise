@@ -37,7 +37,7 @@
         "d": {
           ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".write": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists() && (auth.uid === $uid || !newData.exists())",
             ".validate": "newData.isString() && newData.val().length < 2000"
           }
         },
@@ -111,6 +111,7 @@
         ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('p').isString() && newData.child('e').isNumber() && newData.child('e').val() > now && newData.child('e').val() <= now + 600000 && (!root.child('p').child(newData.child('p').val()).exists() || root.child('p').child(newData.child('p').val()).child('k').child(auth.uid).exists())) || (data.exists() && !newData.exists()))",
         ".validate": "!newData.exists() || (newData.hasChildren(['p', 'e']) && newData.child('p').isString() && newData.child('p').val().length < 64)",
         "p": {}, "e": {},
+        "x": { ".validate": "newData.isString() && newData.val().length < 400" },
         "$other": { ".validate": false }
       }
     }

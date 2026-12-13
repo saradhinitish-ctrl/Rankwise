@@ -73,7 +73,7 @@ void main() {
   test('the private folder is removed on wipe', () async {
     final d = Directory('${dir.path}/cache/s/m')..createSync(recursive: true);
     File('${d.path}/x').writeAsBytesSync([1, 2, 3]);
-    await FolderRoomData(Directory('${dir.path}/cache/s')).deleteAll();
+    await FolderAreaData(Directory('${dir.path}/cache/s')).deleteAll();
     expect(Directory('${dir.path}/cache/s').existsSync(), isFalse);
   });
 

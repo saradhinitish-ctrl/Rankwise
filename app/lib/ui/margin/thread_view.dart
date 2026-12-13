@@ -25,6 +25,7 @@ class ThreadView extends StatefulWidget {
     this.subtitle,
     this.theirTyping,
     this.onLock,
+    this.onDevices,
     this.clock,
     this.safetySeed = 'rankwise',
   });
@@ -35,6 +36,9 @@ class ThreadView extends StatefulWidget {
   final ValueListenable<String>? subtitle;
   final ValueListenable<bool>? theirTyping;
   final VoidCallback? onLock;
+
+  /// Opens the device list (10.2); hidden when null.
+  final VoidCallback? onDevices;
   final DateTime Function()? clock;
 
   /// Picks the avatar gradient (12.1: chosen from the safety code).
@@ -526,6 +530,7 @@ class ThreadViewState extends State<ThreadView> {
                   ],
                 ),
               ),
+              if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
               _IconTap(key: const ValueKey('lock'), icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock),

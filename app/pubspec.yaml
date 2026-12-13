@@ -67,6 +67,7 @@ flutter:
     - assets/grain.png
     - assets/desk/
     - assets/content/
+    - config/firebase.json
   fonts:
     - family: Nunito
       fonts:

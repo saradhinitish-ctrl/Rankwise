@@ -1,0 +1,61 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../margin/thread.dart';
+import 'messenger.dart';
+import 'store.dart';
+
+/// Carries a [Thread]'s ops over the encrypted mailbox relay (9.4).
+///
+/// Each push is one bundle to every linked device of both people. What arrives from the other person goes to the
+/// thread as theirs; what arrives from my own other devices mirrors as mine (10.2). A newly linked device of mine
+/// is sent the history once.
+class OpsLink implements Link {
+  OpsLink(this.messenger, {required Set<String> ownDevices}) : _own = ownDevices {
+    messenger.onMessage = _arrived;
+  }
+
+  final Messenger messenger;
+  final Set<String> _own;
+  Thread? thread;
+  void Function(List<Map<String, Object?>>)? _handler;
+
+  /// My own devices' ids, this one included. Updated when the device list changes.
+  Set<String> get ownDevices => _own;
+
+  @override
+  set onOps(void Function(List<Map<String, Object?>> ops) handler) => _handler = handler;
+
+  @override
+  Future<void> push(List<Map<String, Object?>> ops) async {
+    await messenger.send([jsonEncode({'ops': ops})]);
+  }
+
+  /// Sends this device's history to one new device of mine.
+  Future<void> sendHistory(Peer to) async {
+    final t = thread;
+    if (t == null) return;
+    await messenger.send([jsonEncode({'hist': t.history()})], to: [to]);
+  }
+
+  void _arrived(Msg m) {
+    final Map<String, dynamic> body;
+    try {
+      body = jsonDecode(m.text) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+    final own = _own.contains(m.sender);
+    final ops = body['ops'];
+    if (ops is List) {
+      final list = [for (final o in ops) (o as Map).cast<String, Object?>()];
+      if (own) {
+        thread?.receiveOwn(list);
+      } else {
+        _handler?.call(list);
+      }
+    }
+    final hist = body['hist'];
+    if (hist is String && own) thread?.mergeSnapshot(hist);
+  }
+}
