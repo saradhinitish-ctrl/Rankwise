@@ -1,4 +1,6 @@
+import AVFoundation
 import Cocoa
+import CoreAudio
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
@@ -10,6 +12,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     SystemChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     // Closing hides the window; the app (and its connection) keeps running (14.4).
     self.isReleasedWhenClosed = false
 
@@ -59,6 +62,84 @@ enum SystemChannel {
       return true
     } catch {
       return false
+    }
+  }
+}
+
+/// 11.16: voice notes play from bytes in memory with AVAudioPlayer (leak row 8). Nothing is published to Now Playing
+/// and no remote-command handlers are registered, so no media card appears anywhere (leak row 24). When the output
+/// device changes mid-note (headphones unplugged) the note pauses instead of moving to the speakers.
+final class VoiceChannel: NSObject, FlutterStreamHandler, AVAudioPlayerDelegate {
+  static var shared: VoiceChannel?
+  private var player: AVAudioPlayer?
+  private var sink: FlutterEventSink?
+  private var timer: Timer?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let v = VoiceChannel()
+    shared = v
+    FlutterMethodChannel(name: "in.rankwise/voice", binaryMessenger: messenger).setMethodCallHandler { call, result in v.handle(call, result) }
+    FlutterEventChannel(name: "in.rankwise/voice/events", binaryMessenger: messenger).setStreamHandler(v)
+    v.watchOutput()
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let a = call.arguments as? [String: Any] ?? [:]
+    switch call.method {
+    case "play":
+      guard let d = (a["data"] as? FlutterStandardTypedData)?.data, let p = try? AVAudioPlayer(data: d) else { result(false); return }
+      player?.stop()
+      player = p
+      p.delegate = self
+      p.enableRate = true
+      p.rate = Float(a["speed"] as? Double ?? 1)
+      p.currentTime = Double(a["from"] as? Int ?? 0) / 1000
+      p.play()
+      startTimer()
+      result(true)
+    case "pause": player?.pause(); result(nil)
+    case "resume": player?.play(); startTimer(); result(nil)
+    case "seek": player?.currentTime = Double(a["ms"] as? Int ?? 0) / 1000; result(nil)
+    case "speed": player?.rate = Float(a["speed"] as? Double ?? 1); result(nil)
+    case "stop":
+      player?.stop()
+      player = nil
+      timer?.invalidate()
+      result(nil)
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func startTimer() {
+    timer?.invalidate()
+    timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+      guard let self = self, let p = self.player, p.isPlaying else { return }
+      self.sink?(["e": "pos", "ms": Int(p.currentTime * 1000)])
+    }
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    timer?.invalidate()
+    sink?(["e": "done"])
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
+  }
+
+  private func watchOutput() {
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                          mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, DispatchQueue.main) { [weak self] _, _ in
+      guard let self = self, let p = self.player, p.isPlaying else { return }
+      p.pause()
+      self.sink?(["e": "noisy"])
     }
   }
 }

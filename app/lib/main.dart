@@ -29,6 +29,10 @@ import 'ui/widgets/paper.dart';
 import 'vault/door.dart';
 import 'vault/local_stores.dart';
 import 'health/health.dart';
+import 'margin/media_kit.dart';
+import 'margin/record_voice.dart';
+import 'margin/voice.dart';
+import 'package:file_selector/file_selector.dart';
 import 'ui/screens/settings.dart' show appVersion;
 
 Future<void> main() async {
@@ -121,6 +125,10 @@ Future<void> main() async {
             cueChoices: [for (final c in pool.cues) c.term],
             onEraseEverything: eraseEverything,
             health: health,
+            voicePlayer: NativeVoicePlayer.new,
+            voiceRecorder: RecordVoiceRecorder.new,
+            pickFiles: _pickFiles,
+            exportFile: _exportFile,
           );
         },
       ),
@@ -255,4 +263,18 @@ Future<FirebaseConfig?> _config() async {
   } catch (_) {
     return null;
   }
+}
+
+/// The paperclip (11.15): the system picker, read straight into memory.
+Future<List<Picked>> _pickFiles() async {
+  final files = await openFiles();
+  return [for (final f in files.take(MediaKit.maxPerSend)) Picked(f.name, await f.readAsBytes(), mime: f.mimeType)];
+}
+
+/// "Export…" (leak row 28): the only path out, to a place the person picks.
+Future<bool> _exportFile(String name, Uint8List bytes) async {
+  final at = await getSaveLocation(suggestedName: name);
+  if (at == null) return false;
+  await File(at.path).writeAsBytes(bytes, flush: true);
+  return true;
 }

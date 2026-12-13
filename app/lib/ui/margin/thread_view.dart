@@ -8,11 +8,13 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/tokens.g.dart';
 import '../../margin/text_shape.dart';
+import '../../margin/media_kit.dart';
 import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
 import 'desk_art.dart';
+import 'media_view.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
 
@@ -604,6 +606,16 @@ class ThreadViewState extends State<ThreadView> {
     );
   }
 
+  bool recording = false;
+
+  Future<void> attach(MediaKit kit) async {
+    final pick = kit.pick;
+    if (pick == null) return;
+    final items = await pick();
+    if (!mounted) return;
+    await showAttach(context, kit, items);
+  }
+
   Widget _composer(BuildContext context) {
     final p = context.desk;
     final type = context.deskType;
@@ -612,6 +624,16 @@ class ThreadViewState extends State<ThreadView> {
     final suggestions = colon == null ? const <MapEntry<String, String>>[] : emojiSuggestions(colon.group(1)!);
     final len = field.text.length;
     final bar = replyTo != null || editing != null;
+    final kit = MediaScope.of(context);
+    if (kit != null && recording) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: RecorderBar(kit: kit, onClose: () => setState(() => recording = false)),
+        ),
+      );
+    }
 
     return SafeArea(
       top: false,
@@ -650,6 +672,11 @@ class ThreadViewState extends State<ThreadView> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (kit != null && editing == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, right: 4),
+                    child: _IconTap(key: const ValueKey('attach'), icon: Icons.attach_file_rounded, label: 'Attach', onTap: () => attach(kit)),
+                  ),
                 Expanded(
                   child: Transform.rotate(
                     angle: -0.5 * math.pi / 180,
@@ -723,6 +750,11 @@ class ThreadViewState extends State<ThreadView> {
                   ),
                 ),
                 const SizedBox(width: 12),
+                if (kit != null && kit.recorder != null && !hasText && editing == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, right: 6),
+                    child: _IconTap(key: const ValueKey('mic'), icon: Icons.mic_none_rounded, label: 'Record a voice note', onTap: () => setState(() => recording = true)),
+                  ),
                 // The rubber stamp: inked when there is something to send, resting and faded otherwise.
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
@@ -965,7 +997,7 @@ class _LineRow extends StatelessWidget {
     final dark = out && !l.gone;
     final fg = dark ? p.mineInk : p.herInk;
     final stamp = dark ? p.stampOnMine : p.stampOnHer;
-    final jumbo = l.gone ? 0 : jumboCount(l.text);
+    final jumbo = l.gone || l.att.isNotEmpty ? 0 : jumboCount(l.text);
     final failed = l.state == LineState.failed;
     // Each note's tear, tilt and tape come from when it was written, so they never change for that note.
     final look = '${l.at.microsecondsSinceEpoch}${l.mine ? 'm' : 't'}';
@@ -1010,6 +1042,24 @@ class _LineRow extends StatelessWidget {
           children: [
             Text(W.gone, style: type.italic.copyWith(color: p.pencil)),
             metaRow,
+          ],
+        ),
+      );
+    } else if (l.att.isNotEmpty) {
+      content = Padding(
+        key: const ValueKey('media'),
+        padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MediaBlock(line: l, fg: fg),
+            if (l.text.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 4, 0),
+                child: SizedBox(width: 290, child: Text(l.text, style: type.text.copyWith(color: fg))),
+              ),
+            Padding(padding: const EdgeInsets.fromLTRB(0, 4, 4, 0), child: metaRow),
           ],
         ),
       );

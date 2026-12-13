@@ -1,6 +1,14 @@
 package `in`.rankwise.practice
 
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.MediaDataSource
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.EventChannel
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,6 +23,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        Voice(this).register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "in.rankwise/system").setMethodCallHandler { call, result ->
             when (call.method) {
                 // 17.3: an app can't uninstall itself; it opens the system dialog and the person taps Uninstall.
@@ -44,4 +53,89 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+}
+
+/**
+ * 11.16: voice notes play from bytes in memory (leak row 8) through MediaPlayer, with no media session and no media
+ * notification, so nothing shows on the lock screen or on headphones (leak row 24). Unplugging headphones pauses.
+ */
+class Voice(private val ctx: Context) : EventChannel.StreamHandler {
+    private var player: MediaPlayer? = null
+    private var sink: EventChannel.EventSink? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            if (p.isPlaying) sink?.success(mapOf("e" to "pos", "ms" to p.currentPosition))
+            main.postDelayed(this, 100)
+        }
+    }
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            val p = player ?: return
+            if (p.isPlaying) {
+                p.pause()
+                sink?.success(mapOf("e" to "noisy"))
+            }
+        }
+    }
+    private var listening = false
+
+    private class Bytes(private val data: ByteArray) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position >= data.size) return -1
+            val n = minOf(size, data.size - position.toInt())
+            System.arraycopy(data, position.toInt(), buffer, offset, n)
+            return n
+        }
+        override fun getSize(): Long = data.size.toLong()
+        override fun close() {}
+    }
+
+    fun register(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "in.rankwise/voice").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    stop()
+                    val p = MediaPlayer()
+                    p.setDataSource(Bytes(call.argument<ByteArray>("data")!!))
+                    p.prepare()
+                    p.playbackParams = p.playbackParams.setSpeed((call.argument<Double>("speed") ?: 1.0).toFloat())
+                    p.seekTo(call.argument<Int>("from") ?: 0)
+                    p.setOnCompletionListener { sink?.success(mapOf("e" to "done")) }
+                    p.start()
+                    player = p
+                    if (!listening) {
+                        ctx.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED)
+                        listening = true
+                    }
+                    main.post(tick)
+                    result.success(true)
+                }
+                "pause" -> { player?.pause(); result.success(null) }
+                "resume" -> { player?.start(); result.success(null) }
+                "seek" -> { player?.seekTo(call.argument<Int>("ms") ?: 0); result.success(null) }
+                "speed" -> {
+                    player?.let { it.playbackParams = it.playbackParams.setSpeed((call.argument<Double>("speed") ?: 1.0).toFloat()) }
+                    result.success(null)
+                }
+                "stop" -> { stop(); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
+        EventChannel(engine.dartExecutor.binaryMessenger, "in.rankwise/voice/events").setStreamHandler(this)
+    }
+
+    private fun stop() {
+        main.removeCallbacks(tick)
+        player?.release()
+        player = null
+        if (listening) {
+            ctx.unregisterReceiver(noisy)
+            listening = false
+        }
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { sink = events }
+    override fun onCancel(arguments: Any?) { sink = null }
 }

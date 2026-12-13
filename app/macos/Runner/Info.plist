@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Rankwise records voice notes on questions.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Rankwise snaps photos of your handwritten doubts.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Rankwise syncs progress with your other devices nearby.</string>
 </dict>
 </plist>

@@ -19,6 +19,10 @@ import '../sync/watch.dart';
 import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
+import 'media.dart';
+import 'media_kit.dart';
+import 'voice.dart';
+import '../sync/blobs.dart';
 import '../health/health.dart';
 import '../health/report.dart' show Labelled, label;
 
@@ -78,7 +82,8 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 /// Everything behind the private area once it is unlocked: pairing, the device list, and the live conversation.
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
-      this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health});
+      this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
+      this.pickFiles, this.exportFile});
 
   final Directory dir;
   final Uint8List key;
@@ -98,6 +103,13 @@ class DeskSession extends ChangeNotifier {
   /// Hold to erase (17.1): wipes this pair everywhere. Provided by the app, which owns the keys and the door.
   final Future<void> Function()? onEraseEverything;
   WatchRecord? watch;
+
+  /// Media (11.15, 11.16): how this platform plays, records, picks and exports. Null parts are simply not offered.
+  final VoicePlayer Function()? voicePlayer;
+  final VoiceRecorder Function(Directory dir)? voiceRecorder;
+  final Future<List<Picked>> Function()? pickFiles;
+  final Future<bool> Function(String name, Uint8List bytes)? exportFile;
+  MediaKit? media;
 
   /// This device's health recorder (24); its log is kept sealed in the private folder as `h.bin`.
   final Health? health;
@@ -344,6 +356,7 @@ class DeskSession extends ChangeNotifier {
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
     await _startHealth(m, l, s.deviceId);
+    _startMedia(t, s);
     await t.restore();
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
@@ -395,6 +408,30 @@ class DeskSession extends ChangeNotifier {
       _healthSentAt = DateTime.now();
       unawaited(l.sendHealth(h.snapshot().toWire()).catchError((_) {}));
     });
+  }
+
+  void _startMedia(Thread t, PairState s) {
+    final make = voicePlayer;
+    if (make == null) return;
+    final relay = BlobRelay(_db!, pid: s.pid, uid: s.uid);
+    final store = MediaStore(dir: dir, relay: relay, recipients: max(1, members.length - 1));
+    media = MediaKit(store: store, thread: t, deck: VoiceDeck(player: make(), store: store, thread: t), pick: pickFiles, export: exportFile,
+        recorder: voiceRecorder?.call(dir));
+    t.openedElsewhere = (l) {
+      for (final a in l.att) {
+        unawaited(store.forget(a.blob));
+      }
+    };
+    t.onGone = (l) {
+      for (final a in l.att) {
+        unawaited(store.forget(a.blob));
+        if (l.mine) unawaited(relay.remove(a.blob).catchError((_) {}));
+      }
+    };
+    unawaited(relay.sweep().catchError((_) {
+      health?.report(HCode.med006, ctx: const {'p': 0});
+      return 0;
+    }));
   }
 
   /// The grid's columns (24.2): every linked device of both people, this one first.
@@ -488,6 +525,7 @@ class DeskSession extends ChangeNotifier {
     final now = await pr.members(s);
     final before = {for (final x in members) x.uid};
     members = now;
+    media?.store.recipients = max(1, now.length - 1);
     final m = _messenger;
     if (m == null) return;
     m.peers
@@ -531,6 +569,7 @@ class DeskSession extends ChangeNotifier {
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
+    media?.deck.dispose(); // lock and quick hide stop a playing voice note at once (11.16, leak row 24)
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();

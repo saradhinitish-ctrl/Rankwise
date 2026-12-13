@@ -11,6 +11,7 @@ import '../../health/export.dart';
 import '../../health/health.dart';
 import '../../health/report.dart';
 import '../../sync/pairing.dart';
+import 'media_view.dart';
 import 'desk_art.dart';
 import 'thread_view.dart';
 
@@ -58,10 +59,12 @@ class _DeskHostState extends State<DeskHost> {
         onDevices: () => showDevices(context, s),
         safetySeed: s.state?.pid ?? 'rankwise',
       );
-      if (s.requests.isEmpty) return view;
+      final kit = s.media;
+      final Widget withMedia = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
+      if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [
-        Positioned.fill(child: view),
+        Positioned.fill(child: withMedia),
         Positioned(
           top: 64,
           left: 0,

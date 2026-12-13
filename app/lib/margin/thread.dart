@@ -4,13 +4,15 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'media.dart' show Att;
+
 /// Delivery state of one of my lines (11.4). Ordered: a line only ever moves forward.
 enum LineState { pending, sent, delivered, read, failed }
 
 /// One line in the conversation. Neutral names on purpose (7.1).
 class Line {
   Line({required this.id, required this.mine, required this.at, required this.text, this.state = LineState.pending, this.replyTo,
-      this.forwarded = false});
+      this.forwarded = false, this.att = const [], this.once = false});
   final String id;
   final bool mine;
   final DateTime at;
@@ -18,6 +20,19 @@ class Line {
   LineState state;
   final String? replyTo;
   final bool forwarded;
+
+  /// Photos, a voice note or a file (11.15, 11.16). Several photos in one line form an album.
+  List<Att> att;
+
+  /// Media still being prepared on this device: shown at once, sent when [Thread.commit] fills in [att].
+  bool staged = false;
+
+  /// View once (11.15): [opened] is set when the receiver has looked; then the receiver's copy is gone.
+  final bool once;
+  bool opened = false;
+
+  /// A voice note the other person has played (the mic turns blue in my bubble).
+  bool played = false;
   DateTime? editedAt;
   bool gone = false; // deleted for everyone
   String? myReaction, theirReaction;
@@ -27,13 +42,19 @@ class Line {
         'id': id, 'm': mine, 'at': at.millisecondsSinceEpoch, 'x': text, 's': state.index, 'q': replyTo, 'f': forwarded,
         'e': editedAt?.millisecondsSinceEpoch, 'g': gone, 'r1': myReaction, 'r2': theirReaction,
         'ts': sentAt?.millisecondsSinceEpoch, 'td': deliveredAt?.millisecondsSinceEpoch, 'tr': readAt?.millisecondsSinceEpoch,
+        if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
       };
+
+  static List<Att> attOf(Object? v) => [for (final a in (v as List?) ?? const []) Att.fromJson((a as Map).cast<String, dynamic>())];
 
   static DateTime? _t(Object? v) => v == null ? null : DateTime.fromMillisecondsSinceEpoch(v as int);
 
   static Line fromJson(Map<String, dynamic> j) => Line(
         id: j['id'] as String, mine: j['m'] as bool, at: _t(j['at'])!, text: j['x'] as String,
-        state: LineState.values[j['s'] as int], replyTo: j['q'] as String?, forwarded: (j['f'] as bool?) ?? false)
+        state: LineState.values[j['s'] as int], replyTo: j['q'] as String?, forwarded: (j['f'] as bool?) ?? false,
+        att: attOf(j['a']), once: (j['v1'] as bool?) ?? false)
+    ..opened = (j['op'] as bool?) ?? false
+    ..played = (j['pl'] as bool?) ?? false
     ..editedAt = _t(j['e'])
     ..gone = (j['g'] as bool?) ?? false
     ..myReaction = j['r1'] as String?
@@ -150,7 +171,7 @@ class Thread extends ChangeNotifier {
   }
 
   String snapshot() => jsonEncode({
-        'l': [for (final l in _lines) l.toJson()],
+        'l': [for (final l in _lines) if (!l.staged) l.toJson()],
         'o': [for (final o in _outbox) {'op': o.op, 'l': o.lineId}],
         'seen': _seenOps.toList(),
         'h': _hidden.toList(),
@@ -183,18 +204,51 @@ class Thread extends ChangeNotifier {
     _lines.insert(i, l);
   }
 
-  Line send(String text, {String? replyTo, bool forwarded = false}) {
+  Map<String, Object?> _tOp(Line l) => {'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': l.text, 'q': l.replyTo, 'f': l.forwarded,
+        if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true};
+
+  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
     // Kept to the millisecond, as every other device will see it.
     final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
-    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded);
+    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty);
     _add(l);
-    _queue({'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': t, 'q': replyTo, 'f': forwarded}, l.id);
+    _queue(_tOp(l), l.id);
     draft = '';
     _draftTimer?.cancel();
     notifyListeners();
     unawaited(save());
     return l;
+  }
+
+  /// A media line appears at once with its preview (11.15: thumbnail in under 100 ms, the shape reserved so the list
+  /// never jumps), and is sent by [commit] once its media is encrypted.
+  Line stage(String text, List<Att> previews, {bool once = false}) {
+    final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
+    final l = Line(id: _newId(), mine: true, at: now, text: text, att: previews, once: once)..staged = true;
+    _add(l);
+    notifyListeners();
+    return l;
+  }
+
+  void commit(String id, List<Att> att) {
+    final l = _byId[id];
+    if (l == null || !l.staged) return;
+    l
+      ..att = att
+      ..staged = false;
+    _queue(_tOp(l), l.id);
+    notifyListeners();
+    unawaited(save());
+  }
+
+  /// Preparing failed (unreadable file): the staged line goes.
+  void dropStaged(String id) {
+    final l = _byId[id];
+    if (l == null || !l.staged) return;
+    _lines.remove(l);
+    _byId.remove(id);
+    notifyListeners();
   }
 
   void _queue(Map<String, Object?> op, [String? lineId]) {
@@ -270,11 +324,34 @@ class Thread extends ChangeNotifier {
     final l = _byId[id];
     if (l == null || l.state != LineState.failed) return;
     l.state = LineState.pending;
-    _queue({'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': l.text, 'q': l.replyTo, 'f': l.forwarded}, l.id);
+    _queue(_tOp(l), l.id);
     notifyListeners();
   }
 
   // ---------------------------------------------------------------- edit, delete, react
+
+  /// Called with a view-once line I opened on another device, so this device drops its copy too.
+  void Function(Line l)? openedElsewhere;
+
+  /// View once (11.15): the receiver looked. Their copy goes (the caller forgets the bytes); the sender sees "Opened".
+  void markOpened(String id) {
+    final l = _byId[id];
+    if (l == null || l.mine || !l.once || l.opened) return;
+    l.opened = true;
+    _queue({'o': 'vo', 'id': id});
+    notifyListeners();
+    unawaited(save());
+  }
+
+  /// A voice note of theirs was played here.
+  void markPlayed(String id) {
+    final l = _byId[id];
+    if (l == null || l.mine || l.played) return;
+    l.played = true;
+    _queue({'o': 'pl', 'id': id});
+    notifyListeners();
+    unawaited(save());
+  }
 
   bool canEdit(Line l) => l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.editWindow;
   bool canUnsend(Line l) => l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.unsendWindow;
@@ -319,7 +396,11 @@ class Thread extends ChangeNotifier {
     return true;
   }
 
+  /// Delete for everyone: the caller drops the line's media from this device and the relay (11.14).
+  void Function(Line l)? onGone;
+
   void _gone(Line l) {
+    if (l.att.isNotEmpty) onGone?.call(l);
     l
       ..gone = true
       ..text = ''
@@ -382,7 +463,8 @@ class Thread extends ChangeNotifier {
         case 't':
           if (_byId.containsKey(id)) break;
           _add(Line(id: id!, mine: false, at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), text: op['x'] as String,
-              state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false));
+              state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
+              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false));
           delivered.add(id);
           changed = true;
         case 'e':
@@ -404,6 +486,18 @@ class Thread extends ChangeNotifier {
             final v = op['v'] as String;
             l.theirReaction = v.isEmpty ? null : v;
             if (l.mine && v.isNotEmpty) reactionNotice = l.id;
+            changed = true;
+          }
+        case 'vo':
+          final l = _byId[id];
+          if (l != null && l.mine && l.once && !l.opened) {
+            l.opened = true;
+            changed = true;
+          }
+        case 'pl':
+          final l = _byId[id];
+          if (l != null && l.mine && !l.played) {
+            l.played = true;
             changed = true;
           }
         case 'k':
@@ -448,7 +542,8 @@ class Thread extends ChangeNotifier {
         case 't':
           if (_byId.containsKey(id)) break;
           final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
-          _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false)
+          _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
+              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
             ..sentAt = at);
           changed = true;
         case 'e':
@@ -469,6 +564,20 @@ class Thread extends ChangeNotifier {
           if (l != null && !l.gone) {
             final v = op['v'] as String;
             l.myReaction = v.isEmpty ? null : v;
+            changed = true;
+          }
+        case 'vo':
+          // I looked at it on another device: it's gone here too.
+          final l = _byId[id];
+          if (l != null && !l.mine && l.once && !l.opened) {
+            l.opened = true;
+            openedElsewhere?.call(l);
+            changed = true;
+          }
+        case 'pl':
+          final l = _byId[id];
+          if (l != null && !l.mine) {
+            l.played = true;
             changed = true;
           }
         case 'k':
@@ -515,7 +624,9 @@ class Thread extends ChangeNotifier {
   }
 
   static Line _flipped(Line o) => Line(id: o.id, mine: !o.mine, at: o.at, text: o.text, state: LineState.read,
-      replyTo: o.replyTo, forwarded: o.forwarded)
+      replyTo: o.replyTo, forwarded: o.forwarded, att: o.att, once: o.once)
+    ..opened = o.opened
+    ..played = o.played
     ..editedAt = o.editedAt
     ..gone = o.gone
     ..myReaction = o.theirReaction
@@ -523,7 +634,7 @@ class Thread extends ChangeNotifier {
 
   /// The history part of [snapshot], without this device's outbox, draft or hidden lines.
   String history() => jsonEncode({
-        'l': [for (final l in _lines) l.toJson()],
+        'l': [for (final l in _lines) if (!l.staged) l.toJson()],
         'seen': _seenOps.toList(),
         'ru': readUpTo,
       });

@@ -160,3 +160,24 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   - Model names are blank, since there is no device-info plugin.
   - `buildUUID` comes from `--dart-define=RW_BUILD_UUID` (it is "dev" in debug builds).
 - **Labels.** Columns read "your Mac", "their phone" and so on. Device names someone typed never reach the report.
+
+## Phase 11: photos and voice notes
+
+- **Relay only.** Media goes through the Firebase relay in pieces of at most 256 KB (`p/{pid}/f/{blobId}/{n}`), encrypted with a fresh key per file (ChaCha20-Poly1305, 64 KB chunks). The key and hash travel inside the already encrypted line. Direct mode (WebRTC) is not built, so there is no "direct first, relay as fallback" choice yet.
+- **Relay cleanup.** Each recipient writes `d_{uid}` after downloading, and the last one removes the blob. The rules allow writes per piece only, so the removal is one atomic multi-path update of nulls, not a DELETE on the blob. The rules are unchanged. Anything left over goes in the 7-day sweep.
+- **Late upload.** A line can arrive before its upload finishes. The receiver retries the download with backoff (0.5 s rising to 60 s, about 3 minutes in all).
+- **Measured (emulator, this container, 12.6 MB noise JPEG with EXIF, GPS and an embedded thumbnail):**
+  - preview shown in 11.7–12.3 ms (limit 100 ms)
+  - HD upload in 3.0–3.1 s, with 66 progress steps that only move forward and end at 1
+  - download, decrypt and hash check in 2.1 s
+  - the relay copy is gone after receipt
+  - The preview uses the camera's embedded EXIF thumbnail. Decoding the full photo for a thumbnail took 126–135 ms, so that is done after the preview, before sending.
+- **Photo privacy.** EXIF, GPS and comments are stripped (APP1–APP15 and COM segments). An HD photo is the stripped original if it is under 25 MB. Otherwise, and for normal quality, the long edge is 2048 px at quality 80. The sent thumbnail is re-encoded from pixels.
+- **On disk.** Only ciphertext: `b/{blobId}` in the private folder. Decrypted bytes stay in a 96 MB memory cache. The recorder writes `rec.tmp` inside the private folder and deletes it when the recording is sent or cancelled.
+- **Voice playback.** Plays from bytes in memory with no media session or Now Playing entry, chains to the next voice note, cycles speed 1/1.5/2, and pauses when the audio route changes. On the Mac the pause fires on any change of default output, not only when headphones are unplugged. There is no "headphones only" option.
+- **Not built:** blurhash (the thumbnail is used instead), paste from the clipboard, Quick Look (export with a warning instead), transcription, camera capture.
+- **Info.plist.** The microphone, camera and local network usage strings were missing and are now added with the spec's wording. Android adds RECORD_AUDIO.
+- **Native code not compiled here.** There is no Xcode or Android SDK in this container, so the Swift (AVAudioPlayer, CoreAudio route listener) and Kotlin (MediaPlayer, becoming-noisy receiver) players are written but have not been compiled or run.
+- **Two bugs found by the tests:**
+  - The media store's load de-duplication used `whenComplete(() => map.remove(key))`. The arrow returned the removed future, so `whenComplete` waited on itself and a photo opened from disk never loaded.
+  - The test binding replaces HTTP with a fake, so `media_emulator_test.dart` sets `HttpOverrides.global = null`.
