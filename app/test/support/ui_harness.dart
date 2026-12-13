@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/practice/content.dart';
 import 'package:rankwise/ui/margin/desk_art.dart' show DeskTextures;
 import 'package:rankwise/ui/widgets/paper.dart';
+import 'package:rankwise/ui/widgets/book.dart';
 
 bool _fontsLoaded = false;
 
@@ -26,6 +27,10 @@ Future<void> loadAppFonts() async {
   await family('JetBrainsMono', ['assets/fonts/JetBrainsMono.ttf']);
   await family('Newsreader', ['assets/fonts/Newsreader-Regular.ttf', 'assets/fonts/Newsreader-Medium.ttf', 'assets/fonts/Newsreader-Italic.ttf']);
   await family('NanumPen', ['assets/fonts/NanumPenScript-Regular.ttf']);
+  await family('IMFell', ['assets/fonts/IMFellEnglish-Regular.ttf', 'assets/fonts/IMFellEnglish-Italic.ttf']);
+  await family('IMFellSC', ['assets/fonts/IMFellEnglishSC-Regular.ttf']);
+  await family('Caslon', ['assets/fonts/LibreCaslonText.ttf', 'assets/fonts/LibreCaslonText-Italic.ttf']);
+  await family('Reenie', ['assets/fonts/ReenieBeanie.ttf']);
   await family('CourierPrime', ['assets/fonts/CourierPrime-Bold.ttf']);
   await family('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
   // The emoji font the Android system provides; goldens use the copy shipped with the Flutter engine or the OS.
@@ -64,6 +69,7 @@ Content loadContent() => _content ??= Content.parse(
 Future<void> loadGrain(WidgetTester tester) async {
   await tester.runAsync(() async {
     await Grain.load();
+    await BookTextures.load();
     await DeskTextures.load();
   });
 }

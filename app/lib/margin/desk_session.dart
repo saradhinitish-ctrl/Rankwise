@@ -286,7 +286,7 @@ class DeskSession extends ChangeNotifier {
         await _connect();
       });
 
-  /// "Link a device": a 10-minute code for one more of my devices.
+  /// "Link a device": a 21-day code for one more of my devices.
   Future<String?> linkCode() async {
     String? c;
     await _guard(() async => c = await _pairing!.linkInvite(state!));

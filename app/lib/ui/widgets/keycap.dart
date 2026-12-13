@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/tokens.g.dart';
 import '../theme.dart';
+import 'book.dart';
 import 'dots.dart';
 
 /// Face colour families. `primary` is the #1F6FEB face (5.2); `secondary` is a card face; `duo` is the bubble gradient
@@ -249,6 +251,8 @@ class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
               focus: focus,
               focusColor: rw.p.sky500.withValues(alpha: 0.5),
               shadow: rw.p.ink,
+              weave: rw.access.increaseContrast ? null : BookTextures.weave,
+              stitch: rw.p.foil,
             ),
             child: Padding(
               padding: EdgeInsets.only(bottom: _lip),
@@ -292,8 +296,11 @@ SpringDescription springOf(Spring s) =>
     SpringDescription.withDampingRatio(mass: 1, stiffness: s.stiffness, ratio: s.dampingRatio);
 
 class KeycapColors {
-  const KeycapColors({required this.face, required this.lip, required this.label, required this.outline, this.gradient});
+  const KeycapColors({required this.face, required this.lip, required this.label, required this.outline, this.gradient, this.cloth = false});
   final Color face, lip, label, outline;
+
+  /// Book-cloth face: woven texture and a stitched inset line, gold label.
+  final bool cloth;
   final List<Color>? gradient;
 }
 
@@ -306,7 +313,7 @@ KeycapColors _colors(RwTheme rw, KeycapTone tone, bool disabled) {
   }
 
   return switch (tone) {
-    KeycapTone.primary => KeycapColors(face: p.primary, lip: p.sky700, label: labelOn(p.primary, paletteLight), outline: p.graphite),
+    KeycapTone.primary => KeycapColors(face: p.cloth, lip: p.clothDeep, label: p.foilHi, outline: p.graphite, cloth: true),
     KeycapTone.sky => hue(Hue.sky),
     KeycapTone.mint => hue(Hue.mint),
     KeycapTone.marigold => hue(Hue.marigold),
@@ -317,7 +324,7 @@ KeycapColors _colors(RwTheme rw, KeycapTone tone, bool disabled) {
     KeycapTone.duo => KeycapColors(
         face: p.bubbleOutFrom, lip: p.grape700, label: const Color(0xFFFFFFFF), outline: p.graphite,
         gradient: [p.bubbleOutFrom, p.bubbleOutTo]),
-    KeycapTone.ghost => KeycapColors(face: const Color(0x00000000), lip: const Color(0x00000000), label: p.skyText, outline: const Color(0x00000000)),
+    KeycapTone.ghost => KeycapColors(face: const Color(0x00000000), lip: const Color(0x00000000), label: p.ink, outline: const Color(0x00000000)),
   };
 }
 
@@ -340,7 +347,11 @@ class _KeycapPainter extends CustomPainter {
     required this.focus,
     required this.focusColor,
     required this.shadow,
+    this.weave,
+    required this.stitch,
   });
+  final ui.Image? weave;
+  final Color stitch;
 
   final KeycapColors colors;
   final KeycapSize size;
@@ -393,6 +404,25 @@ class _KeycapPainter extends CustomPainter {
       canvas.drawRect(faceRect, Paint()
         ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
             colors: const [Color(0x14FFFFFF), Color(0x00FFFFFF)], stops: const [0, 0.6]).createShader(faceRect));
+      if (colors.cloth) {
+        if (weave != null) canvas.drawRect(faceRect, BookTextures.tile(weave!, blend: BlendMode.overlay, opacity: 0.5));
+        // Stitching 4 pt inside the edge: short dashes in faded gold thread.
+        final inset = faceRect.deflate(4);
+        final thread = Paint()
+          ..color = stitch.withValues(alpha: 0.4)
+          ..strokeWidth = 1;
+        void dashes(Offset a, Offset b) {
+          final len = (b - a).distance;
+          final dir = (b - a) / len;
+          for (double d = 0; d < len; d += 6) {
+            canvas.drawLine(a + dir * d, a + dir * math.min(d + 3, len), thread);
+          }
+        }
+        dashes(inset.topLeft, inset.topRight);
+        dashes(inset.bottomLeft, inset.bottomRight);
+        dashes(inset.topLeft, inset.bottomLeft);
+        dashes(inset.topRight, inset.bottomRight);
+      }
       // 4. Top highlight: 1 pt inner line, white 35% (Day) or 18% (Night).
       canvas.drawLine(Offset(size.radius * 0.8, depth + 1.5), Offset(w - size.radius * 0.8, depth + 1.5),
           Paint()..color = Color.fromRGBO(255, 255, 255, night ? 0.18 : 0.35)..strokeWidth = 1);

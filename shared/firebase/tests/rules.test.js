@@ -52,10 +52,10 @@ describe('stranger test (9.3, 27.3)', () => {
     await assertSucceeds(mkInvite('other1', 'invX', soon(), 'q'.repeat(22)));
     await assertFails(join('x2', ROOT_A, 'invX', { n: 3 }));
   });
-  test('a stranger cannot create an invite for an existing pair, nor one longer than 10 minutes', async () => {
+  test('a stranger cannot create an invite for an existing pair, nor one longer than 21 days', async () => {
     await pair();
     await assertFails(mkInvite('x1', 'bad'));
-    await assertFails(mkInvite('x2', 'long', Date.now() + 11 * 60 * 1000, 'z'.repeat(22)));
+    await assertFails(mkInvite('x2', 'long', Date.now() + 22 * 24 * 3600 * 1000, 'z'.repeat(22)));
   });
 });
 

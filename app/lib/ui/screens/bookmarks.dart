@@ -5,6 +5,7 @@ import '../../design/tokens.g.dart';
 import '../../practice/content.dart';
 import '../../practice/repo.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../widgets/math_text.dart';
@@ -46,11 +47,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     final t = rw.type;
     final c = widget.content;
     return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
-      Row(children: [
-        Expanded(child: Text('Bookmarks', style: t.title1)),
-        Keycap(key: const ValueKey('bm-all'), label: 'Practise all ${list.length}', size: Keycaps.m, onPressed: () => widget.onStart('Bookmarks', list)),
-      ]),
-      const SizedBox(height: 20),
+      PageHead('Bookmarks', standfirst: 'Questions you marked to come back to.',
+          trailing: Keycap(key: const ValueKey('bm-all'), label: 'Practise all ${list.length}', size: Keycaps.m, onPressed: () => widget.onStart('Bookmarks', list))),
       for (final q in list)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),

@@ -72,6 +72,7 @@ flutter:
   assets:
     - assets/grain.png
     - assets/desk/
+    - assets/book/
     - assets/content/
     - config/firebase.json
   fonts:
@@ -97,6 +98,22 @@ flutter:
     - family: NanumPen
       fonts:
         - asset: assets/fonts/NanumPenScript-Regular.ttf
+    - family: IMFell
+      fonts:
+        - asset: assets/fonts/IMFellEnglish-Regular.ttf
+        - asset: assets/fonts/IMFellEnglish-Italic.ttf
+          style: italic
+    - family: IMFellSC
+      fonts:
+        - asset: assets/fonts/IMFellEnglishSC-Regular.ttf
+    - family: Caslon
+      fonts:
+        - asset: assets/fonts/LibreCaslonText.ttf
+        - asset: assets/fonts/LibreCaslonText-Italic.ttf
+          style: italic
+    - family: Reenie
+      fonts:
+        - asset: assets/fonts/ReenieBeanie.ttf
     - family: CourierPrime
       fonts:
         - asset: assets/fonts/CourierPrime-Bold.ttf

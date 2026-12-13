@@ -28,7 +28,7 @@ class DesignSheet extends StatelessWidget {
     final t = rw.type;
     final p = rw.p;
     Widget section(String title, Widget child) => Padding(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.only(bottom: 22),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Highlight(active: true, instant: true, child: Text(title, style: t.title2)),
             const SizedBox(height: 12),
@@ -44,9 +44,9 @@ class DesignSheet extends StatelessWidget {
       section('Colour', _Swatches()),
       section('Type', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (name, style) in [
-          ('display 34 heavy', t.display), ('title1 24 bold', t.title1), ('title2 18 semibold', t.title2),
-          ('body 14.5', t.body), ('bodyEmph 14.5 semibold', t.bodyEmph), ('keycap 15 bold', t.keycap),
-          ('callout 13', t.callout), ('caption 11.5 medium', t.caption), ('note 17 Kalam', t.note),
+          ('display 40 Fell', t.display), ('title1 28 Fell', t.title1), ('title2 20 Fell', t.title2),
+          ('body 15 Caslon', t.body), ('bodyEmph 15 Caslon', t.bodyEmph), ('label 12 Fell SC', t.label),
+          ('callout 13.5 Caslon', t.callout), ('caption 12 Caslon', t.caption), ('note 22 Reenie', t.note),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
@@ -82,7 +82,7 @@ class DesignSheet extends StatelessWidget {
         SizedBox(width: 300, child: Stack(clipBehavior: Clip.none, children: [
           RwCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Card', style: t.title2),
-            Text('Radius 16, 1 pt rule border, paper edge and lift shadows.', style: t.callout),
+            Text('Radius 2, a framed rule with an inner hairline.', style: t.callout),
           ])),
           const Positioned(top: -10, right: 24, child: Tape(width: 80, angle: 0.05)),
         ])),

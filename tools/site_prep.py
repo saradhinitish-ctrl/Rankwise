@@ -14,8 +14,11 @@ PUB = SITE / 'public'
 
 LATIN = ('U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+20B9,'
          'U+2122,U+2190-2193,U+2212,U+2215,U+2713,U+FEFF,U+FFFD')
-FONTS = {'Nunito.ttf': 'nunito.woff2', 'Inter.ttf': 'inter.woff2', 'Kalam-Regular.ttf': 'kalam.woff2',
-         'JetBrainsMono.ttf': 'jetbrains-mono.woff2'}
+# Source file -> (web file, licence file suffix). The Practice book faces: Fell for heads, Caslon for text.
+FONTS = {'IMFellEnglish-Regular.ttf': ('fell.woff2', 'imfellenglish'), 'IMFellEnglish-Italic.ttf': ('fell-italic.woff2', 'imfellenglish'),
+         'IMFellEnglishSC-Regular.ttf': ('fell-sc.woff2', 'imfellenglish'), 'LibreCaslonText.ttf': ('caslon.woff2', 'librecaslontext'),
+         'LibreCaslonText-Italic.ttf': ('caslon-italic.woff2', 'librecaslontext'), 'ReenieBeanie.ttf': ('reenie.woff2', 'reeniebeanie'),
+         'JetBrainsMono.ttf': ('jetbrains-mono.woff2', 'JetBrainsMono')}
 
 # Practice screens only (26.4: the private area is never in any screenshot). Day first, Night as a stand-in.
 SHOTS = ['today', 'question', 'mock_cbt', 'mock_result', 'formulas', 'stats', 'chapters', 'tests', 'today_android']
@@ -25,17 +28,17 @@ NEVER = re.compile(r'thread|pair|desk|health|room|chat', re.I)
 def fonts():
     out = PUB / 'fonts'
     out.mkdir(parents=True, exist_ok=True)
-    for src, dst in FONTS.items():
+    for src, (dst, lic) in FONTS.items():
         opts = subset.Options()
         opts.flavor = 'woff2'
         opts.layout_features = ['*']
+        opts.hinting = False  # modern browsers barely use TrueType hints; dropping them keeps every page under 300 KB
         opts.name_IDs = ['*']
         f = subset.load_font(str(ROOT / 'app/assets/fonts' / src), opts)
         s = subset.Subsetter(opts)
         s.populate(unicodes=subset.parse_unicodes(LATIN))
         s.subset(f)
         subset.save_font(f, str(out / dst), opts)
-        lic = src.split('-')[0].split('.')[0]
         shutil.copy(ROOT / f'app/assets/fonts/OFL-{lic}.txt', out / f'OFL-{lic}.txt')
         print(f'font {dst} {(out / dst).stat().st_size // 1024} KB')
 

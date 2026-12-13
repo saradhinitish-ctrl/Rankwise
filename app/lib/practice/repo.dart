@@ -133,7 +133,22 @@ class PracticeRepo {
       final done = (await (db.select(db.attempts)..where((a) => a.unitId.equals(last.unitId))).get()).map((a) => a.questionId).toSet();
       left = content.forUnit(last.unitId).where((q) => !done.contains(q.id)).length;
     }
+    final rows = await db.select(db.attempts).get();
+    final answered = List.filled(7, 0), correct = List.filled(7, 0);
+    for (final a in rows) {
+      final i = dayIndex(DateTime.fromMillisecondsSinceEpoch(a.at)) - (today - 6);
+      if (i < 0 || i > 6) continue;
+      answered[i]++;
+      if (a.correct) correct[i]++;
+    }
+    final weak = await weakUnits(max: 1);
+    final weakStats = weak.isEmpty ? null : (await unitStats())[weak.first];
     return ProgressSnapshot(
+      weekAnswered: total == 0 ? const [] : answered,
+      weekCorrect: total == 0 ? const [] : correct,
+      weakUnitId: weak.firstOrNull,
+      weakRight: weakStats?.correct ?? 0,
+      weakTried: weakStats?.attempted ?? 0,
       streak: streak(perDay, today),
       solvedToday: perDay[today] ?? 0,
       solvedTotal: total,

@@ -4,6 +4,7 @@ import '../../practice/analytics.dart';
 import '../../practice/content.dart';
 import '../../practice/repo.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../../design/tokens.g.dart';
@@ -64,15 +65,14 @@ class _StatsScreenState extends State<StatsScreen> {
     Widget tile(String label, String value) => Expanded(
           child: RwCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: t.caption),
+              Text(label, style: t.aside),
               const SizedBox(height: 4),
               Text(value, style: t.title1),
             ]),
           ),
         );
     return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
-      Text('Stats', style: t.title1),
-      const SizedBox(height: 20),
+      const PageHead('Stats', standfirst: 'Every figure here comes from questions you actually answered.'),
       Row(children: [
         tile('Questions solved', '${s.solved}'),
         const SizedBox(width: 12),
@@ -83,12 +83,12 @@ class _StatsScreenState extends State<StatsScreen> {
         tile('Days practised', '${s.days}'),
       ]),
       const SizedBox(height: 24),
-      Text('Daily questions', style: t.title2),
+      Text('Daily questions', style: t.figure(24)),
       const SizedBox(height: 12),
       RwCard(child: Heatmap(perDaySubject: s.perDaySubject, today: dayIndex(widget.now))),
       if (weak.isNotEmpty) ...[
         const SizedBox(height: 24),
-        Text('Fix next', style: t.title2),
+        Text('Fix next', style: t.figure(24)),
         const SizedBox(height: 12),
         Wrap(spacing: 12, runSpacing: 12, children: [
           for (final id in weak)
@@ -115,7 +115,7 @@ class _StatsScreenState extends State<StatsScreen> {
         ]),
       ],
       const SizedBox(height: 24),
-      Text('Accuracy by chapter', style: t.title2),
+      Text('Accuracy by chapter', style: t.figure(24)),
       const SizedBox(height: 12),
       for (final sub in widget.content.subjects)
         for (final u in sub.units.where((u) => units.containsKey(u.id))) _UnitRow(unit: u, stats: units[u.id]!),
@@ -142,7 +142,7 @@ class _UnitRow extends StatelessWidget {
               height: 8,
               child: Stack(children: [
                 Container(color: rw.p.paperSunken),
-                FractionallySizedBox(widthFactor: stats.accuracy.clamp(0.0, 1.0), child: Container(color: h.c500)),
+                FractionallySizedBox(widthFactor: stats.accuracy.clamp(0.0, 1.0), child: Container(color: h.text.withValues(alpha: 0.8))),
               ]),
             ),
           ),

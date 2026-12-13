@@ -4,6 +4,7 @@ import '../../design/tokens.g.dart';
 import '../../practice/content.dart';
 import '../../practice/repo.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/filter_pill.dart';
 import '../widgets/keycap.dart';
@@ -56,10 +57,7 @@ class PracticeScreenState extends State<PracticeScreen> {
         );
     final subject = filter.subjectId == null ? null : c.subjects.firstWhere((s) => s.id == filter.subjectId);
     return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
-      Text('Practice', style: t.title1),
-      const SizedBox(height: 4),
-      Text('Pick what to work on. Every question has a full worked solution.', style: t.callout),
-      const SizedBox(height: 20),
+      const PageHead('Practice', standfirst: 'Pick what to work on. Every question has a full worked solution.'),
       RwCard(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

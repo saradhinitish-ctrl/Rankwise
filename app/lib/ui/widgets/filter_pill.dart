@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../design/tokens.g.dart';
 import '../theme.dart';
 
 /// A selectable filter pill (6.2 Practice filters).
@@ -23,14 +22,14 @@ class FilterPill extends StatelessWidget {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: ShapeDecoration(
-            color: selected ? p.sky100 : p.card,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: selected ? p.sky500 : p.rule, width: selected ? 1.5 : 1),
+            // Chosen pills are inked in solid; the rest are a pencilled outline on the page.
+            color: selected ? rw.pencil : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(2),
+              side: BorderSide(color: selected ? rw.pencil : p.inkFaint.withValues(alpha: 0.7), width: 1),
             ),
           ),
-          // The 100 step stays light in Night, so selected labels keep Day ink.
-          child: Text(label, style: rw.type.callout.copyWith(color: selected ? paletteLight.ink : p.ink, fontWeight: selected ? FontWeight.w600 : null)),
+          child: Text(label, style: rw.type.callout.copyWith(color: selected ? p.paper : p.ink, fontStyle: selected ? null : FontStyle.italic)),
         ),
       ),
     );

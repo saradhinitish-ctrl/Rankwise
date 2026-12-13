@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/tokens.g.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 
@@ -84,8 +85,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Settings', style: t.title1),
-            const SizedBox(height: 24),
+            const PageHead('Settings'),
             RwCard(
               child: Column(children: [
                 row('Appearance', 'Practice follows this everywhere.', Row(mainAxisSize: MainAxisSize.min, children: [

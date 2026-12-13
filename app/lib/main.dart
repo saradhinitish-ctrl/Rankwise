@@ -28,6 +28,7 @@ import 'ui/margin/desk_host.dart';
 import 'ui/margin/margin_area.dart';
 import 'ui/margin/desk_art.dart' show DeskTextures;
 import 'ui/widgets/paper.dart';
+import 'ui/widgets/book.dart';
 import 'vault/door.dart';
 import 'vault/local_stores.dart';
 import 'health/health.dart';
@@ -57,6 +58,7 @@ Future<void> main() async {
   });
   Faults.fromDefines(health);
   await Grain.load();
+  await BookTextures.load();
   await DeskTextures.load();
   final content = await Content.load();
   final repo = PracticeRepo(await PracticeDb.open(), content);

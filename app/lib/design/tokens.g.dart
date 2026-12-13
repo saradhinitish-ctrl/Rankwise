@@ -12,11 +12,17 @@ class PaletteTokens {
     required this.bubblegum700,
     required this.bubblegumText,
     required this.card,
+    required this.cloth,
+    required this.clothDeep,
+    required this.clothInk,
     required this.coral100,
     required this.coral50,
     required this.coral500,
     required this.coral700,
     required this.coralText,
+    required this.foil,
+    required this.foilHi,
+    required this.foilLo,
     required this.grape100,
     required this.grape50,
     required this.grape500,
@@ -59,11 +65,17 @@ class PaletteTokens {
   final Color bubblegum700;
   final Color bubblegumText;
   final Color card;
+  final Color cloth;
+  final Color clothDeep;
+  final Color clothInk;
   final Color coral100;
   final Color coral50;
   final Color coral500;
   final Color coral700;
   final Color coralText;
+  final Color foil;
+  final Color foilHi;
+  final Color foilLo;
   final Color grape100;
   final Color grape50;
   final Color grape500;
@@ -101,47 +113,53 @@ const PaletteTokens paletteLight = PaletteTokens(
   bubbleIn: Color(0xFFFFFDF8),
   bubbleOutFrom: Color(0xFF1F6FEB),
   bubbleOutTo: Color(0xFF6A46F0),
-  bubblegum100: Color(0xFFFFD3E5),
-  bubblegum50: Color(0xFFFFF0F6),
-  bubblegum500: Color(0xFFFF5FA2),
-  bubblegum700: Color(0xFFD63A7E),
-  bubblegumText: Color(0xFFC22D6E),
-  card: Color(0xFFFFFDF8),
-  coral100: Color(0xFFFFD5CE),
-  coral50: Color(0xFFFFF0ED),
-  coral500: Color(0xFFFF6B57),
-  coral700: Color(0xFFD9432F),
-  coralText: Color(0xFFB8341F),
-  grape100: Color(0xFFE0D6FF),
-  grape50: Color(0xFFF3EFFF),
-  grape500: Color(0xFF7B5CFF),
-  grape700: Color(0xFF4A2DC9),
-  grapeText: Color(0xFF5737E0),
-  graphite: Color(0xFF2B3150),
-  ink: Color(0xFF1B2240),
-  inkFaint: Color(0xFF8D93AB),
-  inkSoft: Color(0xFF545B7A),
-  margin: Color(0xFFFF8A7A),
-  marigold100: Color(0xFFFFE7AD),
-  marigold50: Color(0xFFFFF6E0),
-  marigold500: Color(0xFFFFB627),
-  marigold700: Color(0xFFD18700),
-  marigoldText: Color(0xFF9A6200),
-  mint100: Color(0xFFC4F2E4),
-  mint50: Color(0xFFE7FAF4),
-  mint500: Color(0xFF19C39C),
-  mint700: Color(0xFF0E8E70),
-  mintText: Color(0xFF0A7A5F),
-  paper: Color(0xFFFFF8EC),
-  paperSunken: Color(0xFFF7EEDD),
-  primary: Color(0xFF1F6FEB),
+  bubblegum100: Color(0xFFE8C7C4),
+  bubblegum50: Color(0xFFF5E5E3),
+  bubblegum500: Color(0xFFC98A8A),
+  bubblegum700: Color(0xFF7A3440),
+  bubblegumText: Color(0xFF8E3F49),
+  card: Color(0xFFF7F1E4),
+  cloth: Color(0xFF223831),
+  clothDeep: Color(0xFF172822),
+  clothInk: Color(0xFF8FA79C),
+  coral100: Color(0xFFEAC4B6),
+  coral50: Color(0xFFF6E4DC),
+  coral500: Color(0xFFD4705A),
+  coral700: Color(0xFF7E2418),
+  coralText: Color(0xFF9C2F1F),
+  foil: Color(0xFFC9A85A),
+  foilHi: Color(0xFFF1DC9C),
+  foilLo: Color(0xFF8A6A2C),
+  grape100: Color(0xFFD9CAD5),
+  grape50: Color(0xFFEEE7EC),
+  grape500: Color(0xFF9A7F98),
+  grape700: Color(0xFF4A3150),
+  grapeText: Color(0xFF5C3D60),
+  graphite: Color(0xFF2A241C),
+  ink: Color(0xFF1F1B16),
+  inkFaint: Color(0xFF8B7C64),
+  inkSoft: Color(0xFF5E5444),
+  margin: Color(0xFFB0392A),
+  marigold100: Color(0xFFEBD5A6),
+  marigold50: Color(0xFFF5EBD5),
+  marigold500: Color(0xFFD3A54C),
+  marigold700: Color(0xFF8A5E1A),
+  marigoldText: Color(0xFF8A561A),
+  mint100: Color(0xFFCBDCC9),
+  mint50: Color(0xFFE7EEE5),
+  mint500: Color(0xFF7FA88A),
+  mint700: Color(0xFF2F5A3E),
+  mintText: Color(0xFF356545),
+  paper: Color(0xFFF2EAD9),
+  paperSunken: Color(0xFFE8DDC6),
+  primary: Color(0xFF223831),
   roomBg: Color(0xFFFFF6E9),
-  rule: Color(0xFFE9DCC4),
-  sky100: Color(0xFFD6E7FF),
-  sky50: Color(0xFFEEF5FF),
-  sky500: Color(0xFF3D8BFF),
-  sky700: Color(0xFF1550B8),
-  skyText: Color(0xFF1757C7),
+  rule: Color(0xFFD6C8AC),
+  sky100: Color(0xFFCCD8E2),
+  sky50: Color(0xFFE7ECEF),
+  sky500: Color(0xFF6F92B4),
+  sky700: Color(0xFF2F4F72),
+  skyText: Color(0xFF2B5A8A),
   tickRead: Color(0xFFB8F3FF),
   white: Color(0xFFFFFFFF),
 );
@@ -149,47 +167,53 @@ const PaletteTokens paletteDark = PaletteTokens(
   bubbleIn: Color(0xFF262C47),
   bubbleOutFrom: Color(0xFF2F6BF0),
   bubbleOutTo: Color(0xFF7350F2),
-  bubblegum100: Color(0xFFFFD3E5),
-  bubblegum50: Color(0xFFFFF0F6),
-  bubblegum500: Color(0xFFFF85B8),
-  bubblegum700: Color(0xFF935273),
-  bubblegumText: Color(0xFFFF85B8),
-  card: Color(0xFF1E2338),
-  coral100: Color(0xFFFFD5CE),
-  coral50: Color(0xFFFFF0ED),
-  coral500: Color(0xFFFF8A7A),
-  coral700: Color(0xFF935451),
-  coralText: Color(0xFFFF8A7A),
-  grape100: Color(0xFFE0D6FF),
-  grape50: Color(0xFFF3EFFF),
-  grape500: Color(0xFF9C85FF),
-  grape700: Color(0xFF5D529A),
-  grapeText: Color(0xFF9C85FF),
-  graphite: Color(0xFF0A0D18),
-  ink: Color(0xFFF4EDE0),
-  inkFaint: Color(0xFF7E84A0),
-  inkSoft: Color(0xFFB4B8CC),
-  margin: Color(0xFFFF8A7A),
-  marigold100: Color(0xFFFFE7AD),
-  marigold50: Color(0xFFFFF6E0),
-  marigold500: Color(0xFFFFC85A),
-  marigold700: Color(0xFF93773F),
-  marigoldText: Color(0xFFFFC85A),
-  mint100: Color(0xFFC4F2E4),
-  mint50: Color(0xFFE7FAF4),
-  mint500: Color(0xFF3FD9B4),
-  mint700: Color(0xFF2A8071),
-  mintText: Color(0xFF3FD9B4),
-  paper: Color(0xFF15192B),
-  paperSunken: Color(0xFF10131F),
-  primary: Color(0xFF2F6BF0),
+  bubblegum100: Color(0xFF3D2B2C),
+  bubblegum50: Color(0xFF2A1F20),
+  bubblegum500: Color(0xFFD29494),
+  bubblegum700: Color(0xFF8A5558),
+  bubblegumText: Color(0xFFE2A8AA),
+  card: Color(0xFF24211C),
+  cloth: Color(0xFF1E302A),
+  clothDeep: Color(0xFF141F1B),
+  clothInk: Color(0xFF86998F),
+  coral100: Color(0xFF3F2A24),
+  coral50: Color(0xFF2A1E1A),
+  coral500: Color(0xFFDA7A64),
+  coral700: Color(0xFF8E4536),
+  coralText: Color(0xFFE69480),
+  foil: Color(0xFFC9A85A),
+  foilHi: Color(0xFFE9D394),
+  foilLo: Color(0xFF7E6128),
+  grape100: Color(0xFF352C35),
+  grape50: Color(0xFF251F25),
+  grape500: Color(0xFFA88CA6),
+  grape700: Color(0xFF6A5068),
+  grapeText: Color(0xFFC4A9C2),
+  graphite: Color(0xFF0D0C0A),
+  ink: Color(0xFFEDE3CF),
+  inkFaint: Color(0xFF867B66),
+  inkSoft: Color(0xFFB3A78E),
+  margin: Color(0xFFD4705A),
+  marigold100: Color(0xFF3A3121),
+  marigold50: Color(0xFF28231A),
+  marigold500: Color(0xFFD9AE58),
+  marigold700: Color(0xFF8F6B2C),
+  marigoldText: Color(0xFFE2BC6C),
+  mint100: Color(0xFF2A372D),
+  mint50: Color(0xFF1D241F),
+  mint500: Color(0xFF86B394),
+  mint700: Color(0xFF4E7A5C),
+  mintText: Color(0xFF93C2A2),
+  paper: Color(0xFF1C1A16),
+  paperSunken: Color(0xFF151310),
+  primary: Color(0xFF2C463D),
   roomBg: Color(0xFF141829),
-  rule: Color(0xFF2A3050),
-  sky100: Color(0xFFD6E7FF),
-  sky50: Color(0xFFEEF5FF),
-  sky500: Color(0xFF6AA6FF),
-  sky700: Color(0xFF42649A),
-  skyText: Color(0xFF6AA6FF),
+  rule: Color(0xFF3A352C),
+  sky100: Color(0xFF2A3540),
+  sky50: Color(0xFF1E242A),
+  sky500: Color(0xFF7FA2C4),
+  sky700: Color(0xFF4E6E8E),
+  skyText: Color(0xFF93B6DA),
   tickRead: Color(0xFFB8F3FF),
   white: Color(0xFFFFFFFF),
 );
@@ -216,28 +240,29 @@ class Motion {
 }
 class Spacing { static const List<double> allowed = [2.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 32.0, 40.0, 56.0]; }
 class Radii {
-  static const double xs = 6.0;
-  static const double sm = 10.0;
-  static const double md = 16.0;
-  static const double lg = 20.0;
+  static const double xs = 2.0;
+  static const double sm = 4.0;
+  static const double md = 4.0;
+  static const double lg = 6.0;
   static const double composer = 22.0;
-  static const double xl = 28.0;
+  static const double xl = 8.0;
 }
 class KeycapSize { const KeycapSize(this.height, this.lip, this.radius, this.padX); final double height, lip, radius, padX; }
 class Keycaps {
-  static const KeycapSize l = KeycapSize(52.0, 4.0, 16.0, 24.0);
-  static const KeycapSize m = KeycapSize(40.0, 3.0, 12.0, 16.0);
-  static const KeycapSize s = KeycapSize(30.0, 2.0, 10.0, 12.0);
+  static const KeycapSize l = KeycapSize(52.0, 4.0, 6.0, 24.0);
+  static const KeycapSize m = KeycapSize(40.0, 3.0, 4.0, 16.0);
+  static const KeycapSize s = KeycapSize(30.0, 2.0, 4.0, 12.0);
 }
 class TypeToken { const TypeToken(this.size, this.lineHeight, this.tracking, this.weight); final double size, lineHeight, tracking; final int weight; }
 class TypeScale {
-  static const TypeToken display = TypeToken(34.0, 40.0, -0.5, 800);
-  static const TypeToken title1 = TypeToken(24.0, 30.0, -0.3, 700);
-  static const TypeToken title2 = TypeToken(18.0, 24.0, -0.1, 600);
-  static const TypeToken body = TypeToken(14.5, 20.0, 0.0, 400);
-  static const TypeToken bodyEmph = TypeToken(14.5, 20.0, 0.0, 600);
-  static const TypeToken keycap = TypeToken(15.0, 18.0, 0.2, 700);
-  static const TypeToken callout = TypeToken(13.0, 18.0, 0.0, 400);
-  static const TypeToken caption = TypeToken(11.5, 14.0, 0.2, 500);
-  static const TypeToken note = TypeToken(17.0, 22.0, 0.0, 400);
+  static const TypeToken display = TypeToken(40.0, 46.0, -0.6, 400);
+  static const TypeToken title1 = TypeToken(28.0, 34.0, -0.3, 400);
+  static const TypeToken title2 = TypeToken(20.0, 26.0, -0.1, 400);
+  static const TypeToken body = TypeToken(15.0, 22.0, 0.0, 400);
+  static const TypeToken bodyEmph = TypeToken(15.0, 22.0, 0.0, 600);
+  static const TypeToken keycap = TypeToken(17.0, 20.0, 0.0, 400);
+  static const TypeToken callout = TypeToken(13.5, 20.0, 0.0, 400);
+  static const TypeToken caption = TypeToken(12.0, 16.0, 0.0, 400);
+  static const TypeToken label = TypeToken(12.0, 14.0, 1.6, 400);
+  static const TypeToken note = TypeToken(22.0, 24.0, 0.0, 400);
 }

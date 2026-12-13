@@ -9,6 +9,7 @@ import '../../practice/db.dart';
 import '../../practice/mock.dart';
 import '../../practice/repo.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../widgets/paper.dart';
@@ -52,10 +53,7 @@ class _TestsScreenState extends State<TestsScreen> {
     final rw = context.rw;
     final t = rw.type;
     return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
-      Text('Tests', style: t.title1),
-      const SizedBox(height: 4),
-      Text('Full mocks in the real pattern, timed and marked like the exam.', style: t.callout),
-      const SizedBox(height: 24),
+      const PageHead('Tests', standfirst: 'Full mocks in the real pattern, timed and marked like the exam.'),
       for (final p in widget.library.papers) ...[
         RwCard(
           child: Row(children: [
@@ -243,7 +241,7 @@ class CbtScreenState extends State<CbtScreen> {
             height: 4,
             child: Stack(children: [
               Container(color: p.paperSunken),
-              FractionallySizedBox(widthFactor: frac.clamp(0, 1), child: Container(color: p.sky500)),
+              FractionallySizedBox(widthFactor: frac.clamp(0, 1), child: Container(color: context.rw.pencil)),
             ]),
           ),
         ),

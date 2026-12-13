@@ -14,8 +14,8 @@ import 'rtdb.dart';
 /// Devices each person may have linked at once (Kira's limit; the spec said 6, see REPORT.md).
 const maxDevicesPerPerson = 3;
 
-/// Invites last 10 minutes (10.1).
-const inviteLife = Duration(minutes: 10);
+/// Invites last 21 days (10.1, changed at Kira's request from 10 minutes; see REPORT.md). Still single use.
+const inviteLife = Duration(days: 21);
 
 class PairingException implements Exception {
   PairingException(this.code);
@@ -73,7 +73,7 @@ class Member {
 }
 
 /// Pairing the two people, linking more devices, unlinking (10.1 to 10.3, 27.9), on top of the security rules in
-/// `shared/firebase/database.rules.json`: invites expire in 10 minutes, a join must name a live invite of this pair,
+/// `shared/firebase/database.rules.json`: invites expire in 21 days, a join must name a live invite of this pair,
 /// carry a certificate from one of the two person roots and bump the join counter, and a third root is refused.
 class Pairing {
   Pairing(this.db, {required this.uid, Random? random, DateTime Function()? clock, this.argonMemoryKiB = 65536})

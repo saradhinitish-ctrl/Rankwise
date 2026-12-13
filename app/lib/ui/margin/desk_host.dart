@@ -188,7 +188,7 @@ class _Waiting extends StatelessWidget {
     return _Note(seed: 3, children: [
       const _Title('Waiting'),
       if (c != null) ...[
-        const _Body('On the other device, type this code. It works for 10 minutes.'),
+        const _Body('On the other device, type this code. It works for 3 weeks, once.'),
         const SizedBox(height: 16),
         Center(child: _BigCode(c)),
       ] else

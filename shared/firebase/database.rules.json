@@ -162,7 +162,7 @@
     "i": {
       "$iid": {
         ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('p').isString() && newData.child('e').isNumber() && newData.child('e').val() > now && newData.child('e').val() <= now + 600000 && (!root.child('p').child(newData.child('p').val()).exists() || root.child('p').child(newData.child('p').val()).child('k').child(auth.uid).exists())) || (data.exists() && !newData.exists()))",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('p').isString() && newData.child('e').isNumber() && newData.child('e').val() > now && newData.child('e').val() <= now + 1814400000 && (!root.child('p').child(newData.child('p').val()).exists() || root.child('p').child(newData.child('p').val()).child('k').child(auth.uid).exists())) || (data.exists() && !newData.exists()))",
         ".validate": "!newData.exists() || (newData.hasChildren(['p', 'e']) && newData.child('p').isString() && newData.child('p').val().length < 64)",
         "p": {},
         "e": {},

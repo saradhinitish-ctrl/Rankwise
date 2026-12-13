@@ -48,12 +48,15 @@ extension RwContext on BuildContext {
   RwType get type => RwTheme.of(this).type;
 }
 
-/// Font families bundled in assets/fonts (OFL). Display: Nunito; body: Inter; notes: Kalam; mono: JetBrains Mono.
+/// Font families bundled in assets/fonts (OFL). The clothbound practice book: IM Fell English for headings (letterpress
+/// cut, single weight), Libre Caslon Text for reading, IM Fell small caps for labels, Reenie Beanie for pencil notes.
 class RwFonts {
-  static const display = 'Nunito';
-  static const body = 'Inter';
-  static const note = 'Kalam';
+  static const display = 'IMFell';
+  static const body = 'Caslon';
+  static const label = 'IMFellSC';
+  static const note = 'Reenie';
   static const mono = 'JetBrainsMono';
+  static const stamp = 'CourierPrime';
 }
 
 /// Text styles from the type scale in tokens.json (5.4). All numbers use tabular figures so nothing shifts (5.12 item 3).
@@ -84,8 +87,28 @@ class RwType {
   TextStyle get keycap => _s(TypeScale.keycap, RwFonts.display);
   TextStyle get callout => _s(TypeScale.callout, RwFonts.body, color: p.inkSoft);
   TextStyle get caption => _s(TypeScale.caption, RwFonts.body, color: p.inkSoft);
-  TextStyle get note => _s(TypeScale.note, RwFonts.note);
+  TextStyle get note => _s(TypeScale.note, RwFonts.note, color: p.inkSoft);
+
+  /// Small-caps label in the accent ink: section heads, subject tags, column heads.
+  TextStyle get label => _s(TypeScale.label, RwFonts.label, color: p.coralText);
+
+  /// Italic Caslon for asides, dates and roman numerals.
+  TextStyle get aside => _s(TypeScale.callout, RwFonts.body, color: p.inkSoft).copyWith(fontStyle: FontStyle.italic);
+
+  /// Large figures in Fell, for goals and counts.
+  TextStyle figure(double size) => _s(TypeToken(size, size * 0.95, -size / 40, 400), RwFonts.display);
   TextStyle get mono => _s(TypeScale.callout, RwFonts.mono);
+}
+
+/// Book-cloth and foil colours for the cover (sidebar), cloth buttons and the ribbon marker.
+extension Cloth on PaletteTokens {
+  /// Gold foil: a raking-light gradient, low → high → low.
+  List<Color> get foilRamp => [foilLo, foil, foilHi, foil, foilLo];
+}
+
+extension Pencil on RwTheme {
+  /// Printed rules and pencil marks: graphite on day paper, the ink colour on night paper.
+  Color get pencil => night ? p.ink : p.graphite;
 }
 
 /// The six highlighter families (5.2). `text` is the variant for words on paper.

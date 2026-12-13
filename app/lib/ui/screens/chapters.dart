@@ -4,8 +4,7 @@ import '../../practice/analytics.dart';
 import '../../practice/content.dart';
 import '../../practice/repo.dart';
 import '../theme.dart';
-import '../widgets/card.dart';
-import '../widgets/marks.dart';
+import '../widgets/book.dart';
 
 /// Chapters (6.2): the official units per subject with question counts and a proficiency level from real attempts.
 class ChaptersScreen extends StatelessWidget {
@@ -34,9 +33,7 @@ class ChaptersScreen extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(pad, wide ? 32 : 16, pad, 8),
           sliver: SliverToBoxAdapter(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Chapters', style: t.title1),
-              const SizedBox(height: 4),
-              Text('${content.units.length} units from the JEE Main 2026 syllabus.', style: t.callout),
+              PageHead('Chapters', standfirst: '${content.units.length} units from the JEE Main 2026 syllabus.'),
             ]),
           ),
         ),
@@ -46,7 +43,11 @@ class ChaptersScreen extends StatelessWidget {
             sliver: SliverToBoxAdapter(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Highlight(active: true, instant: true, hue: subjectHue(s.id), child: Text(s.name, style: t.title2)),
+                child: Row(children: [
+                  Text(s.name.toLowerCase(), style: t.label.copyWith(fontSize: 16, color: context.pal.hue(subjectHue(s.id)).text)),
+                  const SizedBox(width: 12),
+                  Text('${s.units.length} chapters', style: t.aside),
+                ]),
               ),
             ),
           ),
@@ -54,9 +55,9 @@ class ChaptersScreen extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: pad),
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 96),
+                crossAxisCount: cols, mainAxisSpacing: 0, crossAxisSpacing: 40, mainAxisExtent: 78),
               delegate: SliverChildBuilderDelegate(
-                (context, i) => _UnitTile(unit: s.units[i], count: content.forUnit(s.units[i].id).length, stats: stats[s.units[i].id], onTap: onOpen),
+                (context, i) => _UnitTile(index: i + 1, unit: s.units[i], count: content.forUnit(s.units[i].id).length, stats: stats[s.units[i].id], onTap: onOpen),
                 childCount: s.units.length,
               ),
             ),
@@ -69,35 +70,47 @@ class ChaptersScreen extends StatelessWidget {
 }
 
 class _UnitTile extends StatelessWidget {
-  const _UnitTile({required this.unit, required this.count, this.stats, this.onTap});
+  const _UnitTile({required this.index, required this.unit, required this.count, this.stats, this.onTap});
+  final int index;
   final Unit unit;
   final int count;
   final UnitStats? stats;
   final ValueChanged<Unit>? onTap;
   @override
   Widget build(BuildContext context) {
-    final t = context.type;
-    final h = context.pal.hue(subjectHue(unit.subjectId));
+    final rw = context.rw;
+    final t = rw.type;
+    final started = stats != null;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap == null ? null : () => onTap!(unit),
-      child: RwCard(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 4, height: 64, decoration: BoxDecoration(color: h.c500, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(unit.name, style: t.bodyEmph, maxLines: 2, overflow: TextOverflow.ellipsis),
-              const Spacer(),
-              Text(
-                stats == null
-                    ? '$count questions · ${unit.topics.length} topics · Not started'
-                    : '${stats!.attempted} answered · ${(stats!.accuracy * 100).round()}% correct · ${proficiencyLabels[stats!.level]}',
-                style: t.caption,
+      child: DecoratedBox(
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: rw.p.inkFaint.withValues(alpha: 0.35), width: 0.8))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 12, 0, 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 36, child: Text('$index', style: t.figure(22).copyWith(color: rw.p.inkFaint))),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(unit.name, style: t.body.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 4),
+                Text(
+                  !started
+                      ? '$count questions · ${unit.topics.length} topics · Not started'
+                      : '${stats!.attempted} answered · ${(stats!.accuracy * 100).round()}% correct · ${proficiencyLabels[stats!.level]}',
+                  style: t.aside,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ]),
+            ),
+            if (started)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, left: 8),
+                child: PencilBubble(filled: true, size: 12, seed: index),
               ),
-            ]),
-          ),
-        ]),
+          ]),
+        ),
       ),
     );
   }

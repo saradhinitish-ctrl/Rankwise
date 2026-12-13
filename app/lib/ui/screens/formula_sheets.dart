@@ -28,7 +28,7 @@ class _FormulaSheetsScreenState extends State<FormulaSheetsScreen> {
         width: 260,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 32, 8, 32), children: [
           for (final s in widget.content.subjects) ...[
-            Padding(padding: const EdgeInsets.fromLTRB(8, 12, 8, 6), child: Text(s.name, style: t.caption)),
+            Padding(padding: const EdgeInsets.fromLTRB(8, 14, 8, 6), child: Text(s.name.toLowerCase(), style: t.label)),
             for (final u in s.units)
               GestureDetector(
                 onTap: () => setState(() => unitId = u.id),
@@ -55,7 +55,7 @@ class _FormulaSheetsScreenState extends State<FormulaSheetsScreen> {
             ruled: true,
             padding: const EdgeInsets.fromLTRB(64, 24, 32, 32),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(unit.name, style: t.title1),
+              Text(unit.name, style: t.figure(34)),
               const SizedBox(height: 4),
               Text(unit.topics.take(3).join(' · '), style: t.callout, maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 20),

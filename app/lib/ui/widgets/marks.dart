@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../theme.dart';
 
-/// Highlighter swipe (5.3): a 500-colour stroke at 35%, skewed −2°, 70% of the text height, offset 2 pt down,
-/// drawn in from left to right in 0.28 s when it becomes active.
+/// The mark under a chosen word: a pen stroke in the subject's ink, slightly uneven, drawn in from left to right in
+/// 0.28 s when it becomes active.
 class Highlight extends StatelessWidget {
   const Highlight({super.key, required this.child, required this.active, this.hue = Hue.sky, this.instant = false});
   final Widget child;
@@ -15,7 +15,7 @@ class Highlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
-    final color = rw.p.hue(hue).c500.withValues(alpha: 0.35);
+    final color = hue == Hue.sky ? rw.p.coralText : rw.p.hue(hue).text;
     final duration = instant || rw.access.reduceMotion ? Duration.zero : const Duration(milliseconds: 280);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: active ? 1 : 0),
@@ -34,14 +34,17 @@ class _SwipePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (t <= 0) return;
-    final h = size.height * 0.7;
-    final top = (size.height - h) / 2 + 2;
-    canvas.save();
-    canvas.translate(0, top + h / 2);
-    canvas.transform((Matrix4.identity()..setEntry(0, 1, math.tan(-2 * math.pi / 180))).storage);
-    final rect = Rect.fromLTWH(-3, -h / 2, (size.width + 6) * t, h);
-    canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = color);
-    canvas.restore();
+    final w = (size.width + 4) * t;
+    final y = size.height - 1;
+    final path = Path()..moveTo(-2, y + 0.6);
+    for (double x = 0; x <= w; x += 6) {
+      path.lineTo(x - 2, y + math.sin(x / 9) * 0.7 - x / size.width * 0.8);
+    }
+    canvas.drawPath(path, Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round);
   }
 
   @override

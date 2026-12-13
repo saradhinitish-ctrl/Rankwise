@@ -10,11 +10,11 @@ import '../../practice/content.dart';
 import '../../practice/repo.dart';
 import '../../vault/entry_gate.dart';
 import '../theme.dart';
+import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../widgets/marks.dart';
 import '../widgets/math_text.dart';
-import '../widgets/sticker.dart';
 import '../widgets/subject_chip.dart';
 
 /// Where a question is: being answered, being checked, or showing its result.
@@ -112,12 +112,11 @@ class _SessionSummary extends StatelessWidget {
         child: RwCard(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Sticker(id: 'set-done', fill: context.pal.mint100, padding: const EdgeInsets.all(10),
-                child: const Icon(Icons.check_rounded, size: 28, color: Color(0xFF1B2240))),
-            const SizedBox(height: 16),
-            Text('$title done', style: t.title1, textAlign: TextAlign.center),
+            InkStamp(big: 'MARKED', small: '$correct OF $total', color: context.pal.mintText),
+            const SizedBox(height: 20),
+            Text('$title done', style: t.figure(32), textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            RollingNumber('$correct / $total', style: t.display),
+            RollingNumber('$correct / $total', style: t.figure(64)),
             const SizedBox(height: 4),
             Text('$correct of $total correct. Wrong ones come back for revision.', style: t.callout, textAlign: TextAlign.center),
             const SizedBox(height: 24),
@@ -323,7 +322,7 @@ class QuestionViewState extends State<QuestionView> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-−,]'))],
                     style: t.title2,
-                    cursorColor: p.skyText,
+                    cursorColor: rw.pencil,
                     // Nothing typed here is ever suggested, learned or saved by the keyboard (16).
                     enableSuggestions: false,
                     autocorrect: false,
@@ -413,7 +412,7 @@ class QuestionViewState extends State<QuestionView> {
                 ]),
                 if (showSolution) ...[
                   const SizedBox(height: 20),
-                  Align(alignment: Alignment.centerLeft, child: Highlight(active: true, instant: true, hue: Hue.mint, child: Text('Solution', style: t.title2))),
+                  Align(alignment: Alignment.centerLeft, child: Highlight(active: true, instant: true, hue: Hue.mint, child: Text('Solution', style: t.figure(24)))),
                   const SizedBox(height: 8),
                   for (var i = 0; i < q.steps.length; i++)
                     Padding(
@@ -448,9 +447,11 @@ class OptionTile extends StatelessWidget {
     final rw = context.rw;
     final p = rw.p;
     final t = rw.type;
-    final Color border = state == true ? p.mint500 : (state == false ? p.coral500 : (selected ? p.sky500 : p.rule));
-    final Color fill = state == true ? p.mint50 : (state == false ? p.coral50 : (selected ? p.sky50 : p.card));
-    final onLight = state != null || selected;
+    // Book inks: a pencilled bubble when chosen, a green or red ink ring once marked.
+    final Color ink = rw.pencil;
+    final Color border = state == true ? p.mintText : (state == false ? p.coralText : (selected ? ink : p.rule));
+    final Color fill = state == true ? p.mint50 : (state == false ? p.coral50 : p.card.withValues(alpha: 0.6));
+    final onLight = state != null;
     return Semantics(
       button: true,
       selected: selected,
@@ -470,10 +471,10 @@ class OptionTile extends StatelessWidget {
               height: 26,
               alignment: Alignment.center,
               decoration: ShapeDecoration(
-                color: selected || state != null ? border : p.paperSunken,
-                shape: const CircleBorder(),
+                color: selected || state != null ? border : null,
+                shape: CircleBorder(side: BorderSide(color: selected || state != null ? border : p.inkFaint, width: 1.2)),
               ),
-              child: Text(letter, style: t.caption.copyWith(color: selected || state != null ? const Color(0xFFFFFFFF) : p.ink, fontWeight: FontWeight.w700)),
+              child: Text(letter, style: t.label.copyWith(fontSize: 14, letterSpacing: 0, color: selected || state != null ? (rw.night && state == null ? p.paper : const Color(0xFFF7F1E4)) : p.ink)),
             ),
             const SizedBox(width: 12),
             // Tinted fills stay light in Night too, so their text keeps Day ink.
@@ -506,14 +507,20 @@ class _Verdict extends StatelessWidget {
         return Opacity(opacity: v.clamp(0, 1), child: Transform.translate(offset: Offset(dx, 0), child: Transform.scale(scale: scale, alignment: Alignment.centerLeft, child: child)));
       },
       child: Row(children: [
-        Sticker(
-          id: correct ? 'verdict-ok' : 'verdict-no',
-          fill: h.c100,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(correct ? Icons.check_rounded : Icons.close_rounded, size: 16, color: const Color(0xFF1B2240)),
-            const SizedBox(width: 4),
-            Text(correct ? 'Correct' : 'Not quite', style: t.bodyEmph.copyWith(color: const Color(0xFF1B2240))),
-          ]),
+        // Marked in the margin like a teacher's ink: a ruled box, slightly askew, bitten by the paper.
+        Transform.rotate(
+          angle: (correct ? -2.5 : 2) * 3.14159 / 180,
+          child: Bitten(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 3, 12, 4),
+              decoration: BoxDecoration(border: Border.all(color: h.text, width: 1.8), borderRadius: BorderRadius.circular(2)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(correct ? Icons.check_rounded : Icons.close_rounded, size: 17, color: h.text),
+                const SizedBox(width: 5),
+                Text(correct ? 'Correct' : 'Not quite', style: t.figure(20).copyWith(color: h.text, fontStyle: FontStyle.italic)),
+              ]),
+            ),
+          ),
         ),
         if (detail != null) ...[const SizedBox(width: 12), Flexible(child: Text(detail!, style: t.bodyEmph.copyWith(color: h.text)))],
       ]),

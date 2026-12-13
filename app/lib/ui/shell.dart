@@ -22,8 +22,8 @@ import 'screens/today.dart';
 import '../practice/mock.dart';
 import 'theme.dart';
 import 'widgets/keycap.dart';
-import 'widgets/marks.dart';
 import 'widgets/paper.dart';
+import 'widgets/book.dart';
 
 enum Section { today, chapters, formulas, practice, tests, bookmarks, stats, settings }
 
@@ -230,7 +230,8 @@ class PracticeShellState extends State<PracticeShell> {
     final p = ProgressSnapshot(
       streak: progress.streak, solvedToday: progress.solvedToday, solvedTotal: progress.solvedTotal,
       dailyGoal: dailyGoal, lastUnitId: progress.lastUnitId, leftInLastUnit: progress.leftInLastUnit,
-      revisionDue: progress.revisionDue);
+      revisionDue: progress.revisionDue, weekAnswered: progress.weekAnswered, weekCorrect: progress.weekCorrect,
+      weakUnitId: progress.weakUnitId, weakRight: progress.weakRight, weakTried: progress.weakTried);
     return switch (section) {
       Section.today => TodayScreen(
           content: widget.content,
@@ -240,6 +241,11 @@ class PracticeShellState extends State<PracticeShell> {
           onStartDiagnostic: () => startSession('Diagnostic', widget.content.diagnostic(), 'diagnostic'),
           onContinue: p.lastUnitId == null ? null : () => _startUnit(widget.content.unitById[p.lastUnitId]!),
           onRevise: _startRevision,
+          onWeakSpot: p.weakUnitId == null ? null : () async {
+            final u = widget.content.unitById[p.weakUnitId]!;
+            final qs = await widget.repo?.fixSet(u.id) ?? widget.content.forUnit(u.id);
+            startSession(u.name, qs, 'practice');
+          },
         ),
       Section.chapters => ChaptersScreen(content: widget.content, repo: widget.repo, onOpen: _startUnit),
       Section.formulas => FormulaSheetsScreen(key: ValueKey('formulas-$formulaUnit'), content: widget.content, initialUnit: formulaUnit),
@@ -276,6 +282,8 @@ class PracticeShellState extends State<PracticeShell> {
     };
   }
 
+  String get _footer => '${widget.content.questions.length} questions · ${mocks.papers.length} mocks';
+
   void _go(Section s) {
     setState(() {
       inMock = false;
@@ -289,16 +297,18 @@ class PracticeShellState extends State<PracticeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final rw = context.rw;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 720;
-      if (inMock) return Paper(child: _body());
-      final body = Paper(child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
+      if (inMock) return Paper(laid: true, child: _body());
+      final body = Paper(laid: true, gutter: wide, child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
       if (wide) {
-        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 232, child: _Sidebar(current: designSheet ? null : section, onSelect: _go)),
-          Container(width: 1, color: rw.p.rule),
-          Expanded(child: body),
+        return Stack(children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(width: 240, child: _Sidebar(current: designSheet ? null : section, onSelect: _go, footer: _footer)),
+            Expanded(child: body),
+          ]),
+          // The silk marker lies along the fore-edge of the cover, over the gutter.
+          const Positioned(left: 236, top: -6, child: IgnorePointer(child: Ribbon(width: 18, length: 380))),
         ]);
       }
       return Column(children: [
@@ -310,15 +320,17 @@ class PracticeShellState extends State<PracticeShell> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.current, required this.onSelect});
+  const _Sidebar({required this.current, required this.onSelect, required this.footer});
   final Section? current;
   final ValueChanged<Section> onSelect;
+  final String footer;
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
     final t = rw.type;
-    Widget item(Section s) {
+    Widget item(Section s, int n) {
       final active = s == current;
+      final number = n.toString().padLeft(2, '0');
       return Semantics(
         selected: active,
         button: true,
@@ -326,36 +338,59 @@ class _Sidebar extends StatelessWidget {
           key: ValueKey('nav-${s.name}'),
           behavior: HitTestBehavior.opaque,
           onTap: () => onSelect(s),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(children: [
-              Icon(sectionIcons[s], size: 17, color: active ? rw.p.skyText : rw.p.inkSoft),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Highlight(active: active, child: Text(sectionLabels[s]!, style: active ? t.bodyEmph : t.body, maxLines: 1)),
+          child: Stack(clipBehavior: Clip.none, children: [
+            if (active) ...[
+              // A shallow recess pressed into the cloth, and a gold tab at the fore-edge.
+              Positioned.fill(
+                top: 2,
+                bottom: 2,
+                child: DecoratedBox(decoration: BoxDecoration(
+                  color: const Color(0x1F000000),
+                  borderRadius: BorderRadius.circular(3),
+                  boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 3, spreadRadius: -1, offset: Offset(0, 1))],
+                )),
               ),
-            ]),
-          ),
+              Positioned(left: -16, top: 8, bottom: 8, child: Container(width: 4, decoration: BoxDecoration(
+                color: rw.p.foil, borderRadius: const BorderRadius.horizontal(right: Radius.circular(2))))),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                SizedBox(width: 26, child: active ? FoilText(number, style: t.label) : DebossText(number, style: t.label)),
+                Flexible(
+                  child: active
+                      ? FoilText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 18))
+                      : DebossText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 17)),
+                ),
+              ]),
+            ),
+          ]),
         ),
       );
     }
 
-    return Paper(
-      color: rw.p.paperSunken,
+    final sections = Section.values.where((s) => s != Section.settings).toList();
+    return ClothPanel(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 28, 12, 16),
+        padding: const EdgeInsets.fromLTRB(16, 32, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-            child: Row(children: [
-              const _Logo(size: 28),
-              const SizedBox(width: 10),
-              Text('Rankwise', style: t.title2),
+            padding: const EdgeInsets.fromLTRB(12, 0, 0, 28),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FoilText('Rankwise', style: t.display.copyWith(fontSize: 32, height: 1)),
+              const SizedBox(height: 10),
+              Container(height: 1, decoration: BoxDecoration(gradient: LinearGradient(colors: [rw.p.foil, rw.p.foilLo, rw.p.foilLo.withValues(alpha: 0)]))),
+              const SizedBox(height: 8),
+              FoilText('practice book · jee & bitsat', style: t.label.copyWith(fontSize: 12)),
             ]),
           ),
-          for (final s in Section.values.where((s) => s != Section.settings)) item(s),
+          for (var i = 0; i < sections.length; i++) item(sections[i], i + 1),
           const Spacer(),
-          item(Section.settings),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
+            child: DebossText(footer.toLowerCase(), style: t.label.copyWith(fontSize: 12)),
+          ),
+          item(Section.settings, sections.length + 1),
         ]),
       ),
     );
@@ -370,67 +405,32 @@ class _BottomTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
-    return Paper(
-      color: rw.p.paperSunken,
-      child: DecoratedBox(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: rw.p.rule))),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(children: [
-              for (final s in tabs)
-                Expanded(
-                  child: GestureDetector(
-                    key: ValueKey('tab-${s.name}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelect(s),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Highlight(active: s == current, child: Icon(sectionIcons[s], size: 22, color: s == current ? rw.p.skyText : rw.p.inkSoft)),
-                      const SizedBox(height: 4),
-                      Text(sectionLabels[s]!, style: rw.type.caption.copyWith(color: s == current ? rw.p.ink : rw.p.inkSoft)),
-                    ]),
-                  ),
+    return ClothPanel(
+      spine: false,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(children: [
+            for (final s in tabs)
+              Expanded(
+                child: GestureDetector(
+                  key: ValueKey('tab-${s.name}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelect(s),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(sectionIcons[s], size: 21, color: s == current ? rw.p.foil : rw.p.clothInk,
+                        shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
+                    const SizedBox(height: 4),
+                    s == current
+                        ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 13))
+                        : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 13)),
+                  ]),
                 ),
-            ]),
-          ),
+              ),
+          ]),
         ),
       ),
     );
   }
-}
-
-/// The app mark (5.5): a sky keycap with a white rounded zig-zag ending in a marigold star.
-class _Logo extends StatelessWidget {
-  const _Logo({this.size = 28});
-  final double size;
-  @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _LogoPainter(context.pal.primary, context.pal.sky700, context.pal.marigold500));
-}
-
-class _LogoPainter extends CustomPainter {
-  _LogoPainter(this.face, this.lip, this.star);
-  final Color face, lip, star;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 28;
-    canvas.scale(s);
-    canvas.drawRSuperellipse(RSuperellipse.fromRectAndRadius(const Rect.fromLTWH(0, 2, 28, 26), const Radius.circular(8)), Paint()..color = lip);
-    canvas.drawRSuperellipse(RSuperellipse.fromRectAndRadius(const Rect.fromLTWH(0, 0, 28, 26), const Radius.circular(8)), Paint()..color = face);
-    final zig = Path()
-      ..moveTo(6, 19)
-      ..lineTo(11, 13)
-      ..lineTo(15, 16)
-      ..lineTo(20, 9);
-    canvas.drawPath(zig, Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round);
-    canvas.drawCircle(const Offset(21.5, 7.5), 3, Paint()..color = star);
-  }
-
-  @override
-  bool shouldRepaint(_LogoPainter o) => o.face != face;
 }
