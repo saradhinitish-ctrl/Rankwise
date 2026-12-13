@@ -13,6 +13,44 @@ class UnitStats {
   double get accuracy => attempted == 0 ? 0 : correct / attempted;
 }
 
+/// Totals for the Stats screen (6.2): all from recorded attempts.
+class StatsSummary {
+  const StatsSummary({required this.solved, required this.correct, required this.timeMs, required this.days, required this.perDaySubject});
+  final int solved, correct, timeMs, days;
+
+  /// dayIndex → subject id → questions answered that day.
+  final Map<int, Map<String, int>> perDaySubject;
+  double get accuracy => solved == 0 ? 0 : correct / solved;
+}
+
+/// Practice filters (6.2).
+class PracticeFilter {
+  const PracticeFilter({this.subjectId, this.unitId, this.difficulty, this.kind, this.unattemptedOnly = false});
+  final String? subjectId, unitId, kind;
+  final int? difficulty;
+  final bool unattemptedOnly;
+
+  PracticeFilter copyWith({String? Function()? subjectId, String? Function()? unitId, int? Function()? difficulty,
+          String? Function()? kind, bool? unattemptedOnly}) =>
+      PracticeFilter(
+        subjectId: subjectId == null ? this.subjectId : subjectId(),
+        unitId: unitId == null ? this.unitId : unitId(),
+        difficulty: difficulty == null ? this.difficulty : difficulty(),
+        kind: kind == null ? this.kind : kind(),
+        unattemptedOnly: unattemptedOnly ?? this.unattemptedOnly,
+      );
+
+  List<Question> apply(Content c, Set<String> attempted) => [
+        for (final q in c.questions)
+          if ((subjectId == null || c.unitById[q.unit]?.subjectId == subjectId) &&
+              (unitId == null || q.unit == unitId) &&
+              (difficulty == null || q.difficulty == difficulty) &&
+              (kind == null || q.kind == kind) &&
+              (!unattemptedOnly || !attempted.contains(q.id)))
+            q,
+      ];
+}
+
 /// Reads and writes Practice progress. All numbers come from recorded attempts.
 class PracticeRepo {
   PracticeRepo(this.db, this.content, {DateTime Function()? clock}) : now = clock ?? DateTime.now;
@@ -157,4 +195,33 @@ class PracticeRepo {
   /// Submitted mocks, newest first.
   Future<List<MockRecord>> mockHistory() async =>
       (db.select(db.mockResults)..orderBy([(m) => OrderingTerm.desc(m.finishedAt)])).get();
+
+  Future<StatsSummary> stats() async {
+    final rows = await db.select(db.attempts).get();
+    final per = <int, Map<String, int>>{};
+    for (final r in rows) {
+      final d = dayIndex(DateTime.fromMillisecondsSinceEpoch(r.at));
+      final sub = content.unitById[r.unitId]?.subjectId ?? '';
+      final m = per.putIfAbsent(d, () => {});
+      m[sub] = (m[sub] ?? 0) + 1;
+    }
+    return StatsSummary(
+      solved: rows.length,
+      correct: rows.where((r) => r.correct).length,
+      timeMs: rows.fold(0, (a, r) => a + r.timeMs),
+      days: per.length,
+      perDaySubject: per,
+    );
+  }
+
+  /// A 10-question "Fix next" set for a weak unit (6.6): unattempted first, then the ones answered wrong.
+  Future<List<Question>> fixSet(String unitId, {int n = 10}) async {
+    final rows = await (db.select(db.attempts)..where((a) => a.unitId.equals(unitId))).get();
+    final wrong = {for (final r in rows) if (!r.correct) r.questionId};
+    final done = {for (final r in rows) r.questionId};
+    final qs = content.forUnit(unitId);
+    return [...qs.where((q) => !done.contains(q.id)), ...qs.where((q) => wrong.contains(q.id)), ...qs.where((q) => done.contains(q.id) && !wrong.contains(q.id))]
+        .take(n)
+        .toList();
+  }
 }

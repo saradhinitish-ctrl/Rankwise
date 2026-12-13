@@ -9,10 +9,12 @@ import '../practice/progress.dart';
 import 'screens/chapters.dart';
 import 'screens/design_sheet.dart';
 import 'screens/formula_sheets.dart';
-import 'screens/placeholder.dart';
 import 'screens/question.dart';
 import 'screens/settings.dart';
 import 'screens/tests.dart';
+import 'screens/stats.dart';
+import 'screens/bookmarks.dart';
+import 'screens/practice_filters.dart';
 import 'screens/today.dart';
 import '../practice/mock.dart';
 import 'theme.dart';
@@ -181,18 +183,15 @@ class PracticeShellState extends State<PracticeShell> {
         ),
       Section.chapters => ChaptersScreen(content: widget.content, repo: widget.repo, onOpen: _startUnit),
       Section.formulas => FormulaSheetsScreen(content: widget.content),
-      Section.practice => const SectionEmpty(title: 'Practice', emptyTitle: 'Pick a chapter to practise',
-          line: 'Filter by subject, chapter, difficulty and type, or start today\'s set from Today.'),
+      Section.practice => PracticeScreen(content: widget.content, repo: widget.repo, onStart: (t, qs) => startSession(t, qs, 'practice')),
       Section.tests => TestsScreen(
           library: mocks,
           repo: widget.repo,
           onStart: startMock,
           onOpenResult: (paper, rec) => showResult(paper, MockResult.fromDetail(paper, rec.detail)),
         ),
-      Section.bookmarks => const SectionEmpty(title: 'Bookmarks', emptyTitle: 'No bookmarks yet',
-          line: 'Bookmark a question while you practise and it waits for you here.'),
-      Section.stats => const SectionEmpty(title: 'Stats', emptyTitle: 'Stats start with your first question',
-          line: 'Accuracy by chapter, time spent and weak topics build up from real attempts.'),
+      Section.bookmarks => BookmarksScreen(content: widget.content, repo: widget.repo, onStart: (t, qs) => startSession(t, qs, 'practice')),
+      Section.stats => StatsScreen(content: widget.content, repo: widget.repo, now: now, onStartSet: (t, qs) => startSession(t, qs, 'practice')),
       Section.settings => SettingsScreen(
           appearance: widget.appearance,
           onAppearance: widget.onAppearance,

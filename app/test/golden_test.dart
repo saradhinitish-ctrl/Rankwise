@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/practice/mock.dart';
+import 'package:rankwise/practice/db.dart';
+import 'package:rankwise/practice/repo.dart';
 import 'package:rankwise/practice/check.dart';
 import 'package:rankwise/ui/app.dart';
 import 'package:rankwise/ui/screens/design_sheet.dart';
@@ -136,5 +138,69 @@ void main() {
     shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 60000 + (i * 7919) % 120000]));
     await tester.pump(const Duration(milliseconds: 600));
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/mock_result_night.png'));
+  });
+
+  testWidgets('practice filters day', (tester) async {
+    await mount(tester, const Size(1280, 860),
+        RankwiseApp(content: loadContent(), appearance: Appearance.day, now: now, initial: Section.practice));
+    await tester.tap(find.byKey(const ValueKey('f-subject-physics')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('f-kind-num')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/practice_day.png'));
+  });
+
+  /// Seeds ten weeks of believable practice through the real repo (attempts only, as a student would make them).
+  Future<PracticeRepo> seeded(WidgetTester tester) async {
+    final c = loadContent();
+    late PracticeRepo repo;
+    await tester.runAsync(() async {
+      var clock = now;
+      repo = PracticeRepo(PracticeDb.memory(), c, clock: () => clock);
+      var k = 0;
+      for (var d = 70; d >= 1; d--) {
+        if (d % 7 == 3 || d % 11 == 0) continue;
+        clock = now.subtract(Duration(days: d));
+        final n = 3 + (d * 7) % 12;
+        for (var i = 0; i < n; i++) {
+          final q = c.questions[(k * 37) % c.questions.length];
+          k++;
+          final weak = q.unit == 'phy-rotational-motion' || q.unit == 'chem-coordination';
+          await repo.record(q, correct: weak ? i % 4 == 0 : (k % 4 != 0), timeMs: 40000 + (k * 1931) % 90000, mode: 'practice');
+        }
+      }
+      for (final q in c.forUnit('phy-rotational-motion').take(6)) {
+        await repo.record(q, correct: false, timeMs: 150000, mode: 'practice');
+      }
+      await repo.setBookmark(c.forUnit('phy-optics')[1].id, true);
+      await repo.setBookmark(c.forUnit('math-integral-calculus')[0].id, true);
+      await repo.setBookmark(c.forUnit('chem-equilibrium')[2].id, true);
+    });
+    return repo;
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('stats night', (tester) async {
+    final repo = await seeded(tester);
+    await mount(tester, const Size(1280, 1100),
+        RankwiseApp(content: loadContent(), repo: repo, appearance: Appearance.night, now: now, initial: Section.stats));
+    await settle(tester);
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/stats_night.png'));
+  });
+
+  testWidgets('bookmarks day', (tester) async {
+    final repo = await seeded(tester);
+    await mount(tester, const Size(1280, 860),
+        RankwiseApp(content: loadContent(), repo: repo, appearance: Appearance.day, now: now, initial: Section.bookmarks));
+    await settle(tester);
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/bookmarks_day.png'));
   });
 }

@@ -41,3 +41,9 @@
 - **Percentile**: NTA publishes each candidate's percentile, not a score table. The estimate interpolates the widely reported score-to-percentile points from the 2025 sessions. Rank = (100 − percentile) % of 14 lakh. It is shown labelled "estimate".
 - **Mocks and the entry gesture**: the CBT screen has no Check button, so ⌥Return and hold do nothing there. Entry stays on practice questions (7.1 says "a numerical-answer question"; practice questions satisfy that).
 - **Determinism fix**: the CBT timer takes an injectable clock, so the goldens don't depend on wall time.
+
+## Phase 2d: Practice filters, Bookmarks, Stats
+
+- **PYQ-year filter** is not shown: the bank has no previous-year questions yet, so a year filter would have nothing to filter.
+- **"Add a note"** (text, voice memo, photo) on the question screen is not built yet.
+- Golden screenshots of Stats and Bookmarks use a test-only seeded history, written through the real repo. The app itself never seeds history (6.5).
