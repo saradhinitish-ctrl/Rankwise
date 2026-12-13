@@ -15,3 +15,13 @@
 - 162 original questions across all 54 units (min 3 per unit), against the spec's target of 1,000 with at least 5 per unit. Numeric answers are re-derived with sympy by `tools/verify_questions.py`; 33 conceptual MCQs are marked `manual` and have no machine check, so they need a human read.
 - No PYQ import: NTA papers are PDFs I cannot fetch and verify here. Mocks and the diagnostic test are not assembled yet.
 - Syllabus is from my own knowledge of the JEE Main units; the spec asks to verify it against the current NTA bulletin on release day.
+
+## Phase 1: UI shell (Flutter)
+- **Fonts**: the spec's Mac column names SF Pro Rounded/Text. Flutter can't use SF Pro Rounded, so Mac and Android both bundle Nunito (display), Inter (body), Kalam (notes) and JetBrains Mono (OFL, licences in `app/assets/fonts/`). One look on both platforms. Variable weights are set through `FontVariation('wght')`.
+- **Icons**: Material Symbols Rounded via Flutter's `Icons.*_rounded` on both platforms (SF Symbols aren't reachable from Flutter without a channel).
+- **Material**: Flutter 3.50 moved Material to the `material_ui` package. It's used only for app plumbing (MaterialApp overlays and shortcuts) and the icon font; every visible surface is Notebook Pop. Text gets its default style from `RwScope`, never from Material.
+- **Token fixes found while building**: light `bubbleIn` fell back to the dark value (now `card` #FFFDF8 as the spec says); Night keycap lips are now the 500 colour mixed 55% with `paperSunken`, as 5.2 specifies (they were the Day 700s).
+- **Grain fix**: `make_grain.py` wrote palette indices 0–3 as the grey values, so the tile was nearly black and the 3.5% multiply only darkened every surface. It now writes a real grey palette (0/85/170/255, mean 128) and asserts a mid-grey mean.
+- **Card shadow**: `ShapeDecoration` didn't blur shadows for the superellipse shape (drew a hard band); shadows now use a rounded-rect `BoxDecoration` under the superellipse card.
+- **Grid test**: keycap face heights and lips are fixed by 5.6 (52/40/30, lips 4/3/2), so `M` (40+3) isn't on the 4 pt grid. The test checks faces on the 2 pt grid and padding on 4 pt; spacing and radii tokens are all on the grid.
+- **Not done in phase 1**: window size/position memory (5.12 item 12), macOS menu bar (6.10), Liquid Glass chrome, a debug 4 pt grid overlay, and the XcodeGen project (Flutter generates the Xcode project). None of these can be checked without a Mac.

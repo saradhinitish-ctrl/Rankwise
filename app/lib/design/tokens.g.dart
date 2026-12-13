@@ -98,7 +98,7 @@ class PaletteTokens {
   final Color white;
 }
 const PaletteTokens paletteLight = PaletteTokens(
-  bubbleIn: Color(0xFF262C47),
+  bubbleIn: Color(0xFFFFFDF8),
   bubbleOutFrom: Color(0xFF1F6FEB),
   bubbleOutTo: Color(0xFF6A46F0),
   bubblegum100: Color(0xFFFFD3E5),
@@ -152,18 +152,18 @@ const PaletteTokens paletteDark = PaletteTokens(
   bubblegum100: Color(0xFFFFD3E5),
   bubblegum50: Color(0xFFFFF0F6),
   bubblegum500: Color(0xFFFF85B8),
-  bubblegum700: Color(0xFFD63A7E),
+  bubblegum700: Color(0xFF935273),
   bubblegumText: Color(0xFFFF85B8),
   card: Color(0xFF1E2338),
   coral100: Color(0xFFFFD5CE),
   coral50: Color(0xFFFFF0ED),
   coral500: Color(0xFFFF8A7A),
-  coral700: Color(0xFFD9432F),
+  coral700: Color(0xFF935451),
   coralText: Color(0xFFFF8A7A),
   grape100: Color(0xFFE0D6FF),
   grape50: Color(0xFFF3EFFF),
   grape500: Color(0xFF9C85FF),
-  grape700: Color(0xFF4A2DC9),
+  grape700: Color(0xFF5D529A),
   grapeText: Color(0xFF9C85FF),
   graphite: Color(0xFF0A0D18),
   ink: Color(0xFFF4EDE0),
@@ -173,12 +173,12 @@ const PaletteTokens paletteDark = PaletteTokens(
   marigold100: Color(0xFFFFE7AD),
   marigold50: Color(0xFFFFF6E0),
   marigold500: Color(0xFFFFC85A),
-  marigold700: Color(0xFFD18700),
+  marigold700: Color(0xFF93773F),
   marigoldText: Color(0xFFFFC85A),
   mint100: Color(0xFFC4F2E4),
   mint50: Color(0xFFE7FAF4),
   mint500: Color(0xFF3FD9B4),
-  mint700: Color(0xFF0E8E70),
+  mint700: Color(0xFF2A8071),
   mintText: Color(0xFF3FD9B4),
   paper: Color(0xFF15192B),
   paperSunken: Color(0xFF10131F),
@@ -188,7 +188,7 @@ const PaletteTokens paletteDark = PaletteTokens(
   sky100: Color(0xFFD6E7FF),
   sky50: Color(0xFFEEF5FF),
   sky500: Color(0xFF6AA6FF),
-  sky700: Color(0xFF1550B8),
+  sky700: Color(0xFF42649A),
   skyText: Color(0xFF6AA6FF),
   tickRead: Color(0xFFB8F3FF),
   white: Color(0xFFFFFFFF),
@@ -228,4 +228,16 @@ class Keycaps {
   static const KeycapSize l = KeycapSize(52.0, 4.0, 16.0, 24.0);
   static const KeycapSize m = KeycapSize(40.0, 3.0, 12.0, 16.0);
   static const KeycapSize s = KeycapSize(30.0, 2.0, 10.0, 12.0);
+}
+class TypeToken { const TypeToken(this.size, this.lineHeight, this.tracking, this.weight); final double size, lineHeight, tracking; final int weight; }
+class TypeScale {
+  static const TypeToken display = TypeToken(34.0, 40.0, -0.5, 800);
+  static const TypeToken title1 = TypeToken(24.0, 30.0, -0.3, 700);
+  static const TypeToken title2 = TypeToken(18.0, 24.0, -0.1, 600);
+  static const TypeToken body = TypeToken(14.5, 20.0, 0.0, 400);
+  static const TypeToken bodyEmph = TypeToken(14.5, 20.0, 0.0, 600);
+  static const TypeToken keycap = TypeToken(15.0, 18.0, 0.2, 700);
+  static const TypeToken callout = TypeToken(13.0, 18.0, 0.0, 400);
+  static const TypeToken caption = TypeToken(11.5, 14.0, 0.2, 500);
+  static const TypeToken note = TypeToken(17.0, 22.0, 0.0, 400);
 }

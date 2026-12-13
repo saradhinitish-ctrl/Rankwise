@@ -55,6 +55,12 @@ def gen_dart():
     for k, v in T['keycap'].items():
         L.append(f'  static const KeycapSize {k.lower()} = KeycapSize({float(v["height"])}, {float(v["lip"])}, {float(v["radius"])}, {float(v["padX"])});')
     L.append('}')
+    W = {'regular': 400, 'medium': 500, 'semibold': 600, 'bold': 700, 'heavy': 800}
+    L.append('class TypeToken { const TypeToken(this.size, this.lineHeight, this.tracking, this.weight); final double size, lineHeight, tracking; final int weight; }')
+    L.append('class TypeScale {')
+    for k, (size, lh, tr, w) in T['type'].items():
+        L.append(f'  static const TypeToken {k} = TypeToken({float(size)}, {float(lh)}, {float(tr)}, {W[w]});')
+    L.append('}')
     out = ROOT / 'app/lib/design/tokens.g.dart'; out.write_text('\n'.join(L) + '\n'); print('wrote', out)
 
 def gen_css():
