@@ -1,0 +1,120 @@
+import 'dart:async';
+import 'dart:typed_data';
+import '../crypto/pin_vault.dart';
+import 'pin_set.dart';
+import 'stores.dart';
+import 'wipe.dart';
+
+/// What the Practice screen shows after the entry gesture. Anything except [opensRoom] looks like an ordinary answer.
+class EntryOutcome {
+  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0});
+  final bool showsCorrect;
+  final bool opensRoom;
+  final Uint8List? databaseKey;
+  final int previousWrongAttempts; // shown once, inside the Room, after a correct unlock (7.2a)
+}
+
+/// The hidden door (7.1) with the wrong-PIN limit (7.2a). Only the entry gesture reaches [submit]; ordinary answers never do.
+///
+/// Order matters and is part of the spec: the counter is incremented and saved BEFORE the PIN is checked, so quitting or
+/// pulling the plug mid-check cannot skip an attempt. Mac keeps two copies (Keychain and settings file) and uses the higher.
+class EntryGate {
+  EntryGate({
+    required this.secure,
+    required this.settings,
+    required this.deviceKey,
+    required this.pins,
+    required this.wipe,
+    required this.signWipeCommand,
+    PinEngine? engine,
+    this.limit = SignedCounter.limit,
+    this.networkCheck = true,
+  })  : _engine = engine ?? PinEngine(),
+        _counter = SignedCounter(deviceKey);
+
+  final SecureStore secure;
+  final SettingsStore settings;
+  final Uint8List deviceKey;
+  final PinEngine _engine;
+  final SignedCounter _counter;
+  final WipeCoordinator wipe;
+  final Future<Uint8List> Function() signWipeCommand;
+  final int limit;
+  final bool networkCheck;
+  PinSet? pins;
+
+  static const counterKey = 'wrongPinCounter';
+  static const pinsKey = 'pins';
+
+  /// Completes when a silent wipe triggered by the last attempt has finished (tests await it; the UI does not).
+  Future<void> pendingWipe = Future.value();
+
+  Future<void> initialiseCounter() async {
+    if (await secure.read(counterKey) == null && await settings.read(counterKey) == null) await _store(0);
+  }
+
+  Future<void> _store(int v) async {
+    final rec = await _counter.encode(v);
+    await secure.write(counterKey, rec);
+    await settings.write(counterKey, rec);
+  }
+
+  /// Higher of the two copies. A copy that fails its MAC counts as the limit; a copy that is simply missing is ignored
+  /// only when the other exists (fresh install after a Keychain-surviving reinstall, or the reverse).
+  Future<int> _read() async {
+    final a = await secure.read(counterKey), b = await settings.read(counterKey);
+    if (a == null && b == null) return 0;
+    final va = a == null ? 0 : await _counter.decode(a);
+    final vb = b == null ? 0 : await _counter.decode(b);
+    return SignedCounter.worse(va, vb);
+  }
+
+  Future<EntryOutcome> submit(String typed) async {
+    // 17.4: after a wipe the gesture is dead; any value is just a wrong answer, with no checks and no timing difference.
+    if (await wipe.isClosed) return const EntryOutcome(showsCorrect: false);
+
+    // 17.5: a tombstone from another device is checked before anything else is shown.
+    if (networkCheck && await wipe.checkTombstoneAndWipe()) return const EntryOutcome(showsCorrect: false);
+
+    final before = await _read();
+    // A counter at or above the limit can only mean tampering (a bad MAC reads as the limit) or a wipe that was cut short
+    // by a crash. Either way: finish the wipe, whatever was typed.
+    if (before >= limit) {
+      _startWipe();
+      return const EntryOutcome(showsCorrect: false);
+    }
+    final after = before + 1;
+    await _store(after); // saved first (7.2a)
+
+    final set = pins;
+    PinCheck result;
+    try {
+      result = set == null ? PinCheck(PinKind.none, null) : await _engine.check(typed, set, deviceKey);
+    } catch (_) {
+      result = PinCheck(PinKind.none, null);
+    }
+
+    switch (result.kind) {
+      case PinKind.room:
+        await _store(0);
+        return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: result.databaseKey, previousWrongAttempts: before);
+      case PinKind.decoy:
+        await _store(before); // neither counts as wrong nor resets the counter
+        return const EntryOutcome(showsCorrect: true);
+      case PinKind.wipe:
+        await _store(before);
+        _startWipe();
+        return const EntryOutcome(showsCorrect: true);
+      case PinKind.none:
+        if (after >= limit) _startWipe(); // the sixth wrong attempt in a row; result still looks like any wrong answer
+        return const EntryOutcome(showsCorrect: false);
+    }
+  }
+
+  void _startWipe() {
+    pendingWipe = () async {
+      final cmd = await signWipeCommand();
+      await wipe.run(cmd);
+    }();
+  }
+}

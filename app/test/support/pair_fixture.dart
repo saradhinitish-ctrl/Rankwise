@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:rankwise/crypto/identity.dart';
-import 'package:rankwise/crypto/primitives.dart';
 import 'package:rankwise/sync/auth.dart';
 import 'package:rankwise/sync/firebase_config.dart';
 import 'package:rankwise/sync/messenger.dart';

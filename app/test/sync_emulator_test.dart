@@ -104,9 +104,6 @@ void main() {
       expect(d.messenger.stats.decryptFailures, 0, reason: '${d.name} had no decryption failures');
     }
     await Future<void>.delayed(const Duration(seconds: 2));
-    for (final d in f.devices) {
-      await until(() => true);
-    }
     expect(await f.devices.first.db.get('p/${f.pid}/m'), isNull, reason: 'every mailbox is empty');
     // own messages never travel back to the sender, and each message was delivered to the 5 other devices exactly once
     final recv = f.devices.fold<int>(0, (s, d) => s + d.messenger.stats.received);
