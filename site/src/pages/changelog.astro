@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import log from '../data/changelog.json';
+---
+<Base title="Changelog · Rankwise">
+  <section class="page">
+    <div class="wrap prose">
+      <h1>Changelog</h1>
+      {log.map((r) => (
+        <article style="margin-top:40px">
+          <h2 style="font-size:28px">{r.version} <span class="caption">{r.date}</span></h2>
+          <ul class="log">{r.notes.map((n) => <li>{n}</li>)}</ul>
+        </article>
+      ))}
+    </div>
+  </section>
+</Base>

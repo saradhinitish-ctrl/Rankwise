@@ -1,0 +1,10 @@
+{
+  "pin": "482913",
+  "deviceKey": "939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c",
+  "databaseKey": "b2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b",
+  "salt": "d1d8dfe6edf4fb020910171e252c333a",
+  "nonce": "f0f7fe050c131a21282f363d",
+  "memoryKiB": 1024,
+  "iterations": 2,
+  "blob": "00000010d1d8dfe6edf4fb020910171e252c333a0000000cf0f7fe050c131a21282f363d000000309e6022914bc8adeebefd9b707c3d2b270c44e8b912add40750fc07d7a9cde98cdcba30fce4b2d2ff6615ff0d6a22ac62"
+}

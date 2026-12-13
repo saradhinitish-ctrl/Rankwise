@@ -1,0 +1,26 @@
+---
+import Base from '../../layouts/Base.astro';
+import Sketch from '../../components/Sketch.astro';
+import release from '../../data/release.json';
+---
+<Base title="Install Rankwise on Android">
+  <section class="page">
+    <div class="wrap">
+      <span class="kicker">four steps, once</span>
+      <h1>Install Rankwise on Android</h1>
+      {release.android.url
+        ? <p class="soft" style="margin-top:12px" data-start={release.android.url}>Your download should start by itself. If it doesn't, <a href={release.android.url}>download Rankwise-{release.version}.apk</a>.</p>
+        : <p class="soft" style="margin-top:12px">The Android download goes up with the first release.</p>}
+      <ol class="steps">
+        <li><span class="num">1</span><p>Tap Download. If Chrome says the file might be harmful, tap <b>Download anyway</b>.</p>
+          <div class="art"><Sketch phone id="android-1" title="Download file?" lines={['This type of file can', 'harm your device.']} button="Download anyway" alt="Chrome asking whether to keep the file, with Download anyway" /></div></li>
+        <li><span class="num">2</span><p>Open the file. If your phone says it can't install apps from this source, tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back and tap <b>Install</b>.</p>
+          <div class="art"><Sketch phone id="android-2" title="Install unknown apps" lines={['Allow from this source']} button="Install" alt="The install unknown apps setting and the Install button" /></div></li>
+        <li><span class="num">3</span><p>If Play Protect says the app is unrecognised, tap <b>More details</b> &gt; <b>Install anyway</b>.</p>
+          <div class="art"><Sketch phone id="android-3" title="Unrecognised app" lines={['Play Protect doesn’t', 'recognise this app.']} button="Install anyway" alt="Play Protect dialog with Install anyway under More details" /></div></li>
+        <li><span class="num">4</span><p>Open Rankwise and allow study reminders.</p>
+          <div class="art"><Sketch phone id="android-4" title="Allow notifications?" lines={['Study reminders from Rankwise']} button="Allow" alt="The notification permission prompt with Allow" /></div></li>
+      </ol>
+    </div>
+  </section>
+</Base>

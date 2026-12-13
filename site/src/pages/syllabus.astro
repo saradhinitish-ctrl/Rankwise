@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import katex from 'katex';
+import syl from '../data/syllabus.json';
+const tex = (s: string) => katex.renderToString(s, { throwOnError: false, output: 'html' });
+---
+<Base title="JEE Main 2026 syllabus · Rankwise" katex>
+  <section class="page">
+    <div class="wrap prose" style="max-width:860px">
+      <span class="kicker">every unit, with its key formulas</span>
+      <h1>{syl.exam} syllabus</h1>
+      <p class="soft">From the NTA information bulletin. Check it against the current bulletin before your exam.</p>
+      <nav class="subj-tabs" aria-label="Subjects">
+        {syl.subjects.map((s) => <a class="key key-s key-paper" href={`#${s.name.toLowerCase()}`}><span class="key-face">{s.name} · {s.units.length}</span></a>)}
+      </nav>
+      {syl.subjects.map((s) => (
+        <section id={s.name.toLowerCase()} style="margin-top:48px">
+          <h2>{s.name}</h2>
+          {s.units.map((u, i) => (
+            <div class="unit">
+              <h3>{i + 1}. {u.name}</h3>
+              <ul>{u.topics.map((t) => <li>{t}</li>)}</ul>
+              {u.formulas?.length ? <div class="fx">{u.formulas.map((f) => <span set:html={tex(f)} />)}</div> : null}
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  </section>
+</Base>
