@@ -213,3 +213,9 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   - the 19.2 measure-and-report items (a: a Sparkle update without a new Gatekeeper prompt; b: the certificate expiry date, which `release.sh` writes to `releases/<v>/certificate-expiry.txt`)
   - the `docs/SMOKE.md` run
   - Android limited-distribution registration. The steps in SETUP.md follow Google's pages as read on 13 Dec 2026.
+
+## Phases 13 to 15: status
+
+- **Phase 13 (Android parity).** The Dart code is shared, so every Practice and private-area feature, the foreground service, notifications, media, health and updates are already in the Android build. Nothing has been compiled or run on Android: installing the Android SDK here means accepting Google's SDK licences, which is Kira's decision, so it was not done. Leak rows 19–27 that need a device, and the smoke test on her phone, wait for that.
+- **Phase 14 (more features), deferred by the spec's own rules.** Section 25 tiers shared notes, countdowns, listen together and scheduled lines as "Next update". 27.5 lists listen together, countdowns and scheduled lines as the first cuts, then GIFs and videos, then calls. Videos and GIFs need Kira's GIPHY key. Calls need WebRTC native code that cannot be compiled or tested here. None of these is half-built: nothing in the app links to them.
+- **Phase 15 (full leak table pass and 3-hour soak), needs devices.** The leak rows that can be checked in code have tests (`media_test.dart` rows 8, 21, 24, 28; `thread_test.dart` and `health_test.dart` canaries; the strings scan). The 3-hour soak (18.3) is defined for real Macs and phones. The 20-minute emulator soak (`sync_emulator_test.dart`) runs in CI.
