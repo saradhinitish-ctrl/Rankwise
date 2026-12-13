@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -18,6 +19,9 @@ import 'sync/auth.dart';
 import 'sync/firebase_config.dart';
 import 'sync/rtdb.dart';
 import 'sync/watch.dart';
+import 'sync/pair_wipe.dart';
+import 'crypto/identity.dart';
+import 'vault/app_removal.dart';
 import 'ui/margin/desk_host.dart';
 import 'ui/margin/margin_area.dart';
 import 'ui/margin/desk_art.dart' show DeskTextures;
@@ -33,21 +37,55 @@ Future<void> main() async {
   final repo = PracticeRepo(await PracticeDb.open(), content);
   final config = await _config();
   final secure = PlatformSecureStore();
-  final door = await Door.open(supportDir: await getApplicationSupportDirectory(), secure: secure);
+  WatchRecord? record = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
+  final net = config == null ? null : PairWipeNetwork(config, () => record);
+  final door = await Door.open(
+    supportDir: await getApplicationSupportDirectory(),
+    secure: secure,
+    network: net,
+    signWipeCommand: () async => record?.wipe ?? Uint8List(0),
+    resetAllowed: net?.resetGranted,
+  );
+  // 17.3: an install that was told to remove itself keeps trying at every launch.
+  if (await door.removalPending) unawaited(AppRemoval.request());
   final pool = ReminderPool.parse(await rootBundle.loadString('assets/content/notifications.json'));
-  final background = await Background.start(repo: repo, pool: pool, config: config, secure: secure);
+  final closePrivate = ValueNotifier<int>(0);
+  final background = await Background.start(repo: repo, pool: pool, config: config, secure: secure, door: door, closePrivate: closePrivate,
+      onRecord: (w) => record = w);
+
+  Future<bool> checkPhrase(List<String> words) async {
+    final mine = record?.rootId;
+    if (mine == null) return false;
+    try {
+      return await (await PersonRoot.fromPhrase(words)).rootId() == mine;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> eraseEverything() async {
+    await door.eraseEverything();
+    record = null;
+    await background.stopWatch();
+    closePrivate.value++;
+    background.notices.opened.value = 'today';
+    await AppRemoval.request();
+  }
 
   runApp(RankwiseApp(
     content: content,
     repo: repo,
     onEntry: door.knock,
     routes: background.notices.opened,
+    closePrivate: closePrivate,
     privateBuilder: (context, outcome, close) => MarginArea(
       door: door,
       outcome: outcome,
       close: close,
-      body: (context, key, lock) => DeskLoader(
+      checkPhrase: checkPhrase,
+      body: (context, key, lock, {restore}) => DeskLoader(
         onLock: lock,
+        restoreWords: restore,
         onClosed: () => background.notices.privateOpen = false,
         create: () {
           background.notices.privateOpen = true;
@@ -61,6 +99,7 @@ Future<void> main() async {
             secure: secure,
             onWatch: background.watchChanged,
             cueChoices: [for (final c in pool.cues) c.term],
+            onEraseEverything: eraseEverything,
           );
         },
       ),
@@ -71,15 +110,19 @@ Future<void> main() async {
 /// Everything that runs while Practice is on screen or the window is closed (14.4): the daily study reminder,
 /// the mailbox watch that turns new lines into pings, and on Android the ongoing study-goal notification.
 class Background {
-  Background._(this.repo, this.notices, this.config, this.sink);
+  Background._(this.repo, this.notices, this.config, this.sink, this.door, this.closePrivate, this.onRecord);
   final PracticeRepo repo;
   final StudyNotices notices;
   final FirebaseConfig? config;
   final OsNoticeSink? sink;
+  final Door door;
+  final ValueNotifier<int> closePrivate;
+  final void Function(WatchRecord?) onRecord;
   MailboxWatch? _watch;
   Rtdb? _db;
 
-  static Future<Background> start({required PracticeRepo repo, required ReminderPool pool, required FirebaseConfig? config, required PlatformSecureStore secure}) async {
+  static Future<Background> start({required PracticeRepo repo, required ReminderPool pool, required FirebaseConfig? config, required PlatformSecureStore secure,
+      required Door door, required ValueNotifier<int> closePrivate, required void Function(WatchRecord?) onRecord}) async {
     late final StudyNotices notices;
     OsNoticeSink? sink;
     try {
@@ -94,7 +137,7 @@ class Background {
       loadMemory: () async => ReminderMemory.fromJson(await repo.db.setting('reminderMemo')),
       saveMemory: (m) => repo.db.setSetting('reminderMemo', m.toJson()),
     );
-    final b = Background._(repo, notices, config, sink);
+    final b = Background._(repo, notices, config, sink, door, closePrivate, onRecord);
     final last = int.tryParse(await repo.db.setting('reminderDay') ?? '');
     ReminderClock(
       fire: () async {
@@ -109,9 +152,29 @@ class Background {
       saveLastDay: (d) => repo.db.setSetting('reminderDay', '$d'),
     ).start();
     await b._goal();
+    // 17.4: a wiped install never connects to the pair again.
     final w = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
-    if (w != null) b.watchChanged(w);
+    if (w != null && !await door.gate.wipe.isClosed) b.watchChanged(w);
     return b;
+  }
+
+  Future<void> stopWatch() async {
+    final w = _watch;
+    _watch = null;
+    await w?.stop();
+    _db?.close();
+    _db = null;
+    await notices.clearPings();
+  }
+
+  /// 17.5: another device wiped. Shred here at once, silently, close the area, and remove the app (17.2 step 5).
+  Future<void> _tombstone() async {
+    if (!await door.gate.wipe.checkTombstoneAndWipe()) return;
+    onRecord(null);
+    await stopWatch();
+    closePrivate.value++;
+    await door.markRemoval();
+    await AppRemoval.request();
   }
 
   /// Android keeps one quiet, useful notification so the connection survives in the background (14.4).
@@ -122,6 +185,7 @@ class Background {
   }
 
   void watchChanged(WatchRecord w) {
+    onRecord(w);
     notices
       ..cue = ReminderPool.cueFor(w.cue, notices.writer.pool)
       ..pingHere = w.pingHere;
@@ -136,7 +200,8 @@ class Background {
     _db?.close();
     final auth = FirebaseAuthClient(cfg)..restore(uid: w.uid, refreshToken: w.refreshToken);
     final db = _db = Rtdb(cfg, auth);
-    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()))
+    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()),
+        onTombstone: () => unawaited(_tombstone()))
       ..start();
   }
 }

@@ -10,6 +10,7 @@ import '../crypto/safety.dart';
 import 'messenger.dart';
 import 'rtdb.dart';
 
+
 /// Devices each person may have linked at once (Kira's limit; the spec said 6, see REPORT.md).
 const maxDevicesPerPerson = 3;
 
@@ -275,6 +276,113 @@ class Pairing {
     if (roots.length != 2) return false;
     return roots.every((r) => ms.any((m) => m.rootId == r && m.consented));
   }
+
+  // ---------------------------------------------------------------- restore (17A.2) and forgotten PIN (17A.3)
+
+  /// Lets a recovery phrase alone find its pair: `q/{rootId} = pid`, written once by a member.
+  Future<void> publishIndex(PairState s) async {
+    final rid = await rootId(s);
+    try {
+      if (await db.get('q/$rid') == null) await db.put('q/$rid', s.pid);
+    } on RtdbException {
+      // already written (no overwrite), or offline: next time
+    }
+  }
+
+  /// On a new device: the 12 words, then a request any linked device can approve. Returns the pending state;
+  /// [restoreJoined] finishes once someone approved.
+  Future<PairState> requestRestore(List<String> words, {required String name, required String platform}) async {
+    final Uint8List entropy;
+    try {
+      entropy = await Bip39.toEntropy(words);
+    } catch (_) {
+      throw PairingException('bad-phrase');
+    }
+    final root = await PersonRoot.fromEntropy(entropy);
+    final rid = await root.rootId();
+    final pid = await db.get('q/$rid');
+    if (pid is! String) throw PairingException('bad-phrase');
+    final s = PairState(pid: pid, rootEntropy: entropy, deviceId: _deviceId(), deviceSeed: _bytes(64), uid: uid, name: name, platform: platform, consented: true, complete: true);
+    final cert = await DeviceCert.issue(root, await s.keys(), person: 'x', platform: platform, created: _now().millisecondsSinceEpoch);
+    try {
+      await db.put('p/$pid/v/$uid', {'c': base64.encode(cert.encode()), 't': serverTimestamp, 'n': name});
+    } on RtdbException {
+      throw PairingException('pending'); // a request from this device is already waiting
+    }
+    return s;
+  }
+
+  /// Polled by the requester: once approved, takes the sealed invite and joins with the phrase's root.
+  Future<bool> restoreJoined(PairState s) async {
+    final a = await db.get('p/${s.pid}/v/$uid/a');
+    if (a is! String) return false;
+    final b = base64.decode(a);
+    final keys = await s.keys();
+    final shared = await Prim.xShared(keys.agreement, b.sublist(0, 32));
+    final key = await Prim.hkdf(shared, info: utf8.encode('rankwise-restore-v1|${s.pid}|$uid'));
+    final code = utf8.decode(await Prim.open(key, b.sublist(32, 44), b.sublist(44)));
+    await _joinAnyN(s, code);
+    await db.multi({'i/$code': null, 'p/${s.pid}/v/$uid': null});
+    await publishProfile(s);
+    await publishIndex(s);
+    return true;
+  }
+
+  /// Requests waiting for approval whose certificate really comes from one of the two person roots.
+  Future<List<({String uid, DeviceCert cert, String rootId, String name})>> restoreRequests(PairState s) async {
+    final v = await db.get('p/${s.pid}/v');
+    if (v is! Map) return const [];
+    final roots = await db.get('p/${s.pid}/R');
+    final allowed = roots is Map ? roots.values.cast<String>().toSet() : <String>{};
+    final out = <({String uid, DeviceCert cert, String rootId, String name})>[];
+    for (final e in v.entries) {
+      final r = e.value;
+      if (r is! Map || r['a'] != null) continue;
+      try {
+        final cert = await DeviceCert.decodeAndVerify(base64.decode(r['c'] as String));
+        final rid = await cert.rootId();
+        if (allowed.contains(rid)) out.add((uid: e.key as String, cert: cert, rootId: rid, name: (r['n'] as String?) ?? cert.platform));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  /// One tap on any linked device of either person: a fresh invite, sealed so only the requesting device opens it.
+  /// Refused when that person already has 3 devices: remove the lost one first.
+  Future<void> approveRestore(PairState s, ({String uid, DeviceCert cert, String rootId, String name}) r, {String? replaceUid}) async {
+    final ms = await members(s);
+    final count = ms.where((m) => m.rootId == r.rootId && m.uid != replaceUid).length;
+    if (count >= maxDevicesPerPerson) throw PairingException('full');
+    if (replaceUid != null) await unlink(s, replaceUid);
+    final code = _code();
+    await db.put('i/$code', {'p': s.pid, 'e': _expiry});
+    final eph = await Prim.xGenerate();
+    final shared = await Prim.xShared(eph, r.cert.agreePublic);
+    final key = await Prim.hkdf(shared, info: utf8.encode('rankwise-restore-v1|${s.pid}|${r.uid}'));
+    final nonce = _bytes(12);
+    final sealed = await Prim.seal(key, nonce, utf8.encode(code));
+    await db.put('p/${s.pid}/v/${r.uid}/a', base64.encode(concat([await Prim.xPublic(eph), nonce, sealed])));
+  }
+
+  Future<void> declineRestore(PairState s, String requestUid) => db.delete('p/${s.pid}/v/$requestUid');
+
+  /// "Reset PIN" for one of my devices (or theirs): the next restore of that person within 30 minutes is approved
+  /// without a tap, and the old device is replaced.
+  Future<void> grantReset(PairState s, Member forgotten) =>
+      db.put('p/${s.pid}/e/${forgotten.rootId}', {'u': forgotten.uid, 't': serverTimestamp});
+
+  /// Live grants: rootId -> the uid being replaced.
+  Future<Map<String, String>> resetGrants(PairState s) async {
+    final e = await db.get('p/${s.pid}/e');
+    if (e is! Map) return const {};
+    final now = _now().millisecondsSinceEpoch;
+    return {
+      for (final x in e.entries)
+        if (x.value is Map && (x.value['t'] as num) > now - const Duration(minutes: 30).inMilliseconds) x.key as String: x.value['u'] as String,
+    };
+  }
+
+  Future<void> clearGrant(PairState s, String rid) => db.delete('p/${s.pid}/e/$rid');
 
   // ---------------------------------------------------------------- unlinking (10.3, 27.9)
 

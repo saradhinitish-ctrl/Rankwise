@@ -41,7 +41,7 @@ class QuestionSession extends StatefulWidget {
   final PracticeRepo? repo;
 
   /// The entry gesture's check (7.1). Never called for ordinary answers.
-  final Future<EntryOutcome> Function(String typed)? onEntry;
+  final Future<EntryOutcome> Function(String typed, {bool reset})? onEntry;
 
   /// Called after an entry check opened the private area.
   final void Function(EntryOutcome outcome)? onOpen;
@@ -150,7 +150,7 @@ class QuestionView extends StatefulWidget {
   final String mode;
   final String? position, sessionTitle;
   final PracticeRepo? repo;
-  final Future<EntryOutcome> Function(String typed)? onEntry;
+  final Future<EntryOutcome> Function(String typed, {bool reset})? onEntry;
   final void Function(EntryOutcome outcome)? onOpen;
   final void Function(bool wasCorrect)? onNext;
   final Duration floor;
@@ -204,15 +204,16 @@ class QuestionViewState extends State<QuestionView> {
     await _finish(ok, record: true);
   }
 
-  /// The entry gesture: ⌥Return (Mac) or holding Check for 1 s (Android), numerical questions only.
-  Future<void> entry() async {
+  /// The entry gesture: ⌥Return (Mac) or holding Check for 1 s (Android), numerical questions only. The
+  /// forgotten-PIN variant (17A.3) is ⌥⇧Return or holding Check for 2 s.
+  Future<void> entry({bool reset = false}) async {
     if (!q.isNumerical || widget.onEntry == null || phase != CheckPhase.answering || _field.text.trim().isEmpty) {
       return check();
     }
     final started = DateTime.now();
     final typed = _field.text.trim();
     setState(() => phase = CheckPhase.checking);
-    final outcome = await paced(widget.onEntry!(typed), started: started, floor: widget.floor);
+    final outcome = await paced(widget.onEntry!(typed, reset: reset), started: started, floor: widget.floor);
     if (!mounted) return;
     if (outcome.opensRoom) {
       // Leave the question exactly as it was, so quick hide can return here mid-question (7.4).
@@ -256,7 +257,7 @@ class QuestionViewState extends State<QuestionView> {
         return KeyEventResult.handled;
       }
       if (HardwareKeyboard.instance.isAltPressed) {
-        entry();
+        entry(reset: HardwareKeyboard.instance.isShiftPressed);
       } else {
         check();
       }
@@ -395,6 +396,7 @@ class QuestionViewState extends State<QuestionView> {
                       loading: phase == CheckPhase.checking,
                       onPressed: _canCheck ? check : null,
                       onHold: q.isNumerical && widget.onEntry != null ? entry : null,
+                      onLongHold: q.isNumerical && widget.onEntry != null ? () => entry(reset: true) : null,
                     )
                   else ...[
                     Keycap(key: const ValueKey('next'), label: 'Next', size: Keycaps.l, onPressed: () => widget.onNext?.call(phase == CheckPhase.correct)),

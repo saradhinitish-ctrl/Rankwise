@@ -13,13 +13,16 @@ import 'theme.dart';
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
       this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
-      this.repo, this.onEntry, this.privateBuilder, this.routes});
+      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate});
   final Content content;
 
   /// Routes from tapped study reminders (14.1): Practice opens the screen each one names.
   final ValueListenable<String?>? routes;
+
+  /// Fires when the private area must close at once (a wipe, 17.2 and 17.5).
+  final Listenable? closePrivate;
   final PracticeRepo? repo;
-  final Future<EntryOutcome> Function(String typed)? onEntry;
+  final Future<EntryOutcome> Function(String typed, {bool reset})? onEntry;
 
   /// Builds the private area over Practice after a successful entry; [close] returns to the exact Practice screen
   /// underneath, which stays mounted the whole time (quick hide, 7.4).
@@ -36,6 +39,22 @@ class RankwiseApp extends StatefulWidget {
 class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   EntryOutcome? opened;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.closePrivate?.addListener(_close);
+  }
+
+  @override
+  void dispose() {
+    widget.closePrivate?.removeListener(_close);
+    super.dispose();
+  }
+
+  void _close() {
+    if (mounted && opened != null) setState(() => opened = null);
+  }
 
   @override
   Widget build(BuildContext context) {

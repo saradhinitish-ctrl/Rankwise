@@ -189,6 +189,44 @@ describe('wipe (17)', () => {
   });
 });
 
+describe('restore and reset (17A)', () => {
+  const t = { '.sv': 'timestamp' };
+  test('the root index: only a member writes it, only for a root of its own pair, once; anyone signed in reads one entry', async () => {
+    await pair();
+    await assertFails(set(ref(db('x9'), `q/${ROOT_A}`), PID));                 // stranger
+    await assertFails(set(ref(db('hA1'), `q/${ROOT_C}`), PID));                // not a root of this pair
+    await assertSucceeds(set(ref(db('hA1'), `q/${ROOT_A}`), PID));
+    await assertSucceeds(set(ref(db('sH1'), `q/${ROOT_B}`), PID));
+    await assertFails(set(ref(db('sH1'), `q/${ROOT_A}`), 'other'));            // no overwrite
+    await assertSucceeds(get(ref(db('x9'), `q/${ROOT_A}`)));
+    await assertFails(get(ref(db('x9'), 'q')));                                // never listable
+  });
+  test('a restore request: the requester writes its own once and reads it; members read all, approve once, delete', async () => {
+    await pair();
+    const req = { c: 'Y2VydA==', t, n: 'Mac' };
+    await assertSucceeds(set(ref(db('new1'), `p/${PID}/v/new1`), req));
+    await assertFails(set(ref(db('new1'), `p/${PID}/v/new1`), req));            // once
+    await assertFails(set(ref(db('new1'), `p/${PID}/v/other`), req));           // only its own
+    await assertFails(get(ref(db('new1'), `p/${PID}/v`)));                      // can't list others
+    await assertSucceeds(get(ref(db('new1'), `p/${PID}/v/new1`)));
+    await assertSucceeds(get(ref(db('sH1'), `p/${PID}/v`)));
+    await assertFails(set(ref(db('new1'), `p/${PID}/v/new1/a`), 'self-approve'));
+    await assertSucceeds(set(ref(db('sH1'), `p/${PID}/v/new1/a`), 'c2VhbGVk'));
+    await assertFails(set(ref(db('hA1'), `p/${PID}/v/new1/a`), 'again'));
+    await assertFails(set(ref(db('new1'), `p/${PID}/v/new1/x`), 1));
+    await assertSucceeds(remove(ref(db('hA1'), `p/${PID}/v/new1`)));
+  });
+  test('a reset grant: members write one for a root of the pair; strangers neither read nor write', async () => {
+    await pair();
+    await assertFails(set(ref(db('x9'), `p/${PID}/e/${ROOT_A}`), { u: 'hA1', t }));
+    await assertFails(set(ref(db('sH1'), `p/${PID}/e/${ROOT_C}`), { u: 'hA1', t }));
+    await assertSucceeds(set(ref(db('sH1'), `p/${PID}/e/${ROOT_A}`), { u: 'hA1', t }));
+    await assertSucceeds(get(ref(db('hA1'), `p/${PID}/e/${ROOT_A}`)));
+    await assertFails(get(ref(db('x9'), `p/${PID}/e`)));
+    await assertSucceeds(remove(ref(db('hA1'), `p/${PID}/e/${ROOT_A}`)));
+  });
+});
+
 describe('Practice sync /u', () => {
   test('owner only', async () => {
     await assertSucceeds(set(ref(db('u1'), 'u/u1/progress'), '{"streak":3}'));

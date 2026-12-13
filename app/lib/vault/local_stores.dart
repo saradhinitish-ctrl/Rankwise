@@ -89,7 +89,11 @@ class FolderAreaData implements AreaData {
         } catch (_) {}
       }
     }
-    await dir.delete(recursive: true);
+    try {
+      await dir.delete(recursive: true);
+    } on PathNotFoundException {
+      // already gone
+    }
   }
 }
 

@@ -140,14 +140,19 @@ void main() {
       final set = await makePins();
       final e = PinEngine(memoryKiB: 4096, iterations: 2);
       final s2 = await e.create(room: '482913', decoy: '135790', wipe: '482099', deviceKey: pat(32, 3), databaseKey: pat(32, 9), salt: pat(16, 1), nonce: pat(12, 2));
-      Future<int> timeOf(String pin) async {
-        final sw = Stopwatch()..start();
-        for (var i = 0; i < 4; i++) {
-          await e.check(pin, s2, pat(32, 3));
+      // Interleaved rounds, median per outcome: a burst of load from other test files hits every outcome alike
+      // instead of landing on one of them. The limit itself is unchanged.
+      const pins = ['482913', '135790', '482099', '999999'];
+      await e.check('000000', s2, pat(32, 3)); // warm-up
+      final runs = [for (final _ in pins) <int>[]];
+      for (var round = 0; round < 9; round++) {
+        for (var k = 0; k < pins.length; k++) {
+          final sw = Stopwatch()..start();
+          await e.check(pins[(k + round) % pins.length], s2, pat(32, 3));
+          runs[(k + round) % pins.length].add(sw.elapsedMicroseconds);
         }
-        return sw.elapsedMicroseconds ~/ 4;
       }
-      final t = [await timeOf('482913'), await timeOf('135790'), await timeOf('482099'), await timeOf('999999')];
+      final t = [for (final r in runs) (r..sort())[r.length ~/ 2]];
       final mx = t.reduce((a, b) => a > b ? a : b), mn = t.reduce((a, b) => a < b ? a : b);
       expect(mx / mn, lessThan(1.5), reason: 'timings $t');
       expect(set, isNotNull);

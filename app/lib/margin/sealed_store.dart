@@ -12,6 +12,7 @@ class SealedFileThreadStore implements ThreadStore {
   SealedFileThreadStore(this.file, this.key);
   final File file;
   final Uint8List key;
+  bool _madeFolder = false;
   static const _aad = [0x72, 0x77, 0x74, 0x31]; // "rwt1"
 
   @override
@@ -27,7 +28,12 @@ class SealedFileThreadStore implements ThreadStore {
   Future<void> save(String json) async {
     final nonce = randomBytes(12);
     final sealed = await Prim.seal(key, nonce, utf8.encode(json), aad: _aad);
-    await file.parent.create(recursive: true);
+    // The folder is made at most once per store: a store still holding a save after a wipe never brings it back (17.2).
+    if (!await file.parent.exists()) {
+      if (_madeFolder) return;
+      await file.parent.create(recursive: true);
+    }
+    _madeFolder = true;
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsBytes([...nonce, ...sealed], flush: true);
     await tmp.rename(file.path);

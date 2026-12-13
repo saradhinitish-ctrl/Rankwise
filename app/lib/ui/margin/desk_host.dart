@@ -12,9 +12,12 @@ import 'thread_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
-  const DeskHost({super.key, required this.session, required this.onLock, this.name = ''});
+  const DeskHost({super.key, required this.session, required this.onLock, this.name = '', this.restoreWords});
   final DeskSession session;
   final VoidCallback onLock;
+
+  /// Prefilled after a forgotten-PIN reset (17A.3): the phrase was just typed, so the restore starts with it.
+  final List<String>? restoreWords;
 
   /// The other person's name as shown in the header.
   final String name;
@@ -44,13 +47,34 @@ class _DeskHostState extends State<DeskHost> {
   Widget build(BuildContext context) {
     if (s.step == DeskStep.ready && s.thread != null) {
       final theirs = s.members.where((m) => m.rootId != s.myRootId).toList();
-      return ThreadView(
+      final view = ThreadView(
         thread: s.thread!,
         name: widget.name.isNotEmpty ? widget.name : (theirs.isEmpty ? '' : (theirs.first.name ?? '')),
         onLock: widget.onLock,
         onDevices: () => showDevices(context, s),
         safetySeed: s.state?.pid ?? 'rankwise',
       );
+      if (s.requests.isEmpty) return view;
+      final r = s.requests.first;
+      return Stack(children: [
+        Positioned.fill(child: view),
+        Positioned(
+          top: 64,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: GestureDetector(
+              key: const ValueKey('restore-banner'),
+              onTap: () => showDevices(context, s),
+              child: Tape(child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Text('Restore request from ${r.rootId == s.myRootId ? 'your' : 'their'} new ${r.cert.platform == 'android' ? 'phone' : 'Mac'}',
+                    style: context.deskType.small),
+              )),
+            ),
+          ),
+        ),
+      ]);
     }
     return Stack(children: [
       const Positioned.fill(child: DeskBoard()),
@@ -69,21 +93,28 @@ class _DeskHostState extends State<DeskHost> {
             const _Title('Not set up yet'),
             const _Body('This build has no sync settings. Add the settings file and build again (see SETUP in the repository).'),
           ]),
-        DeskStep.welcome => _Welcome(session: s),
+        DeskStep.welcome => _Welcome(session: s, restoreWords: widget.restoreWords),
         DeskStep.waiting => _Waiting(session: s),
         DeskStep.safety => _Safety(session: s),
         DeskStep.consent => _Consent(session: s),
         DeskStep.phrase => _Phrase(session: s),
         DeskStep.removed => _Note(seed: 4, children: [const _Title('Unlinked'), _Body(W.removedNote)]),
         DeskStep.ready => const _Note(seed: 5, children: [_Pen('opening…')]),
+        DeskStep.restoring => const _Note(seed: 6, children: [
+            _Title('Waiting for a yes'),
+            _Body('Open the area on another of your devices, or ask them to open it on theirs, and approve "Restore request". Everything comes back once one device says yes.'),
+            SizedBox(height: 12),
+            _Pen('waiting…'),
+          ]),
       };
 }
 
 // ---------------------------------------------------------------- steps
 
 class _Welcome extends StatefulWidget {
-  const _Welcome({required this.session});
+  const _Welcome({required this.session, this.restoreWords});
   final DeskSession session;
+  final List<String>? restoreWords;
   @override
   State<_Welcome> createState() => _WelcomeState();
 }
@@ -114,9 +145,26 @@ class _WelcomeState extends State<_Welcome> {
       _Check(key: const ValueKey('pair-own'), value: own, label: 'This is my device (I already use this on another)', onChanged: (v) => setState(() => own = v)),
       const SizedBox(height: 14),
       _Button(key: const ValueKey('pair-join'), label: 'Continue', dark: false, onTap: busy || Pairing.normalise(code.text) == null ? null : _go),
+      const SizedBox(height: 18),
+      GestureDetector(
+        key: const ValueKey('restore-open'),
+        onTap: () => setState(() => restore = !restore),
+        child: _Pen(restore ? 'or start over' : 'or restore with your 12 words'),
+      ),
+      if (restore) ...[
+        const SizedBox(height: 6),
+        _PhraseField(controller: words, onChanged: (_) => setState(() {})),
+        const SizedBox(height: 10),
+        _Button(key: const ValueKey('restore-go'), label: 'Ask to restore', dark: false,
+            onTap: busy || _words().length != 12 ? null : () => _run(() => s.restore(_words()))),
+      ],
       if (s.error != null) _Error(s.error!),
     ]);
   }
+
+  late final words = TextEditingController(text: widget.restoreWords?.join(' ') ?? '');
+  late bool restore = widget.restoreWords != null;
+  List<String> _words() => words.text.toLowerCase().split(RegExp(r'[^a-z]+')).where((w) => w.isNotEmpty).toList();
 
   void _go() {
     final s = widget.session;
@@ -286,6 +334,7 @@ class _Devices extends StatefulWidget {
 
 class _DevicesState extends State<_Devices> {
   String? code;
+  final Set<String> granted = {};
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
@@ -302,6 +351,17 @@ class _DevicesState extends State<_Devices> {
                 if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
               ]),
             ),
+            if (m.uid != s.state?.uid) ...[
+              GestureDetector(
+                key: ValueKey('reset-${m.uid}'),
+                onTap: () async {
+                  await s.resetPin(m);
+                  if (mounted) setState(() => granted.add(m.uid));
+                },
+                child: Text(granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', style: t.script.copyWith(fontSize: 18, color: context.desk.icon)),
+              ),
+              const SizedBox(width: 12),
+            ],
             if (m.uid != s.state?.uid)
               GestureDetector(
                 key: ValueKey('unlink-${m.uid}'),
@@ -325,6 +385,22 @@ class _DevicesState extends State<_Devices> {
             constraints: const BoxConstraints(maxWidth: 460),
             child: SingleChildScrollView(child: _Note(seed: 11, children: [
               const _Title('Devices'),
+              for (final r in s.requests) ...[
+                _Body('Restore request from a new ${r.cert.platform == 'android' ? 'phone' : 'Mac'} (${r.rootId == mine ? 'yours' : 'theirs'}).'),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Expanded(child: _Button(key: ValueKey('approve-${r.uid}'), label: 'Approve', onTap: () async {
+                    await s.approve(r);
+                    if (mounted) setState(() {});
+                  })),
+                  const SizedBox(width: 10),
+                  Expanded(child: _Button(key: ValueKey('decline-${r.uid}'), label: 'Decline', dark: false, onTap: () async {
+                    await s.decline(r.uid);
+                    if (mounted) setState(() {});
+                  })),
+                ]),
+                const SizedBox(height: 12),
+              ],
               const _Pen('yours'),
               for (final m in own) row(m),
               const SizedBox(height: 10),
@@ -372,6 +448,14 @@ class _DevicesState extends State<_Devices> {
                     ),
                 ]),
                 if (s.watch!.cue == null) const _Body('No pings until you pick one.'),
+              ],
+              if (s.onEraseEverything != null) ...[
+                const SizedBox(height: 22),
+                const _Pen('erase'),
+                const SizedBox(height: 4),
+                const _Body('Erases every line, every key and every device of both of you, and the server copy. It cannot be undone, and the other person is not asked.'),
+                const SizedBox(height: 10),
+                HoldToErase(onErase: s.onEraseEverything!),
               ],
             ])),
           ),
@@ -447,6 +531,8 @@ class _Error extends StatelessWidget {
             'own-device-code' => 'That code is for adding your own device: tick "This is my device".',
             'not-own-device-code' => 'That code is for the other person, not for adding your own device.',
             'offline' => "Can't reach the server. Check the connection and try again.",
+            'bad-phrase' => "Those 12 words don't match any pair. Check each word.",
+            'pending' => 'A request from this device is already waiting for a yes.',
             _ => 'Something went wrong ($code).',
           },
           style: context.deskType.script.copyWith(fontSize: 19, color: context.desk.rust),
@@ -483,6 +569,33 @@ class _CodeField extends StatelessWidget {
               decoration: InputDecoration(border: InputBorder.none, hintText: '0000 0000 0000 0000', hintStyle: context.deskType.stampT.copyWith(fontSize: 20, color: context.desk.pencil.withValues(alpha: 0.5), letterSpacing: 2)),
               onChanged: onChanged,
               onSubmitted: onSubmit,
+            ),
+          ),
+        ),
+      );
+}
+
+class _PhraseField extends StatelessWidget {
+  const _PhraseField({required this.controller, required this.onChanged});
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => PaperSlip(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: Material(
+            type: MaterialType.transparency,
+            child: TextField(
+              key: const ValueKey('restore-words'),
+              controller: controller,
+              minLines: 3,
+              maxLines: 4,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: context.deskType.small.copyWith(color: context.desk.ink),
+              decoration: InputDecoration(border: InputBorder.none, hintText: 'the 12 words, in order',
+                  hintStyle: context.deskType.small.copyWith(color: context.desk.pencil.withValues(alpha: 0.5))),
+              onChanged: onChanged,
             ),
           ),
         ),
@@ -581,8 +694,9 @@ class _Tap extends StatelessWidget {
 
 /// Owns one [DeskSession] while the private area is unlocked; locking disposes it (keys are zeroed by the caller).
 class DeskLoader extends StatefulWidget {
-  const DeskLoader({super.key, required this.create, required this.onLock, this.onClosed});
+  const DeskLoader({super.key, required this.create, required this.onLock, this.onClosed, this.restoreWords});
   final DeskSession Function() create;
+  final List<String>? restoreWords;
 
   /// Called when the private area closes on this device (pings may show again, 14.3).
   final VoidCallback? onClosed;
@@ -607,5 +721,98 @@ class _DeskLoaderState extends State<DeskLoader> {
   }
 
   @override
-  Widget build(BuildContext context) => DeskHost(session: s, onLock: widget.onLock);
+  Widget build(BuildContext context) => DeskHost(session: s, onLock: widget.onLock, restoreWords: widget.restoreWords);
+}
+
+/// Erase everything (17.1): hold for 3 seconds while a ring fills; a tick each second, release early to cancel.
+class HoldToErase extends StatefulWidget {
+  const HoldToErase({super.key, required this.onErase, this.hold = const Duration(seconds: 3)});
+  final Future<void> Function() onErase;
+  final Duration hold;
+  @override
+  State<HoldToErase> createState() => HoldToEraseState();
+}
+
+class HoldToEraseState extends State<HoldToErase> with SingleTickerProviderStateMixin {
+  late final AnimationController ring = AnimationController(vsync: this, duration: widget.hold)
+    ..addListener(_tick)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed && !_fired) {
+        _fired = true;
+        HapticFeedback.heavyImpact();
+        widget.onErase();
+      }
+    });
+  bool _fired = false;
+  int _lastSecond = 0;
+
+  void _tick() {
+    final sec = (ring.value * widget.hold.inMilliseconds) ~/ 1000;
+    if (sec > _lastSecond && sec < widget.hold.inSeconds) {
+      _lastSecond = sec;
+      HapticFeedback.mediumImpact();
+    }
+    setState(() {});
+  }
+
+  void _down() {
+    if (_fired) return;
+    _lastSecond = 0;
+    HapticFeedback.mediumImpact();
+    ring.forward(from: 0);
+  }
+
+  void _up() {
+    if (_fired) return;
+    ring.stop();
+    ring.animateBack(0, duration: const Duration(milliseconds: 200));
+  }
+
+  @override
+  void dispose() {
+    ring.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return Semantics(
+      button: true,
+      label: 'Erase everything, hold for 3 seconds',
+      child: GestureDetector(
+        key: const ValueKey('erase-hold'),
+        onTapDown: (_) => _down(),
+        onTapUp: (_) => _up(),
+        onTapCancel: _up,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+            width: 54,
+            height: 54,
+            child: CustomPaint(
+              painter: _RingPainter(ring.value, p.rust, p.pencil.withValues(alpha: 0.25)),
+              child: Center(child: Icon(Icons.delete_forever_rounded, color: p.rust, size: 26)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(child: Text(_fired ? 'Erasing…' : 'Hold to erase everything, for both of you', style: context.deskType.small.copyWith(color: p.rust))),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.t, this.on, this.off);
+  final double t;
+  final Color on, off;
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Rect.fromLTWH(3, 3, s.width - 6, s.height - 6);
+    c.drawArc(r, 0, math.pi * 2, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = off);
+    c.drawArc(r, -math.pi / 2, math.pi * 2 * t, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round..color = on);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.t != t;
 }

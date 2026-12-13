@@ -117,3 +117,29 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   - Android can't be built in this VM (no Android SDK), so the Doze test (`dumpsys deviceidle force-idle`, a ping within 60 s) is still to be run on a phone.
 - **Chime.** `tools/make_ding.py` synthesises an original two-note chime and writes `res/raw/ding.ogg` and `macos/Runner/ding.caf`. The `.caf` is added to the Xcode project's resources.
 - **Timing flake.** "PIN engine work is the same for every outcome" failed once while the whole suite ran in parallel (ratio 1.58 against the 1.5 limit). It passed 6 of 6 runs on its own, on both the new and the committed tree. The test is unchanged; watch it.
+
+## Phase 9: wipe, restore, forgotten PIN
+
+- **Pre-signed wipe command.** The signing key goes in the first step of the wipe. So each device keeps a wipe command, already signed for its pair, in the watch record in the Keychain, and refreshes it whenever the pair changes. The command is public once published, so holding it signed adds no secret.
+- **Tombstone path.** The wipe is one multi-path write: `w/pid` = the command, and `p/pid` = null. If that is refused, the device deletes `p/` on its own. There is no extra copy of the command in each mailbox, because the tombstone is what the watch and the offline check read.
+- **Two wipes at once.** The PIN path and the watch can both start a wipe. The shred is now single-flight, and deleting the folder twice is harmless.
+- **No data back after a wipe.** Sealed files never recreate the private folder. The session creates it when it opens. A thread store creates its folder at most once, so a store finishing a save after a wipe leaves nothing on disk. The emulator test found this.
+- **Restore (17A.2).**
+  - New paths in the rules:
+    - `q/{rootId}` maps a person root to its pid. Only a member can write it, once.
+    - `p/pid/v/{uid}` holds restore requests. The request is written by the new device, and the approval child `a` is written by a member.
+  - A request's certificate must chain to a root already in the pair. The approving device seals the join for the new device with X25519 and HKDF.
+  - A restore never exceeds 3 devices per person: the approver must choose a device to replace.
+  - The history comes over as one snapshot, marked as flipped when it goes to the other person, and is not chunked.
+- **Forgotten PIN (17A.3).**
+  - The grant lives at `p/pid/e/{rootId}` = `{u: uid of the forgotten device, t}` and is good for 30 minutes.
+  - The reset gesture counts as a normal attempt before anything else, so without a grant it is just a wrong answer.
+  - The phrase must match this device's own root, checked locally.
+  - The new device is approved automatically and replaces the forgotten one, so the count stays at 3.
+- **PIN settings are per device.** A reset sets new PINs on this device only. PINs were never synced.
+- **Self-removal.**
+  - **Mac:** the app deletes its Application Support, Caches, saved state, HTTP storage, WebKit data and preferences, then its own bundle, and quits. This needs the app sandbox off, which is now the case in both entitlement files. Network, camera and microphone are listed for when it is turned back on.
+  - **Android:** the app opens the system uninstall prompt (`ACTION_DELETE`). Android does not let an app remove itself without that prompt.
+  - If the removal does not finish, a neutral key `cacheCleanupPending` retries it at the next launch.
+- **Not done.** There is no Android dynamic-feature split (the area ships in the base APK). There is no Mac `.levelChange` haptic. The hold uses the standard haptic pulses, which do nothing on most Macs.
+- **Timing test.** "PIN engine work is the same for every outcome" now measures 9 interleaved rounds and takes the median for each outcome. The 1.5 limit is unchanged. Interleaving spreads load from other test files evenly; before, a load spike could land on one outcome. CI then passed twice in a row.

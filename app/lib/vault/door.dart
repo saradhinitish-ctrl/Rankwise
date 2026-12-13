@@ -38,6 +38,7 @@ class Door {
     WipeNetwork? network,
     PinEngine? engine,
     Future<Uint8List> Function()? signWipeCommand,
+    Future<bool> Function()? resetAllowed,
   }) async {
     final st = settings ?? FileSettingsStore(File(p.join(supportDir.path, 'settings.bin')));
     var dk = await secure.read(deviceKeyName);
@@ -58,13 +59,35 @@ class Door {
       signWipeCommand: signWipeCommand ?? () async => Uint8List(0),
       engine: engine,
       networkCheck: network != null,
+      resetAllowed: resetAllowed,
     );
     await gate.initialiseCounter();
     await wipe.publishPendingIfAny();
     return Door._(gate, secure, st, privateDir, dk);
   }
 
-  Future<EntryOutcome> knock(String typed) => gate.submit(typed);
+  Future<EntryOutcome> knock(String typed, {bool reset = false}) => gate.submit(typed, reset: reset);
+
+  /// Finishes a forgotten-PIN reset (17A.3) once the phrase checked out: the old area is erased, [newPin] becomes
+  /// the PIN with a fresh database key, and the wrong-PIN counter goes back to 0. Returns the new key.
+  Future<Uint8List> completeReset(String newPin, {PinEngine? engine}) async {
+    await eraseLocal();
+    final k = await setPins(room: newPin, engine: engine);
+    await gate.clearCounter();
+    return k;
+  }
+
+  /// Hold to erase (17.2): the full wipe from this device, then the app removes itself where it can (17.3).
+  Future<void> eraseEverything() async {
+    final cmd = await gate.signWipeCommand();
+    await gate.wipe.run(cmd);
+    await settings.write(removalKey, [1]);
+  }
+
+  /// Set when this install should remove itself (17.3); checked again at every launch until it is gone.
+  static const removalKey = 'cacheCleanupPending';
+  Future<bool> get removalPending async => (await settings.read(removalKey)) != null;
+  Future<void> markRemoval() => settings.write(removalKey, [1]);
 
   /// This device was unlinked from another (10.3, 27.9): keys first, then the private folder. Practice is untouched
   /// and the device can be set up again later; nothing is published, the pair carries on without it.

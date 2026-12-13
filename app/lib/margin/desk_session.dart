@@ -12,10 +12,12 @@ import '../sync/firebase_config.dart';
 import '../sync/messenger.dart';
 import '../sync/ops_link.dart';
 import '../sync/pairing.dart';
+import '../crypto/identity.dart' show DeviceCert;
 import '../sync/rtdb.dart';
 import '../sync/store.dart';
 import '../sync/watch.dart';
 import '../vault/stores.dart';
+import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
 
 /// A small file sealed with the database key (ChaCha20-Poly1305, fresh nonce per write, 13).
@@ -51,7 +53,8 @@ class SealedFile {
     final r = Random.secure();
     final nonce = Uint8List.fromList([for (var i = 0; i < 12; i++) r.nextInt(256)]);
     final sealed = await Prim.seal(key, nonce, utf8.encode(text), aad: utf8.encode(label));
-    await file.parent.create(recursive: true);
+    // Never recreate the private folder: after a wipe a late save must leave nothing behind (17.2).
+    if (!await file.parent.exists()) return;
     final tmp = File('${file.path}.${_n++}.tmp');
     await tmp.writeAsBytes([...nonce, ...sealed], flush: true);
     await tmp.rename(file.path);
@@ -68,12 +71,12 @@ class SealedThreadStore implements ThreadStore {
 }
 
 /// Where this device is in pairing (10.1).
-enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready, removed }
+enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready, removed, restoring }
 
 /// Everything behind the private area once it is unlocked: pairing, the device list, and the live conversation.
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
-      this.secure, this.onWatch, this.cueChoices = const []});
+      this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything});
 
   final Directory dir;
   final Uint8List key;
@@ -89,6 +92,9 @@ class DeskSession extends ChangeNotifier {
 
   /// The cue terms offered in settings (from `shared/notifications.json`).
   final List<String> cueChoices;
+
+  /// Hold to erase (17.1): wipes this pair everywhere. Provided by the app, which owns the keys and the door.
+  final Future<void> Function()? onEraseEverything;
   WatchRecord? watch;
 
   DeskStep step = DeskStep.welcome;
@@ -114,6 +120,7 @@ class DeskSession extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    await dir.create(recursive: true);
     final auth = _auth = FirebaseAuthClient(config!);
     final a = await _file('a.bin').read();
     if (a != null) {
@@ -193,6 +200,34 @@ class DeskSession extends ChangeNotifier {
         _startPolling();
       });
 
+  /// "Restore with recovery phrase" (17A.2, 17A.3): asks the linked devices to let this one in.
+  Future<void> restore(List<String> words) => _guard(() async {
+        final pr = await _signedIn();
+        state = await pr.requestRestore(words, name: deviceName, platform: platform);
+        step = DeskStep.restoring;
+        await _save();
+        _startPolling();
+      });
+
+  /// Restore requests waiting for a tap on this device (shown as "Restore request from your new Mac").
+  List<({String uid, DeviceCert cert, String rootId, String name})> requests = const [];
+  final Set<String> _historyFor = {};
+  bool _restored = false;
+
+  Future<void> approve(({String uid, DeviceCert cert, String rootId, String name}) r) => _guard(() async {
+        await _pairing!.approveRestore(state!, r);
+        _historyFor.add(r.cert.deviceId);
+        requests = [for (final x in requests) if (x.uid != r.uid) x];
+      });
+
+  Future<void> decline(String requestUid) => _guard(() async {
+        await _pairing!.declineRestore(state!, requestUid);
+        requests = [for (final x in requests) if (x.uid != requestUid) x];
+      });
+
+  /// Devices > the device > Reset PIN (17A.3): that person's next restore is let in without a tap.
+  Future<void> resetPin(Member m) => _guard(() => _pairing!.grantReset(state!, m));
+
   void confirmSafety() {
     step = DeskStep.consent;
     unawaited(_save());
@@ -247,6 +282,15 @@ class DeskSession extends ChangeNotifier {
           step = DeskStep.phrase;
           await _save();
         }
+      } else if (step == DeskStep.restoring) {
+        if (await _pairing!.restoreJoined(state!)) {
+          step = DeskStep.ready;
+          _restored = true;
+          await _save();
+          await _connect();
+          _poll?.cancel();
+          _poll = Timer.periodic(const Duration(seconds: 30), (_) => _poll1());
+        }
       } else if (step == DeskStep.ready) {
         await _refresh();
         _poll?.cancel();
@@ -269,7 +313,7 @@ class DeskSession extends ChangeNotifier {
     members = await pr.members(s);
     final m = _messenger = Messenger(db: _db!, pid: s.pid, selfUid: s.uid, keys: await s.keys(), store: RecentIdStore(),
         peers: [for (final x in members) if (x.uid != s.uid) x.peer]);
-    final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId});
+    final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
     await t.restore();
@@ -277,6 +321,7 @@ class DeskSession extends ChangeNotifier {
     t.addListener(_readMoved);
     m.start();
     await pr.publishProfile(s);
+    await pr.publishIndex(s);
     await _saveWatch(mine);
     notifyListeners();
   }
@@ -310,6 +355,10 @@ class DeskSession extends ChangeNotifier {
       ownUids: {for (final x in myDevices) if (x.uid != s.uid) x.uid},
       cue: old?.cue,
       pingHere: old?.pingHere ?? firstOfKind,
+      rootId: mine,
+      wipe: old != null && old.pid == s.pid && old.wipe != null
+          ? old.wipe
+          : (await WipeCommand.sign(await s.keys(), s.pid, DateTime.now().millisecondsSinceEpoch)).encode(),
     );
     if (old != null && listEquals(old.encode(), w.encode())) {
       watch = old;
@@ -355,8 +404,23 @@ class DeskSession extends ChangeNotifier {
       ..clear()
       ..addAll({for (final x in now) if (x.rootId == mine) x.cert.deviceId});
     for (final x in now) {
-      if (!before.contains(x.uid) && x.rootId == mine && x.uid != s.uid && before.isNotEmpty) await _link!.sendHistory(x.peer);
+      if (before.contains(x.uid) || x.uid == s.uid) continue;
+      final approvedHere = _historyFor.remove(x.cert.deviceId);
+      if (approvedHere || (x.rootId == mine && before.isNotEmpty)) await _link!.sendHistory(x.peer);
     }
+    // Restore requests: let in at once when a Reset PIN grant covers them, else wait for a tap (17A).
+    final grants = await pr.resetGrants(s);
+    final waiting = await pr.restoreRequests(s);
+    for (final r in waiting) {
+      final old = grants[r.rootId];
+      if (old == null) continue;
+      try {
+        await pr.approveRestore(s, r, replaceUid: old);
+        await pr.clearGrant(s, r.rootId);
+        _historyFor.add(r.cert.deviceId);
+      } catch (_) {}
+    }
+    requests = [for (final r in waiting) if (!grants.containsKey(r.rootId)) r];
     await pr.publishProfile(s);
     await _saveWatch(mine);
     notifyListeners();

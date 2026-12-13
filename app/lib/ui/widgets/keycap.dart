@@ -25,6 +25,8 @@ class Keycap extends StatefulWidget {
     this.onPressed,
     this.onHold,
     this.holdDuration = const Duration(seconds: 1),
+    this.onLongHold,
+    this.longHoldDuration = const Duration(seconds: 2),
     this.size = Keycaps.m,
     this.tone = KeycapTone.primary,
     this.loading = false,
@@ -40,6 +42,10 @@ class Keycap extends StatefulWidget {
   /// Fired instead of [onPressed] when the keycap is held for [holdDuration] and then released.
   final VoidCallback? onHold;
   final Duration holdDuration;
+
+  /// Fired instead of [onHold] when the keycap is held for [longHoldDuration] and then released.
+  final VoidCallback? onLongHold;
+  final Duration longHoldDuration;
   final KeycapSize size;
   final KeycapTone tone;
   final bool loading, expand;
@@ -54,8 +60,8 @@ class Keycap extends StatefulWidget {
 class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
   /// Face drop in points: 0 at rest, lip−1 pressed, lip on a hard press, negative while overshooting upward on release.
   late final AnimationController depth = AnimationController.unbounded(vsync: this);
-  bool _hover = false, _focus = false, _down = false, _hard = false, _held = false;
-  Timer? _hardTimer, _holdTimer;
+  bool _hover = false, _focus = false, _down = false, _hard = false, _held = false, _longHeld = false;
+  Timer? _hardTimer, _holdTimer, _longTimer;
 
   @visibleForTesting
   double get faceDepth => depth.value;
@@ -104,8 +110,11 @@ class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
     _down = true;
     _hard = false;
     _held = false;
+    _longHeld = false;
     _holdTimer?.cancel();
+    _longTimer?.cancel();
     if (widget.onHold != null) _holdTimer = Timer(widget.holdDuration, () => _held = true);
+    if (widget.onLongHold != null) _longTimer = Timer(widget.longHoldDuration, () => _longHeld = true);
     depth.animateTo(_lip - 1, duration: Duration(milliseconds: (Motion.press.duration * 1000).round()), curve: Curves.easeOut);
     _hardTimer?.cancel();
     _hardTimer = Timer(const Duration(milliseconds: 350), () {
@@ -120,6 +129,7 @@ class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
     _down = false;
     _hardTimer?.cancel();
     _holdTimer?.cancel();
+    _longTimer?.cancel();
     final spring = _hard ? Motion.releaseHard : Motion.release;
     if (_reduceMotion) {
       depth.animateTo(0, duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
@@ -129,7 +139,9 @@ class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
     setState(() => _hard = false);
     if (fire) {
       HapticFeedback.selectionClick();
-      if (_held && widget.onHold != null) {
+      if (_longHeld && widget.onLongHold != null) {
+        widget.onLongHold!();
+      } else if (_held && widget.onHold != null) {
         widget.onHold!();
       } else {
         widget.onPressed?.call();
@@ -164,6 +176,7 @@ class KeycapState extends State<Keycap> with SingleTickerProviderStateMixin {
   void dispose() {
     _hardTimer?.cancel();
     _holdTimer?.cancel();
+    _longTimer?.cancel();
     depth.dispose();
     super.dispose();
   }

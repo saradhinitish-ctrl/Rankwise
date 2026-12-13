@@ -151,7 +151,7 @@ void main() {
     testWidgets('numerical: wrong answer shows the answer; plain Return never reaches the door', (tester) async {
       await loadGrain(tester);
       var doorCalls = 0;
-      Future<EntryOutcome> door(String s) async {
+      Future<EntryOutcome> door(String s, {bool reset = false}) async {
         doorCalls++;
         return const EntryOutcome(showsCorrect: false);
       }
@@ -171,7 +171,7 @@ void main() {
     testWidgets('⌥Return sends the typed value to the door; a wrong PIN looks like a wrong answer at the same time', (tester) async {
       await loadGrain(tester);
       final seen = <String>[];
-      Future<EntryOutcome> door(String s) async {
+      Future<EntryOutcome> door(String s, {bool reset = false}) async {
         seen.add(s);
         return const EntryOutcome(showsCorrect: false);
       }
@@ -205,7 +205,7 @@ void main() {
     testWidgets('holding Check for 1 s is the gesture (Android); a short tap is an ordinary Check', (tester) async {
       await loadGrain(tester);
       var opened = 0, doorCalls = 0;
-      Future<EntryOutcome> door(String s) async {
+      Future<EntryOutcome> door(String s, {bool reset = false}) async {
         doorCalls++;
         return const EntryOutcome(showsCorrect: false, opensRoom: true);
       }

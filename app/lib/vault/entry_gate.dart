@@ -7,8 +7,12 @@ import 'wipe.dart';
 
 /// What the Practice screen shows after the entry gesture. Anything except [opensRoom] looks like an ordinary answer.
 class EntryOutcome {
-  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin});
+  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin, this.reset = false});
   final bool showsCorrect;
+
+  /// A forgotten-PIN reset was allowed from another device (17A.3): [newPin] becomes the PIN once the recovery
+  /// phrase checks out; the old area on this device is erased first.
+  final bool reset;
 
   /// Set when nothing is set up on this device yet: the typed value becomes the PIN on the first-run screen (10.1 step 1).
   final String? newPin;
@@ -32,6 +36,7 @@ class EntryGate {
     PinEngine? engine,
     this.limit = SignedCounter.limit,
     this.networkCheck = true,
+    this.resetAllowed,
   })  : _engine = engine ?? PinEngine(),
         _counter = SignedCounter(deviceKey);
 
@@ -44,6 +49,9 @@ class EntryGate {
   final Future<Uint8List> Function() signWipeCommand;
   final int limit;
   final bool networkCheck;
+
+  /// Whether another device allowed a PIN reset for this device (17A.3). Asked only for the reset gesture.
+  final Future<bool> Function()? resetAllowed;
   PinSet? pins;
 
   static const counterKey = 'wrongPinCounter';
@@ -72,7 +80,12 @@ class EntryGate {
     return SignedCounter.worse(va, vb);
   }
 
-  Future<EntryOutcome> submit(String typed) async {
+  /// Back to 0 after a completed PIN reset (17A.3).
+  Future<void> clearCounter() => _store(0);
+
+  /// [reset] is the forgotten-PIN gesture (⌥⇧Return, or holding Check for 2 s). It counts like any attempt; it only
+  /// does something when a reset was allowed from another device, and otherwise behaves exactly like [submit].
+  Future<EntryOutcome> submit(String typed, {bool reset = false}) async {
     // 17.4: after a wipe the gesture is dead; any value is just a wrong answer, with no checks and no timing difference.
     if (await wipe.isClosed) return const EntryOutcome(showsCorrect: false);
 
@@ -95,6 +108,16 @@ class EntryGate {
     }
     final after = before + 1;
     await _store(after); // saved first (7.2a)
+
+    if (reset && RegExp(r'^\d{6,10}$').hasMatch(typed) && resetAllowed != null) {
+      bool ok;
+      try {
+        ok = await resetAllowed!().timeout(const Duration(seconds: 3));
+      } catch (_) {
+        ok = false;
+      }
+      if (ok) return EntryOutcome(showsCorrect: false, opensRoom: true, newPin: typed, reset: true, previousWrongAttempts: before);
+    }
 
     final set = pins;
     PinCheck result;

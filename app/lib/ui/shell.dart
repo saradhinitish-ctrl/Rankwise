@@ -54,7 +54,7 @@ class PracticeShell extends StatefulWidget {
       this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen, this.routes});
   final Content content;
   final PracticeRepo? repo;
-  final Future<EntryOutcome> Function(String typed)? onEntry;
+  final Future<EntryOutcome> Function(String typed, {bool reset})? onEntry;
   final void Function(EntryOutcome outcome)? onOpen;
   final ValueListenable<String?>? routes;
   final Appearance appearance;

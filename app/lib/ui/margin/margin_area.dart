@@ -19,14 +19,18 @@ const idleLock = Duration(minutes: 2);
 
 /// The private area shown over Practice. Locks (drops keys and closes) on quick hide, idle, or leaving the app (7.3, 7.4).
 class MarginArea extends StatefulWidget {
-  const MarginArea({super.key, required this.door, required this.outcome, required this.close, this.idle = idleLock, this.body});
+  const MarginArea({super.key, required this.door, required this.outcome, required this.close, this.idle = idleLock, this.body, this.checkPhrase});
   final Door door;
   final EntryOutcome outcome;
   final VoidCallback close;
   final Duration idle;
 
   /// The unlocked content; built in later phases. Given the database key and a lock callback.
-  final Widget Function(BuildContext context, Uint8List key, VoidCallback lock)? body;
+  /// [restore] carries the 12 words after a forgotten-PIN reset, so the restore starts with them (17A.3).
+  final Widget Function(BuildContext context, Uint8List key, VoidCallback lock, {List<String>? restore})? body;
+
+  /// True when the words are this device's person root (17A.3). Null when nothing can be checked.
+  final Future<bool> Function(List<String> words)? checkPhrase;
 
   @override
   State<MarginArea> createState() => MarginAreaState();
@@ -36,6 +40,8 @@ class MarginArea extends StatefulWidget {
 class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
   Uint8List? key;
   String? newPin;
+  bool resetting = false;
+  List<String>? restoreWords;
   Timer? _idle;
   DateTime? _lastEsc;
   late final AppLifecycleListener _life;
@@ -45,6 +51,7 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
     super.initState();
     key = widget.outcome.databaseKey;
     newPin = widget.outcome.newPin;
+    resetting = widget.outcome.reset;
     _life = AppLifecycleListener(onHide: lock, onPause: lock, onInactive: _maybeLockOnBlur);
     HardwareKeyboard.instance.addHandler(_onKey);
     _touch();
@@ -101,7 +108,22 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final rw = context.rw;
     Widget child;
-    if (newPin != null && key == null) {
+    if (resetting && newPin != null && key == null) {
+      child = ResetPage(
+        pin: newPin!,
+        check: widget.checkPhrase ?? (_) async => false,
+        onReset: (words) async {
+          final k = await widget.door.completeReset(newPin!);
+          setState(() {
+            key = k;
+            newPin = null;
+            resetting = false;
+            restoreWords = words;
+          });
+        },
+        onCancel: lock,
+      );
+    } else if (newPin != null && key == null) {
       child = FirstPage(
         pin: newPin!,
         onSave: (decoy) async {
@@ -114,7 +136,7 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
         onCancel: lock,
       );
     } else if (key != null && widget.body != null) {
-      child = widget.body!(context, key!, lock);
+      child = widget.body!(context, key!, lock, restore: restoreWords);
     } else {
       child = _Unlocked(previousWrong: widget.outcome.previousWrongAttempts, onLock: lock);
     }
@@ -215,6 +237,116 @@ class _FirstPageState extends State<FirstPage> {
               const SizedBox(height: 24),
               Row(children: [
                 Keycap(key: const ValueKey('save-pin'), label: 'Keep this PIN', size: Keycaps.l, loading: saving, onPressed: _save),
+                const SizedBox(width: 12),
+                Keycap(label: 'Not now', tone: KeycapTone.ghost, onPressed: widget.onCancel),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Forgotten PIN (17A.3): allowed from another device, then the 12 words. This device's copy is erased and comes
+/// back from the linked devices.
+class ResetPage extends StatefulWidget {
+  const ResetPage({super.key, required this.pin, required this.check, required this.onReset, required this.onCancel});
+  final String pin;
+  final Future<bool> Function(List<String> words) check;
+  final Future<void> Function(List<String> words) onReset;
+  final VoidCallback onCancel;
+  @override
+  State<ResetPage> createState() => _ResetPageState();
+}
+
+class _ResetPageState extends State<ResetPage> {
+  final confirm = TextEditingController(), words = TextEditingController();
+  String? error;
+  bool busy = false;
+
+  List<String> get _words => words.text.toLowerCase().split(RegExp(r'[^a-z]+')).where((w) => w.isNotEmpty).toList();
+
+  Future<void> _go() async {
+    if (confirm.text != widget.pin) return setState(() => error = 'That doesn\'t match the PIN you typed at the door.');
+    try {
+      PinPolicy.validate(room: widget.pin);
+    } on PinPolicyException catch (e) {
+      return setState(() => error = e.message);
+    }
+    if (_words.length != 12) return setState(() => error = 'Type all 12 words.');
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    if (!await widget.check(_words)) {
+      return setState(() {
+        busy = false;
+        error = 'Those words don\'t belong to this device.';
+      });
+    }
+    await widget.onReset(_words);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rw = context.rw;
+    final t = rw.type;
+    Widget box(Widget child) => Material(
+          type: MaterialType.transparency,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+                color: rw.p.card,
+                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(Radii.sm), side: BorderSide(color: rw.p.rule, width: 1.5))),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: child),
+          ),
+        );
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: RwCard(
+            padding: const EdgeInsets.all(28),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text('New PIN', style: t.title1),
+              const SizedBox(height: 6),
+              Text('Type the new PIN again, then your 12 words. This device\'s copy is erased and comes back from your other devices or theirs.', style: t.body),
+              const SizedBox(height: 20),
+              Text('PIN again', style: t.callout),
+              const SizedBox(height: 6),
+              box(TextField(
+                key: const ValueKey('reset-confirm'),
+                controller: confirm,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                style: t.title2,
+                decoration: const InputDecoration(border: InputBorder.none),
+              )),
+              const SizedBox(height: 16),
+              Text('Your 12 words', style: t.callout),
+              const SizedBox(height: 6),
+              box(TextField(
+                key: const ValueKey('reset-words'),
+                controller: words,
+                minLines: 3,
+                maxLines: 4,
+                enableSuggestions: false,
+                autocorrect: false,
+                enableIMEPersonalizedLearning: false,
+                style: t.body,
+                decoration: const InputDecoration(border: InputBorder.none),
+              )),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(error!, style: t.callout.copyWith(color: rw.p.coralText)),
+              ],
+              const SizedBox(height: 24),
+              Row(children: [
+                Keycap(key: const ValueKey('reset-go'), label: 'Reset', size: Keycaps.l, loading: busy, onPressed: _go),
                 const SizedBox(width: 12),
                 Keycap(label: 'Not now', tone: KeycapTone.ghost, onPressed: widget.onCancel),
               ]),

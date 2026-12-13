@@ -45,6 +45,16 @@ class WipeCoordinator {
   static const roomSecretKeys = ['pins', 'wrapKey', 'deviceKeys', 'recovery', 'areaPrefs', 'syncState'];
 
   bool _running = false;
+  Future<void>? _shred;
+
+  /// Keys first, then data, then the closed mark. Single-flight: the PIN path and the watch may both ask at once.
+  Future<void> _shredOnce() => _shred ??= () async {
+        for (final k in roomSecretKeys) {
+          await secure.delete(k);
+        }
+        await room.deleteAll();
+        await settings.write(closedKey, [2]);
+      }();
   final List<String> log = []; // step names, for tests and the Health page (codes only)
 
   Future<bool> get isClosed async => (await settings.read(closedKey)) != null;
@@ -58,14 +68,9 @@ class WipeCoordinator {
       // 1+2. Publish while the local shred starts; never wait on a slow network.
       final published = network.publish(command).timeout(networkTimeout).then((_) => true).catchError((_) => false);
       // 3. Keys first, then data.
-      for (final k in roomSecretKeys) {
-        await secure.delete(k);
-      }
-      log.add('keys');
-      await room.deleteAll();
-      log.add('data');
       // 4. Permanent closed state.
-      await settings.write(closedKey, [2]);
+      await _shredOnce();
+      log.addAll(['keys', 'data']);
       await settings.delete(pendingKey);
       log.add('closed');
       if (!await published) {
@@ -100,11 +105,7 @@ class WipeCoordinator {
       return false; // offline: the Room stays locked behind its PIN until a network is available
     }
     if (!exists) return false;
-    for (final k in roomSecretKeys) {
-      await secure.delete(k);
-    }
-    await room.deleteAll();
-    await settings.write(closedKey, [2]);
+    await _shredOnce();
     log.add('tombstone-wipe');
     return true;
   }

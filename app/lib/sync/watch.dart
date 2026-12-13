@@ -17,8 +17,17 @@ class WatchRecord {
     this.ownUids = const {},
     this.cue,
     this.pingHere = true,
+    this.rootId,
+    this.wipe,
   });
   final String uid, refreshToken, pid;
+
+  /// My person root id: a recovery phrase typed for a PIN reset must match it (17A.3).
+  final String? rootId;
+
+  /// A wipe command signed in advance by this device (17.2), so a silent wipe needs no unlocked key. It only says
+  /// "this pair is over"; anyone who could use it could also type six wrong PINs.
+  final Uint8List? wipe;
 
   /// Device ids of the other person's devices: only their bundles can ping.
   final Set<String> theirDevices;
@@ -33,6 +42,8 @@ class WatchRecord {
   static const storeKey = 'syncState';
 
   WatchRecord copyWith({Set<String>? theirDevices, Set<String>? ownUids, String? cue, bool? pingHere, String? refreshToken}) => WatchRecord(
+        rootId: rootId,
+        wipe: wipe,
         uid: uid,
         refreshToken: refreshToken ?? this.refreshToken,
         pid: pid,
@@ -50,6 +61,8 @@ class WatchRecord {
         'o': ownUids.toList()..sort(),
         if (cue != null) 'c': cue,
         'h': pingHere,
+        if (rootId != null) 'm': rootId,
+        if (wipe != null) 'x': base64.encode(wipe!),
       })));
 
   static WatchRecord? decode(List<int>? b) {
@@ -64,6 +77,8 @@ class WatchRecord {
         ownUids: {...(j['o'] as List).cast<String>()},
         cue: j['c'] as String?,
         pingHere: j['h'] as bool? ?? true,
+        rootId: j['m'] as String?,
+        wipe: j['x'] == null ? null : base64.decode(j['x'] as String),
       );
     } catch (_) {
       return null;

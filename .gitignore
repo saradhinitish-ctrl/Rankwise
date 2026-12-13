@@ -10,3 +10,4 @@ app/config/firebase.local.json
 *.log
 shared/firebase/*-debug.log
 __pycache__/
+app/test/failures/

@@ -34,12 +34,17 @@ class OpsLink implements Link {
         ping: fresh ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
-  /// Sends this device's history to one new device of mine.
+  /// Sends this device's history to one new device: mine (10.2), or the other person's restored one (17A.2),
+  /// in which case it is marked to be read the other way round.
   Future<void> sendHistory(Peer to) async {
     final t = thread;
     if (t == null) return;
-    await messenger.send([jsonEncode({'hist': t.history()})], to: [to]);
+    final theirs = !_own.contains(to.deviceId);
+    await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true})], to: [to]);
   }
+
+  /// Set while this device waits for a restored history from the other person.
+  bool acceptTheirHistory = false;
 
   void _arrived(Msg m) {
     final Map<String, dynamic> body;
@@ -60,5 +65,9 @@ class OpsLink implements Link {
     }
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
+    if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {
+      thread?.mergeSnapshot(hist, flip: true);
+      acceptTheirHistory = false;
+    }
   }
 }

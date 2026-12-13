@@ -115,6 +115,38 @@
             }
           }
         },
+        "v": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && ((auth.uid === $uid && !data.exists() && newData.exists()) || (auth.uid === $uid && !newData.exists()) || (root.child('p').child($pid).child('k').child(auth.uid).exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['c', 't']) && newData.child('c').isString() && newData.child('c').val().length < 2000 && newData.child('t').isNumber() && (data.exists() || newData.child('t').val() === now)",
+            "c": {},
+            "t": {},
+            "n": {
+              ".validate": "newData.isString() && newData.val().length < 200"
+            },
+            "a": {
+              ".write": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists() && !data.exists()",
+              ".validate": "newData.isString() && newData.val().length < 400"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "e": {
+          ".read": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+          "$rid": {
+            ".write": "auth != null && root.child('p').child($pid).child('k').child(auth.uid).exists()",
+            ".validate": "!newData.exists() || (newData.hasChildren(['u', 't']) && newData.child('u').isString() && newData.child('t').val() === now && (root.child('p').child($pid).child('R').child('a').val() === $rid || root.child('p').child($pid).child('R').child('b').val() === $rid))",
+            "u": {},
+            "t": {},
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "$other": {
           ".validate": false
         }
@@ -140,6 +172,13 @@
         "$other": {
           ".validate": false
         }
+      }
+    },
+    "q": {
+      "$rid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.isString() && root.child('p').child(newData.val()).child('k').child(auth.uid).exists() && (root.child('p').child(newData.val()).child('R').child('a').val() === $rid || root.child('p').child(newData.val()).child('R').child('b').val() === $rid)",
+        ".validate": "newData.isString() && newData.val().length < 64"
       }
     }
   }

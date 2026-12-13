@@ -492,22 +492,34 @@ class Thread extends ChangeNotifier {
   }
 
   /// History from one of my own devices when this device is linked (10.2): lines this device lacks are added.
-  void mergeSnapshot(String json) {
+  /// [flip] is for history sent by the other person (a restore they approved, 17A.2): their lines are mine.
+  void mergeSnapshot(String json, {bool flip = false}) {
     final j = jsonDecode(json) as Map<String, dynamic>;
     var changed = false;
     for (final l in (j['l'] as List).cast<Map<String, dynamic>>()) {
-      final line = Line.fromJson(l);
+      final line = flip ? _flipped(Line.fromJson(l)) : Line.fromJson(l);
       if (_byId.containsKey(line.id)) continue;
       _add(line);
       changed = true;
     }
     _seenOps.addAll((j['seen'] as List).cast<String>());
-    readUpTo ??= j['ru'] as String?;
+    if (!flip) readUpTo ??= j['ru'] as String?;
+    if (flip && readUpTo == null) {
+      final theirs = _lines.where((l) => !l.mine);
+      if (theirs.isNotEmpty) readUpTo = theirs.last.id; // a restored history starts read
+    }
     if (changed) {
       notifyListeners();
       unawaited(save());
     }
   }
+
+  static Line _flipped(Line o) => Line(id: o.id, mine: !o.mine, at: o.at, text: o.text, state: LineState.read,
+      replyTo: o.replyTo, forwarded: o.forwarded)
+    ..editedAt = o.editedAt
+    ..gone = o.gone
+    ..myReaction = o.theirReaction
+    ..theirReaction = o.myReaction;
 
   /// The history part of [snapshot], without this device's outbox, draft or hidden lines.
   String history() => jsonEncode({
