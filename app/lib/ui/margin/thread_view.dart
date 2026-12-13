@@ -12,7 +12,7 @@ import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
-import 'room_art.dart';
+import 'desk_art.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
 
@@ -426,7 +426,7 @@ class ThreadViewState extends State<ThreadView> {
           autofocus: true,
           child: Stack(
             children: [
-              const Positioned.fill(child: RoomBoard()),
+              const Positioned.fill(child: DeskBoard()),
               Column(
                 children: [
                   const SizedBox(height: 72),
@@ -462,8 +462,8 @@ class ThreadViewState extends State<ThreadView> {
   }
 
   Widget _header(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final typing = widget.theirTyping?.value ?? false;
     final sub = typing ? 'typing…' : (widget.subtitle?.value ?? '');
     final initial = widget.name.trim().isEmpty ? '·' : widget.name.trim().characters.first.toUpperCase();
@@ -600,8 +600,8 @@ class ThreadViewState extends State<ThreadView> {
   }
 
   Widget _composer(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final hasText = field.text.trim().isNotEmpty;
     final colon = RegExp(r'(?:^|\s):([a-z_]{2,})$').firstMatch(field.text);
     final suggestions = colon == null ? const <MapEntry<String, String>>[] : emojiSuggestions(colon.group(1)!);
@@ -771,7 +771,7 @@ class _IconTap extends StatelessWidget {
     child: GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Padding(padding: const EdgeInsets.all(8), child: Icon(icon, size: 22, color: context.room.icon)),
+      child: Padding(padding: const EdgeInsets.all(8), child: Icon(icon, size: 22, color: context.desk.icon)),
     ),
   );
 }
@@ -953,8 +953,8 @@ class _LineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final l = line;
     final out = l.mine;
     final dark = out && !l.gone;
@@ -1171,7 +1171,7 @@ class _Quote extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final type = context.roomType;
+    final type = context.deskType;
     final gone = line == null || line!.gone;
     final who = gone ? '' : (line!.mine ? 'You' : otherName);
     return GestureDetector(
@@ -1226,7 +1226,7 @@ class _ReactionState extends State<_Reaction> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final type = context.roomType;
+    final type = context.deskType;
     return AnimatedBuilder(
       animation: c,
       builder: (context, child) {
@@ -1271,8 +1271,8 @@ class _Menu extends StatelessWidget {
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final anchor = line.mine ? Alignment.bottomRight : Alignment.bottomLeft;
     final open = SpringCurve(Motion.menuOpen);
     final ink = p.night ? p.mineInk : p.herInk;
@@ -1403,7 +1403,7 @@ class _SwipeToReplyState extends State<_SwipeToReply> with SingleTickerProviderS
     if (!widget.enabled) return widget.child;
     final dx = follow(raw);
     final progress = (dx / 56).clamp(0.0, 1.0);
-    final p = context.room;
+    final p = context.desk;
     return GestureDetector(
       onHorizontalDragUpdate: (d) {
         back.stop();
@@ -1448,8 +1448,8 @@ class _ReplyBar extends StatelessWidget {
   final VoidCallback onClose;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final ink = p.night ? p.mineInk : p.herInk;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 4, 0),
@@ -1484,8 +1484,8 @@ class _DateTape extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     return Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 6),
       child: Center(
@@ -1509,8 +1509,8 @@ class _UnreadDivider extends StatelessWidget {
   final int count;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final rule = p.rust.withValues(alpha: 0.55);
     return Padding(
       key: const ValueKey('unread-divider'),
@@ -1557,8 +1557,8 @@ class _JumpButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     final curve = SpringCurve(Motion.jumpButton);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: visible ? 1 : 0),
@@ -1624,17 +1624,17 @@ class _UndoBar extends StatelessWidget {
   final VoidCallback onUndo;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
-    final type = context.roomType;
+    final p = context.desk;
+    final type = context.deskType;
     return _PopIn(
       child: CustomPaint(
-        painter: NotePainter(face: RoomPalette.day.mine, seed: 13, p: p, dark: true, lift: 1.6),
+        painter: NotePainter(face: DeskPalette.day.mine, seed: 13, p: p, dark: true, lift: 1.6),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 7, 8, 7),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Deleted', style: type.small.copyWith(color: RoomPalette.day.mineInk)),
+              Text('Deleted', style: type.small.copyWith(color: DeskPalette.day.mineInk)),
               const SizedBox(width: 12),
               GestureDetector(
                 key: const ValueKey('undo'),
@@ -1646,9 +1646,9 @@ class _UndoBar extends StatelessWidget {
                     'Undo',
                     style: type.script.copyWith(
                       fontSize: 21,
-                      color: RoomPalette.day.stampOnMine,
+                      color: DeskPalette.day.stampOnMine,
                       decoration: TextDecoration.underline,
-                      decorationColor: RoomPalette.day.stampOnMine.withValues(alpha: 0.6),
+                      decorationColor: DeskPalette.day.stampOnMine.withValues(alpha: 0.6),
                     ),
                   ),
                 ),

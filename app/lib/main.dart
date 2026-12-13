@@ -6,7 +6,7 @@ import 'practice/db.dart';
 import 'practice/repo.dart';
 import 'ui/app.dart';
 import 'ui/margin/margin_area.dart';
-import 'ui/margin/room_art.dart' show RoomTextures;
+import 'ui/margin/desk_art.dart' show DeskTextures;
 import 'ui/widgets/paper.dart';
 import 'vault/door.dart';
 import 'vault/local_stores.dart';
@@ -14,7 +14,7 @@ import 'vault/local_stores.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Grain.load();
-  await RoomTextures.load();
+  await DeskTextures.load();
   final content = await Content.load();
   final repo = PracticeRepo(await PracticeDb.open(), content);
   final door = await Door.open(supportDir: await getApplicationSupportDirectory(), secure: PlatformSecureStore());

@@ -15,7 +15,7 @@ const tiles = {
   const p = await b.newPage({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 });
   for (const [n, f] of Object.entries(tiles)) {
     await p.setContent(`<body style="margin:0;background:transparent"><svg width="256" height="256">${f}<rect width="256" height="256" filter="url(#f)"/></svg></body>`);
-    await p.screenshot({ path: `${process.argv[2] || "app/assets/room"}/${n}.png`, omitBackground: true });
+    await p.screenshot({ path: `${process.argv[2] || "app/assets/desk"}/${n}.png`, omitBackground: true });
   }
   await b.close();
 })();

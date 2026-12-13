@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/practice/content.dart';
-import 'package:rankwise/ui/margin/room_art.dart' show RoomTextures;
+import 'package:rankwise/ui/margin/desk_art.dart' show DeskTextures;
 import 'package:rankwise/ui/widgets/paper.dart';
 
 bool _fontsLoaded = false;
@@ -64,7 +64,7 @@ Content loadContent() => _content ??= Content.parse(
 Future<void> loadGrain(WidgetTester tester) async {
   await tester.runAsync(() async {
     await Grain.load();
-    await RoomTextures.load();
+    await DeskTextures.load();
   });
 }
 

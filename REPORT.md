@@ -79,8 +79,8 @@ Kira rejected the spec's Room look (5.10: doodle wallpaper, gradient bubbles, ke
   - Under Reduce Motion everything only fades.
   - Increase Contrast drops the textures and the tears.
 - **New fonts (OFL, licences in `assets/fonts`):** Newsreader (body), Nanum Pen Script (margin hand), Courier Prime Bold (stamped times).
-- **New textures:** `assets/room/{board,tooth,flecks,ink}.png`, 256 px seamless tiles rendered by `tools/make_room_textures.js` from SVG turbulence filters.
-- **The Room palette lives in Dart** (`RoomPalette` in `lib/ui/margin/room_art.dart`), not in `tokens.json`, because it is private to the Room.
+- **New textures:** `assets/desk/{board,tooth,flecks,ink}.png`, 256 px seamless tiles rendered by `tools/make_desk_textures.js` from SVG turbulence filters.
+- **The Room palette lives in Dart** (`DeskPalette` in `lib/ui/margin/desk_art.dart`; the Room code uses "desk" names, per 7.1), not in `tokens.json`, because it is private to the Room.
 - **Emoji:** emoji inside text are split into colour-emoji spans, because Newsreader has its own black ☀ and ❤ glyphs.
 
 ## Devices per person: 3 (spec says 6)

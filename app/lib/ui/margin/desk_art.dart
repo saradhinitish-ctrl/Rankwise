@@ -44,13 +44,13 @@ int seedOf(String s) => s.codeUnits.fold<int>(17, (a, c) => (a * 31 + c) & 0x7ff
 /// A fixed tilt for a note, about −1.3° … +1.3°, from its id.
 double tiltOf(String id) => ((((seedOf(id) * 7919) % 9) - 4) * 0.32) * math.pi / 180;
 
-/// The four texture tiles, rendered by tools/make_room_textures.js from the same filters as the approved mockup.
-class RoomTextures {
+/// The four texture tiles, rendered by tools/make_desk_textures.js from the same filters as the approved mockup.
+class DeskTextures {
   static ui.Image? board, tooth, flecks, ink;
   static Future<void> load([AssetBundle? bundle]) async {
     if (board != null) return;
     Future<ui.Image> one(String n) async {
-      final data = await (bundle ?? rootBundle).load('assets/room/$n.png');
+      final data = await (bundle ?? rootBundle).load('assets/desk/$n.png');
       final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
       return (await codec.getNextFrame()).image;
     }
@@ -70,8 +70,8 @@ class RoomTextures {
 
 /// The Room's own colours: Day (a kraft desk by a window) and Night (the same desk under a lamp).
 @immutable
-class RoomPalette {
-  const RoomPalette({
+class DeskPalette {
+  const DeskPalette({
     required this.board,
     required this.strip,
     required this.her,
@@ -97,7 +97,7 @@ class RoomPalette {
   final Color board, strip, her, herInk, mine, mineInk, edge, mineEdge, shadow, stampOnHer, stampOnMine, rust, tape, tapeOnDark, dateTape, script, pencil, icon, ink, glow;
   final bool night;
 
-  static const day = RoomPalette(
+  static const day = DeskPalette(
     board: Color(0xFFE9DFCD),
     strip: Color(0xFFF8F2E6),
     her: Color(0xFFFBF7EE),
@@ -121,7 +121,7 @@ class RoomPalette {
     night: false,
   );
 
-  static const nightDesk = RoomPalette(
+  static const nightDesk = DeskPalette(
     board: Color(0xFF201C18),
     strip: Color(0xFF39322A),
     her: Color(0xFFE7DECD),
@@ -145,14 +145,14 @@ class RoomPalette {
     night: true,
   );
 
-  static RoomPalette of(BuildContext context) => context.rw.night ? nightDesk : day;
+  static DeskPalette of(BuildContext context) => context.rw.night ? nightDesk : day;
 }
 
 /// The Room's type: a book face for what you write, a pen script in the margins, a date stamp for times.
-class RoomType {
-  RoomType(this.scale, this.p);
+class DeskType {
+  DeskType(this.scale, this.p);
   final double scale;
-  final RoomPalette p;
+  final DeskPalette p;
   static const book = 'Newsreader', pen = 'NanumPen', stamp = 'CourierPrime';
   static const _fallback = ['Inter', 'Apple Color Emoji', 'Noto Color Emoji'];
 
@@ -198,9 +198,9 @@ List<InlineSpan> colourEmoji(List<InlineSpan> spans, TextStyle emoji) {
   return out;
 }
 
-extension RoomContext on BuildContext {
-  RoomPalette get room => RoomPalette.of(this);
-  RoomType get roomType => RoomType(rw.textScale, RoomPalette.of(this));
+extension DeskContext on BuildContext {
+  DeskPalette get desk => DeskPalette.of(this);
+  DeskType get deskType => DeskType(rw.textScale, DeskPalette.of(this));
 }
 
 // ------------------------------------------------------------------ torn edges
@@ -255,7 +255,7 @@ class NotePainter extends CustomPainter {
   NotePainter({required this.face, required this.seed, required this.p, this.dark = false, this.ghost = false, this.lift = 1, this.amp = 1.7, this.plain = false, this.radius = 3});
   final Color face;
   final int seed;
-  final RoomPalette p;
+  final DeskPalette p;
   final bool dark, ghost, plain;
   final double lift, amp, radius;
 
@@ -285,9 +285,9 @@ class NotePainter extends CustomPainter {
     canvas.clipPath(path);
     final shift = Offset((seed % 97).toDouble(), (seed % 131).toDouble());
     if (dark) {
-      if (RoomTextures.flecks != null) canvas.drawRect(Offset.zero & size, RoomTextures.tile(RoomTextures.flecks!, opacity: 0.8, mode: BlendMode.screen, shift: shift));
-    } else if (RoomTextures.tooth != null) {
-      canvas.drawRect(Offset.zero & size, RoomTextures.tile(RoomTextures.tooth!, opacity: 0.7, mode: BlendMode.multiply, shift: shift));
+      if (DeskTextures.flecks != null) canvas.drawRect(Offset.zero & size, DeskTextures.tile(DeskTextures.flecks!, opacity: 0.8, mode: BlendMode.screen, shift: shift));
+    } else if (DeskTextures.tooth != null) {
+      canvas.drawRect(Offset.zero & size, DeskTextures.tile(DeskTextures.tooth!, opacity: 0.7, mode: BlendMode.multiply, shift: shift));
       // Faint laid lines, like good writing paper.
       final laid = Paint()..color = const Color(0x0A5A3C1E);
       for (var y = 5.0; y < size.height; y += 4) {
@@ -311,7 +311,7 @@ class Tape extends StatelessWidget {
   final Widget? child;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
+    final p = context.desk;
     return Transform.rotate(
       angle: angle,
       child: CustomPaint(
@@ -367,8 +367,8 @@ class StampText extends StatelessWidget {
   final int seed;
   @override
   Widget build(BuildContext context) {
-    final t = Text(text, style: context.roomType.stampT.copyWith(color: color));
-    final ink = RoomTextures.ink;
+    final t = Text(text, style: context.deskType.stampT.copyWith(color: color));
+    final ink = DeskTextures.ink;
     if (ink == null || context.rw.access.increaseContrast) return t;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
@@ -386,7 +386,7 @@ class DieCut extends StatelessWidget {
   final double edge, angle;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
+    final p = context.desk;
     final paper = p.night ? const Color(0xFFEDE4D3) : const Color(0xFFFFFCF6);
     Widget tinted(Color c, Offset o) => Transform.translate(
           offset: o,
@@ -420,7 +420,7 @@ class _RubberStampState extends State<RubberStamp> {
   bool down = false;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
+    final p = context.desk;
     final still = context.rw.access.reduceMotion;
     final release = SpringCurve(Motion.release);
     return Semantics(
@@ -480,7 +480,7 @@ class _StampPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-    if (RoomTextures.ink != null) canvas.drawRect(Offset.zero & size, RoomTextures.tile(RoomTextures.ink!, mode: BlendMode.dstIn, shift: const Offset(31, 17)));
+    if (DeskTextures.ink != null) canvas.drawRect(Offset.zero & size, DeskTextures.tile(DeskTextures.ink!, mode: BlendMode.dstIn, shift: const Offset(31, 17)));
     canvas.restore();
   }
 
@@ -493,12 +493,12 @@ class TornStrip extends StatelessWidget {
   const TornStrip({super.key, required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _StripPainter(context.room), child: child);
+  Widget build(BuildContext context) => CustomPaint(painter: _StripPainter(context.desk), child: child);
 }
 
 class _StripPainter extends CustomPainter {
   _StripPainter(this.p);
-  final RoomPalette p;
+  final DeskPalette p;
   @override
   void paint(Canvas canvas, Size s) {
     final path = Path()..moveTo(-4, -40);
@@ -511,11 +511,11 @@ class _StripPainter extends CustomPainter {
       ..color = p.shadow
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5));
     canvas.drawPath(path, Paint()..color = p.strip);
-    if (RoomTextures.tooth != null) {
+    if (DeskTextures.tooth != null) {
       canvas.save();
       canvas.clipPath(path);
       canvas.drawRect(Rect.fromLTWH(0, -40, s.width, s.height + 40),
-          RoomTextures.tile(RoomTextures.tooth!, opacity: p.night ? 0.35 : 0.75, mode: p.night ? BlendMode.screen : BlendMode.multiply));
+          DeskTextures.tile(DeskTextures.tooth!, opacity: p.night ? 0.35 : 0.75, mode: p.night ? BlendMode.screen : BlendMode.multiply));
       canvas.restore();
     }
   }
@@ -531,7 +531,7 @@ class PaperSlip extends StatelessWidget {
   final int seed;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
+    final p = context.desk;
     return CustomPaint(
       painter: _SlipPainter(p, seed),
       child: child,
@@ -541,7 +541,7 @@ class PaperSlip extends StatelessWidget {
 
 class _SlipPainter extends CustomPainter {
   _SlipPainter(this.p, this.seed);
-  final RoomPalette p;
+  final DeskPalette p;
   final int seed;
   @override
   void paint(Canvas canvas, Size size) {
@@ -564,15 +564,15 @@ class _SlipPainter extends CustomPainter {
 }
 
 /// The desk under everything: kraft board, the light falling on it, fibres, and one faint old coffee ring.
-class RoomBoard extends StatelessWidget {
-  const RoomBoard({super.key});
+class DeskBoard extends StatelessWidget {
+  const DeskBoard({super.key});
   @override
-  Widget build(BuildContext context) => RepaintBoundary(child: CustomPaint(painter: _BoardPainter(context.room, context.rw.access.increaseContrast), size: Size.infinite));
+  Widget build(BuildContext context) => RepaintBoundary(child: CustomPaint(painter: _BoardPainter(context.desk, context.rw.access.increaseContrast), size: Size.infinite));
 }
 
 class _BoardPainter extends CustomPainter {
   _BoardPainter(this.p, this.plain);
-  final RoomPalette p;
+  final DeskPalette p;
   final bool plain;
   @override
   void paint(Canvas canvas, Size size) {
@@ -583,18 +583,18 @@ class _BoardPainter extends CustomPainter {
     void light(Offset c, double r, Color col) => canvas.drawRect(rect, Paint()..shader = ui.Gradient.radial(c, r, [col, col.withValues(alpha: 0)]));
     light(Offset(size.width * 0.95, size.height * 0.08), big * 0.5, p.glow);
     light(Offset(size.width * 0.02, size.height * 0.72), big * 0.4, p.night ? const Color(0x1A000000) : const Color(0x1F96785A));
-    final board = RoomTextures.board;
+    final board = DeskTextures.board;
     if (board != null) {
       canvas.drawRect(
           rect,
           p.night
-              ? RoomTextures.tile(board, opacity: 0.25, mode: BlendMode.screen, filter: const ColorFilter.matrix([
+              ? DeskTextures.tile(board, opacity: 0.25, mode: BlendMode.screen, filter: const ColorFilter.matrix([
                   -0.6, 0, 0, 0, 150, //
                   0, -0.6, 0, 0, 130,
                   0, 0, -0.6, 0, 105,
                   0, 0, 0, 1, 0,
                 ]))
-              : RoomTextures.tile(board, opacity: 0.85, mode: BlendMode.multiply));
+              : DeskTextures.tile(board, opacity: 0.85, mode: BlendMode.multiply));
     }
     final ring = Offset(size.width * 0.13, size.height * 0.56);
     canvas.drawCircle(ring, 50, Paint()
@@ -637,8 +637,8 @@ class _PencilWritingState extends State<PencilWriting> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final t = context.roomType;
-    final p = context.room;
+    final t = context.deskType;
+    final p = context.desk;
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
       Text('writing', style: t.script.copyWith(color: p.pencil)),
       const SizedBox(width: 8),
@@ -717,7 +717,7 @@ class Polaroid extends StatelessWidget {
   final String initial;
   @override
   Widget build(BuildContext context) {
-    final p = context.room;
+    final p = context.desk;
     return Transform.rotate(
       angle: -4.5 * math.pi / 180,
       child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
@@ -732,7 +732,7 @@ class Polaroid extends StatelessWidget {
               decoration: const BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFC9A07C), Color(0xFF7D5A42)]),
               ),
-              child: Text(initial, style: context.roomType.name.copyWith(fontSize: 22, color: const Color(0xFFF6ECDC))),
+              child: Text(initial, style: context.deskType.name.copyWith(fontSize: 22, color: const Color(0xFFF6ECDC))),
             ),
           ),
         ),
