@@ -3,7 +3,7 @@
 # site and deploys it. Run on the Mac from the repo root:   tools/release.sh [--dry-run]
 #
 # Needs (all outside git; see SETUP.md):
-#   RW_SITE            the site address, e.g. https://rankwise.vercel.app
+#   RW_SITE            the site address, e.g. https://rankwiser.vercel.app
 #   RW_UPDATE_KEY      path to the Android update key (dart run tool/update_key.dart new <file>), kept offline
 #   RW_SPARKLE_PUB     Sparkle's public EdDSA key (printed by Sparkle's generate_keys; the private half is in the keychain)
 #   RW_SIGN_IDENTITY   the "Apple Development: ..." identity name from `security find-identity -p codesigning`
@@ -45,7 +45,7 @@ if [ $DRY = 0 ]; then
   [ -z "$(git status --porcelain)" ] || die "commit everything first"
   gh release view "v$VERSION" --repo $REPO >/dev/null 2>&1 && die "v$VERSION is already published; bump the patch version"
 else
-  RW_SITE=${RW_SITE:-https://rankwise.vercel.app}
+  RW_SITE=${RW_SITE:-https://rankwiser.vercel.app}
   if [ -z "${RW_UPDATE_KEY:-}" ]; then
     RW_UPDATE_KEY=$(mktemp -d)/dry.update-key
     (cd app && dart run tool/update_key.dart new "$RW_UPDATE_KEY" >/dev/null)

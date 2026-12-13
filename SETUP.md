@@ -60,12 +60,12 @@ The app talks to Firebase over REST, so `GoogleService-Info.plist` and `google-s
    ```bash
    cd site && npx vercel login && npx vercel link
    ```
-   When asked, make a new project named `rankwise`. Turn **off** Vercel Web Analytics and Speed Insights in the project settings. The site's address, usually `https://rankwise.vercel.app`, is `RW_SITE`.
+   When asked, make a new project named `rankwise`. Turn **off** Vercel Web Analytics and Speed Insights in the project settings. The site's address, usually `https://rankwiser.vercel.app`, is `RW_SITE`.
 
 ## 4. First release
 
 ```bash
-export RW_SITE=https://rankwise.vercel.app
+export RW_SITE=https://rankwiser.vercel.app
 export RW_UPDATE_KEY=~/rankwise-keys/android.update-key
 export RW_SPARKLE_PUB=<from step 2.4>
 export RW_SIGN_IDENTITY="Apple Development: <name> (<team>)"
