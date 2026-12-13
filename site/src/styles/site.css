@@ -58,10 +58,11 @@ p { margin: 0; text-wrap: pretty; }
   transition-duration: var(--dur-press); transition-timing-function: linear; }
 .key-m { --h: var(--keycap-m-h); --l: var(--keycap-m-lip); --r: var(--keycap-m-r); padding: 0 18px; font-size: 15px; }
 .key-s { --h: var(--keycap-s-h); --l: var(--keycap-s-lip); --r: var(--keycap-s-r); padding: 0 12px; font-size: 13px; }
-.key-mint { --face: var(--mint500); --lip: var(--mint700); --label: var(--ink); }
+/* The second button is paper with an ink label: one cloth button per row, as in the app. */
+.key-mint { --face: var(--card); --lip: var(--rule); --label: var(--ink); outline-color: transparent; }
 .key-marigold { --face: var(--marigold500); --lip: var(--marigold700); --label: var(--ink); }
 .key-paper { --face: var(--card); --lip: var(--rule); --label: var(--ink); outline-color: transparent; }
-@media (prefers-color-scheme: dark) { .key-mint, .key-marigold { --label: #1B2240; } }
+@media (prefers-color-scheme: dark) { .key-marigold { --label: #1B2240; } }
 .key-sub { font: italic 400 12px/1 Caslon, serif; opacity: .85; margin-top: 4px; }
 .key-l:has(.key-sub) { padding-block: 8px; }
 
