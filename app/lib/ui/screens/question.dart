@@ -346,7 +346,7 @@ class QuestionViewState extends State<QuestionView> {
           for (var i = 0; i < opts.choices.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _OptionTile(
+              child: OptionTile(
                 key: ValueKey('option-$i'),
                 letter: 'ABCD'[i],
                 text: opts.choices[i],
@@ -435,8 +435,8 @@ class QuestionViewState extends State<QuestionView> {
 
 String _mmss(Duration d) => '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({super.key, required this.letter, required this.text, required this.selected, this.state, this.onTap});
+class OptionTile extends StatelessWidget {
+  const OptionTile({super.key, required this.letter, required this.text, required this.selected, this.state, this.onTap});
   final String letter, text;
   final bool selected;
   final bool? state; // true: the correct option after checking; false: the chosen wrong option

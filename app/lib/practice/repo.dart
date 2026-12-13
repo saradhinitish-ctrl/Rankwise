@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'analytics.dart';
 import 'content.dart';
 import 'db.dart';
+import 'mock.dart';
 import 'progress.dart';
 
 class UnitStats {
@@ -135,4 +136,25 @@ class PracticeRepo {
   }
 
   Future<Set<String>> attemptedIds() async => (await db.select(db.attempts).get()).map((a) => a.questionId).toSet();
+
+  /// Saves a submitted mock and records each answered question as an attempt, so chapter stats include mock work.
+  Future<void> saveMock(MockPaper paper, MockResult r, {required DateTime started}) async {
+    final t = now();
+    await db.into(db.mockResults).insert(MockResultsCompanion.insert(
+        mockId: paper.id, startedAt: started.millisecondsSinceEpoch, finishedAt: t.millisecondsSinceEpoch,
+        score: r.score, maxScore: r.maxScore, detail: r.toJson()));
+    final qs = paper.questions;
+    for (var i = 0; i < qs.length; i++) {
+      final a = r.perQuestion[i].answer;
+      if (a == null || a.trim().isEmpty) continue;
+      await db.into(db.attempts).insert(AttemptsCompanion.insert(
+          questionId: qs[i].id, unitId: qs[i].unit, correct: answerIsCorrect(qs[i], a), timeMs: r.perQuestion[i].timeMs,
+          at: t.millisecondsSinceEpoch, mode: 'mock', answer: Value(a)));
+    }
+    revision++;
+  }
+
+  /// Submitted mocks, newest first.
+  Future<List<MockRecord>> mockHistory() async =>
+      (db.select(db.mockResults)..orderBy([(m) => OrderingTerm.desc(m.finishedAt)])).get();
 }

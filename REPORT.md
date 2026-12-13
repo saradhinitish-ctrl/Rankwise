@@ -33,3 +33,11 @@
 - **Device-bound key**: a random 32-byte key in the Keychain/Keystore (flutter_secure_storage), not a Secure Enclave key; that needs a native channel (left for the Mac build). It's still mixed into every PIN stretch.
 - **Quick hide and auto-lock**: Esc twice within 0.4 s, ⌘., the timer icon, app hidden, paused or inactive (default "Hide when I switch apps"), and 2 minutes idle. Each one zeroes the key in memory and removes the private view. Practice stays mounted underneath, so the question returns exactly as it was. The <100 ms measurement needs the Mac.
 - **Leak to fix before release**: some string literals in the vault code still use neutral-but-revealing words (Keychain item names such as `roomPrefs` in `WipeCoordinator.roomSecretKeys`). They get renamed in the leak pass (phase 15 / 7.1 strings test).
+
+## Phase 2c: mocks
+
+- **Bank size**: 315 original questions, not the 1,000 target (no PYQs imported: that needs NTA PDFs and is phase 11 of the cut plan). The 3 JEE papers draw from 47–75 MCQs per subject, so they overlap where the bank has fewer than 60 MCQs (maths). No paper repeats a question internally.
+- **BITSAT split**: 40 physics, 45 chemistry, 45 maths (130). The real paper also has English Proficiency and Logical Reasoning, which are on the spec's cut list. The 12 bonus questions for finishing early are not built yet.
+- **Percentile**: NTA publishes each candidate's percentile, not a score table. The estimate interpolates the widely reported score-to-percentile points from the 2025 sessions. Rank = (100 − percentile) % of 14 lakh. It is shown labelled "estimate".
+- **Mocks and the entry gesture**: the CBT screen has no Check button, so ⌥Return and hold do nothing there. Entry stays on practice questions (7.1 says "a numerical-answer question"; practice questions satisfy that).
+- **Determinism fix**: the CBT timer takes an injectable clock, so the goldens don't depend on wall time.

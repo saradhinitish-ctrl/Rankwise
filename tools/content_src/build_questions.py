@@ -4,6 +4,7 @@ import sympy as sp
 sys.path.insert(0, os.path.dirname(__file__))
 import questions_physics_maths as pm
 import questions_chemistry as ch  # shares pm.Q registry
+import questions_batch2_physics, questions_batch2_chem, questions_batch2_math  # noqa: F401
 x, g = sp.symbols('x g')
 NS = {k: getattr(sp, k) for k in ['sqrt','sin','cos','tan','pi','log','exp','integrate','Rational','factorial','binomial','atan','asin','acos']}
 NS.update(x=x, g=10, e=sp.E, abs=abs, Abs=sp.Abs, round=round, min=min, max=max, atan2=sp.atan2)

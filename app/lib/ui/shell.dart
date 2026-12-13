@@ -12,7 +12,9 @@ import 'screens/formula_sheets.dart';
 import 'screens/placeholder.dart';
 import 'screens/question.dart';
 import 'screens/settings.dart';
+import 'screens/tests.dart';
 import 'screens/today.dart';
+import '../practice/mock.dart';
 import 'theme.dart';
 import 'widgets/keycap.dart';
 import 'widgets/marks.dart';
@@ -64,6 +66,7 @@ class PracticeShellState extends State<PracticeShell> {
   bool designSheet = false;
   late int dailyGoal = widget.progress.dailyGoal;
   late ProgressSnapshot progress = widget.progress;
+  late final MockLibrary mocks = MockLibrary(widget.content);
 
   /// The question run in progress, shown in place of the section until it is closed.
   Widget? session;
@@ -103,7 +106,35 @@ class PracticeShellState extends State<PracticeShell> {
     });
   }
 
+  /// A mock takes the whole window (no sidebar) until it is submitted.
+  bool inMock = false;
+
+  void startMock(MockPaper paper) {
+    setState(() {
+      inMock = true;
+      sessionKey = 'mock-${paper.id}-${DateTime.now().microsecondsSinceEpoch}';
+      session = CbtScreen(
+        paper: paper,
+        clock: widget.now == null ? null : () => widget.now!,
+        onSubmit: (a, started) async {
+          final r = a.score();
+          await widget.repo?.saveMock(paper, r, started: started);
+          showResult(paper, r);
+        },
+      );
+    });
+  }
+
+  void showResult(MockPaper paper, MockResult r) {
+    setState(() {
+      inMock = false;
+      sessionKey = 'result-${paper.id}-${DateTime.now().microsecondsSinceEpoch}';
+      session = MockResultScreen(paper: paper, result: r, onDone: closeSession);
+    });
+  }
+
   void closeSession() {
+    inMock = false;
     setState(() => session = null);
     _refresh();
   }
@@ -122,6 +153,7 @@ class PracticeShellState extends State<PracticeShell> {
 
   Widget _body() {
     if (designSheet) return const DesignSheet();
+    if (session != null && (inMock || sessionKey!.startsWith('result-'))) return KeyedSubtree(key: ValueKey(sessionKey), child: session!);
     if (session != null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
@@ -151,8 +183,12 @@ class PracticeShellState extends State<PracticeShell> {
       Section.formulas => FormulaSheetsScreen(content: widget.content),
       Section.practice => const SectionEmpty(title: 'Practice', emptyTitle: 'Pick a chapter to practise',
           line: 'Filter by subject, chapter, difficulty and type, or start today\'s set from Today.'),
-      Section.tests => const SectionEmpty(title: 'Tests', emptyTitle: 'No tests taken yet',
-          line: 'Full JEE Main and BITSAT mocks with the real timing and marking.'),
+      Section.tests => TestsScreen(
+          library: mocks,
+          repo: widget.repo,
+          onStart: startMock,
+          onOpenResult: (paper, rec) => showResult(paper, MockResult.fromDetail(paper, rec.detail)),
+        ),
       Section.bookmarks => const SectionEmpty(title: 'Bookmarks', emptyTitle: 'No bookmarks yet',
           line: 'Bookmark a question while you practise and it waits for you here.'),
       Section.stats => const SectionEmpty(title: 'Stats', emptyTitle: 'Stats start with your first question',
@@ -172,6 +208,7 @@ class PracticeShellState extends State<PracticeShell> {
 
   void _go(Section s) {
     setState(() {
+      inMock = false;
       section = s;
       designSheet = false;
       session = null;
@@ -184,6 +221,7 @@ class PracticeShellState extends State<PracticeShell> {
     final rw = context.rw;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 720;
+      if (inMock) return Paper(child: _body());
       final body = Paper(child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
       if (wide) {
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

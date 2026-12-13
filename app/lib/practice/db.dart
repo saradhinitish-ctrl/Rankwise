@@ -44,6 +44,7 @@ class Settings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+@DataClassName('MockRecord')
 class MockResults extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get mockId => text()();

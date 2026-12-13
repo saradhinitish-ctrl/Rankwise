@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rankwise/practice/mock.dart';
+import 'package:rankwise/practice/check.dart';
 import 'package:rankwise/ui/app.dart';
 import 'package:rankwise/ui/screens/design_sheet.dart';
 import 'package:rankwise/ui/shell.dart';
@@ -95,5 +97,44 @@ void main() {
   testWidgets('formula sheets night', (tester) async {
     await shot(tester, const Size(1280, 860),
         RankwiseApp(content: loadContent(), appearance: Appearance.night, now: now, initial: Section.formulas), 'formulas_night');
+  });
+
+  testWidgets('tests day', (tester) async {
+    await shot(tester, const Size(1280, 860),
+        RankwiseApp(content: loadContent(), appearance: Appearance.day, now: now, initial: Section.tests), 'tests_day');
+  });
+
+  testWidgets('mock CBT day, mid-test', (tester) async {
+    final c = loadContent();
+    await mount(tester, const Size(1440, 900), RankwiseApp(content: c, appearance: Appearance.day, now: now, initial: Section.tests));
+    final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
+    shell.startMock(shell.mocks.papers.first);
+    await tester.pump(const Duration(milliseconds: 300));
+    // A realistic palette: answered, marked, answered-and-marked, skipped.
+    for (var i = 0; i < 7; i++) {
+      final q = shell.mocks.papers.first.questions[i];
+      if (i != 3 && i != 5) await tester.tap(find.byKey(ValueKey('mock-option-${(q.options!.correct + i) % 4}')));
+      await tester.pump();
+      await tester.tap(find.byKey(ValueKey(i == 2 || i == 5 ? 'mark-next' : 'save-next')));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.tap(find.byKey(const ValueKey('mock-option-2')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/mock_cbt_day.png'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('mock result night', (tester) async {
+    final c = loadContent();
+    await mount(tester, const Size(1280, 860), RankwiseApp(content: c, appearance: Appearance.night, now: now, initial: Section.tests));
+    final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
+    final paper = shell.mocks.papers.first;
+    final answers = [
+      for (var i = 0; i < paper.questions.length; i++)
+        i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer! * (i % 3 == 0 ? 2 : 1)) : '${(paper.questions[i].options!.correct + (i % 4 == 3 ? 1 : 0)) % 4}')
+    ];
+    shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 60000 + (i * 7919) % 120000]));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/mock_result_night.png'));
   });
 }

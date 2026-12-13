@@ -1257,7 +1257,7 @@ class SettingsCompanion extends UpdateCompanion<Setting> {
 }
 
 class $MockResultsTable extends MockResults
-    with TableInfo<$MockResultsTable, MockResult> {
+    with TableInfo<$MockResultsTable, MockRecord> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1352,7 +1352,7 @@ class $MockResultsTable extends MockResults
   static const String $name = 'mock_results';
   @override
   VerificationContext validateIntegrity(
-    Insertable<MockResult> instance, {
+    Insertable<MockRecord> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -1414,9 +1414,9 @@ class $MockResultsTable extends MockResults
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  MockResult map(Map<String, dynamic> data, {String? tablePrefix}) {
+  MockRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return MockResult(
+    return MockRecord(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
@@ -1454,7 +1454,7 @@ class $MockResultsTable extends MockResults
   }
 }
 
-class MockResult extends DataClass implements Insertable<MockResult> {
+class MockRecord extends DataClass implements Insertable<MockRecord> {
   final int id;
   final String mockId;
   final int startedAt;
@@ -1462,7 +1462,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
   final int score;
   final int maxScore;
   final String detail;
-  const MockResult({
+  const MockRecord({
     required this.id,
     required this.mockId,
     required this.startedAt,
@@ -1496,12 +1496,12 @@ class MockResult extends DataClass implements Insertable<MockResult> {
     );
   }
 
-  factory MockResult.fromJson(
+  factory MockRecord.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return MockResult(
+    return MockRecord(
       id: serializer.fromJson<int>(json['id']),
       mockId: serializer.fromJson<String>(json['mockId']),
       startedAt: serializer.fromJson<int>(json['startedAt']),
@@ -1525,7 +1525,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
     };
   }
 
-  MockResult copyWith({
+  MockRecord copyWith({
     int? id,
     String? mockId,
     int? startedAt,
@@ -1533,7 +1533,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
     int? score,
     int? maxScore,
     String? detail,
-  }) => MockResult(
+  }) => MockRecord(
     id: id ?? this.id,
     mockId: mockId ?? this.mockId,
     startedAt: startedAt ?? this.startedAt,
@@ -1542,8 +1542,8 @@ class MockResult extends DataClass implements Insertable<MockResult> {
     maxScore: maxScore ?? this.maxScore,
     detail: detail ?? this.detail,
   );
-  MockResult copyWithCompanion(MockResultsCompanion data) {
-    return MockResult(
+  MockRecord copyWithCompanion(MockResultsCompanion data) {
+    return MockRecord(
       id: data.id.present ? data.id.value : this.id,
       mockId: data.mockId.present ? data.mockId.value : this.mockId,
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
@@ -1558,7 +1558,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
 
   @override
   String toString() {
-    return (StringBuffer('MockResult(')
+    return (StringBuffer('MockRecord(')
           ..write('id: $id, ')
           ..write('mockId: $mockId, ')
           ..write('startedAt: $startedAt, ')
@@ -1576,7 +1576,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is MockResult &&
+      (other is MockRecord &&
           other.id == this.id &&
           other.mockId == this.mockId &&
           other.startedAt == this.startedAt &&
@@ -1586,7 +1586,7 @@ class MockResult extends DataClass implements Insertable<MockResult> {
           other.detail == this.detail);
 }
 
-class MockResultsCompanion extends UpdateCompanion<MockResult> {
+class MockResultsCompanion extends UpdateCompanion<MockRecord> {
   final Value<int> id;
   final Value<String> mockId;
   final Value<int> startedAt;
@@ -1617,7 +1617,7 @@ class MockResultsCompanion extends UpdateCompanion<MockResult> {
        score = Value(score),
        maxScore = Value(maxScore),
        detail = Value(detail);
-  static Insertable<MockResult> custom({
+  static Insertable<MockRecord> custom({
     Expression<int>? id,
     Expression<String>? mockId,
     Expression<int>? startedAt,
@@ -2606,17 +2606,17 @@ class $$MockResultsTableTableManager
         RootTableManager<
           _$PracticeDb,
           $MockResultsTable,
-          MockResult,
+          MockRecord,
           $$MockResultsTableFilterComposer,
           $$MockResultsTableOrderingComposer,
           $$MockResultsTableAnnotationComposer,
           $$MockResultsTableCreateCompanionBuilder,
           $$MockResultsTableUpdateCompanionBuilder,
           (
-            MockResult,
-            BaseReferences<_$PracticeDb, $MockResultsTable, MockResult>,
+            MockRecord,
+            BaseReferences<_$PracticeDb, $MockResultsTable, MockRecord>,
           ),
-          MockResult,
+          MockRecord,
           PrefetchHooks Function()
         > {
   $$MockResultsTableTableManager(_$PracticeDb db, $MockResultsTable table)
@@ -2669,8 +2669,8 @@ class $$MockResultsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$MockResultsTable, MockResult>(table),
-                  BaseReferences<_$PracticeDb, $MockResultsTable, MockResult>(
+                  e.readTable<$MockResultsTable, MockRecord>(table),
+                  BaseReferences<_$PracticeDb, $MockResultsTable, MockRecord>(
                     db,
                     table,
                     e,
@@ -2687,14 +2687,14 @@ typedef $$MockResultsTableProcessedTableManager =
     ProcessedTableManager<
       _$PracticeDb,
       $MockResultsTable,
-      MockResult,
+      MockRecord,
       $$MockResultsTableFilterComposer,
       $$MockResultsTableOrderingComposer,
       $$MockResultsTableAnnotationComposer,
       $$MockResultsTableCreateCompanionBuilder,
       $$MockResultsTableUpdateCompanionBuilder,
-      (MockResult, BaseReferences<_$PracticeDb, $MockResultsTable, MockResult>),
-      MockResult,
+      (MockRecord, BaseReferences<_$PracticeDb, $MockResultsTable, MockRecord>),
+      MockRecord,
       PrefetchHooks Function()
     >;
 
