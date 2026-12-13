@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Puts one built file on the website: site/public/dl/<name>, and its URL and size in release.json.
+# Usage: publish-file.sh mac|android <file>. Each build job calls it, so neither waits for the other.
+set -euo pipefail
+kind=$1; src=$2
+VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
+ext=$([ "$kind" = mac ] && echo dmg || echo apk)
+name="Rankwise-$VERSION.$ext"
+cp "$src" "$RUNNER_TEMP/$name"
+git config user.name kira; git config user.email build@local
+for i in 1 2 3 4 5; do
+  git fetch -q origin main && git checkout -q -B pub origin/main
+  mkdir -p site/public/dl
+  rm -f site/public/dl/Rankwise-*."$ext"
+  cp "$RUNNER_TEMP/$name" "site/public/dl/$name"
+  python3 - "$kind" "$VERSION" "$name" <<'PY'
+import json, os, sys
+kind, v, name = sys.argv[1:]
+p = 'site/src/data/release.json'
+r = json.load(open(p))
+r['version'] = v
+r[kind] = {'url': f'/dl/{name}', 'bytes': os.path.getsize(f'site/public/dl/{name}')}
+json.dump(r, open(p, 'w'), indent=2); open(p, 'a').write('\n')
+PY
+  git add -A site/public/dl site/src/data/release.json
+  git commit -qm "Downloads for $VERSION: $kind (GitHub Actions run $GITHUB_RUN_ID)"
+  git push -q origin HEAD:main && { echo "published $name"; exit 0; }
+  sleep $((i * 4))
+done
+echo "could not push $name to main"; exit 1

@@ -59,8 +59,10 @@ jobs:
           cd app
           flutter pub get 2>&1 | tee -a ../build-android.log
           flutter build apk --release --dart-define=RW_SITE=$RW_SITE 2>&1 | tee -a ../build-android.log
-      - uses: actions/upload-artifact@v4
-        with: { name: apk, path: app/build/app/outputs/flutter-apk/app-release.apk, retention-days: 7 }
+      - name: Put the APK on the website
+        run: |
+          set -o pipefail
+          bash .github/publish-file.sh android app/build/app/outputs/flutter-apk/app-release.apk 2>&1 | tee -a build-android.log
       - name: Log on failure
         if: failure()
         run: |
@@ -99,9 +101,12 @@ jobs:
           hdiutil create -volname Rankwise -srcfolder stage -ov -format UDZO "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
           ls -la "Rankwise-$VERSION.dmg" | tee -a build-mac.log
           echo "== DMG step done" >> build-mac.log
-      - id: upload
-        uses: actions/upload-artifact@v4
-        with: { name: dmg, path: 'Rankwise-*.dmg', retention-days: 7 }
+      - name: Put the DMG on the website
+        id: upload
+        run: |
+          set -o pipefail
+          VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
+          bash .github/publish-file.sh mac "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
       - name: Log on failure
         if: failure()
         run: |
@@ -109,34 +114,3 @@ jobs:
           echo "failed in run ${{ github.run_id }}, job mac; runner $(sw_vers -productVersion 2>/dev/null) xcode $(xcodebuild -version 2>/dev/null | head -1)" >> build-mac.log
           bash .github/push-log.sh mac build-mac.log
 
-  publish:
-    needs: [android, mac]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: main }
-      - uses: actions/download-artifact@v4
-        with: { path: out }
-      - name: Put the files on the website
-        run: |
-          set -euo pipefail
-          VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
-          DMG=Rankwise-$VERSION.dmg; APK=Rankwise-$VERSION.apk
-          rm -rf site/public/dl && mkdir -p site/public/dl
-          cp out/dmg/$DMG site/public/dl/$DMG
-          cp out/apk/app-release.apk site/public/dl/$APK
-          ls -la site/public/dl
-          python3 - "$VERSION" "$DMG" "$APK" <<'PY'
-          import json, os, sys
-          v, dmg, apk = sys.argv[1:]
-          p = 'site/src/data/release.json'
-          r = json.load(open(p))
-          r.update(version=v, mac={'url': f'/dl/{dmg}', 'bytes': os.path.getsize(f'site/public/dl/{dmg}')},
-                   android={'url': f'/dl/{apk}', 'bytes': os.path.getsize(f'site/public/dl/{apk}')})
-          json.dump(r, open(p, 'w'), indent=2); open(p, 'a').write('\n')
-          PY
-          git config user.name kira; git config user.email build@local
-          git add site/public/dl site/src/data/release.json
-          git commit -m "Downloads for $VERSION (built by GitHub Actions run ${{ github.run_id }})"
-          # The checkout is the run's commit, not the branch, and main may have moved since: land on top of it.
-          for i in 1 2 3; do git fetch origin main && git rebase origin/main && git push origin HEAD:main && break; sleep 5; done
