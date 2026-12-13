@@ -11,6 +11,12 @@ Do them on your Mac, in the `rankwise` folder.
 3. Authentication: Get started, then Sign-in method, then Anonymous, then Enable.
 4. Realtime Database: Create database, location `asia-southeast1`, start in **locked mode**.
 5. Project settings, then General. Copy the **Web API key**. From the Realtime Database page, copy the database URL, which looks like `https://rankwise-sync-default-rtdb.asia-southeast1.firebasedatabase.app`.
+   **Browser only (no Terminal), for the builds GitHub makes:**
+   - Rules: in Realtime Database, open the **Rules** tab, delete what is there, paste the whole of `shared/firebase/database.rules.json` (open it on github.com, then the copy button) and click **Publish**.
+   - Config: on github.com, open the repository, then **Settings → Secrets and variables → Actions → New repository secret**. Name: `FIREBASE_CONFIG`. Value: `{ "apiKey": "<web api key>", "databaseUrl": "<database url>" }`. Save. Never paste it into a chat.
+   - Rebuild: open the **Actions** tab, choose **build**, then **Run workflow**. About 20 minutes later the new Mac and Android files are on the site, and those copies can connect to each other.
+
+   Steps 6 and 7 below do the same from a Mac's Terminal, for `tools/release.sh`.
 6. Make `app/config/firebase.local.json` with those two values:
    ```json
    { "apiKey": "<web api key>", "databaseUrl": "<database url>" }
