@@ -7,6 +7,6 @@ echo "== tokens =="; python3 tools/gen_tokens.py >/dev/null; git diff --quiet --
 echo "== contrast =="; python3 tools/contrast.py | grep -c '^ok' ; python3 tools/contrast.py >/dev/null
 echo "== grain =="; python3 tools/make_grain.py >/dev/null
 if [ -d app/test ] && ls app/test/*.dart >/dev/null 2>&1; then echo "== vectors (independent python check) =="; python3 tools/check_vectors.py | grep -c "^ok"; python3 tools/check_vectors.py >/dev/null; echo "== dart analyze =="; (cd app && flutter analyze --no-pub); echo "== dart tests =="; (cd app && flutter test); fi
-if [ -d shared/firebase/tests ] && [ -f shared/firebase/package.json ]; then echo "== rules tests =="; (cd shared/firebase && npm test --silent); fi
+if [ -d shared/firebase/tests ] && [ -f shared/firebase/package.json ]; then echo "== rules tests =="; (cd shared/firebase && npm test --silent); echo "== sync tests (emulators, 10,002 messages) =="; (cd shared/firebase && npm run test:sync --silent); fi
 if [ -f tools/verify_questions.py ]; then echo "== questions =="; python3 tools/verify_questions.py; fi
 echo "ALL CHECKS PASSED"

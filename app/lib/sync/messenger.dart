@@ -1,0 +1,145 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import '../crypto/bundle.dart';
+import '../crypto/bytes.dart';
+import '../crypto/identity.dart';
+import '../crypto/primitives.dart';
+import '../crypto/session.dart';
+import 'rtdb.dart';
+import 'store.dart';
+
+/// A device we exchange bundles with: its Firebase uid (mailbox name), device id and X25519 public key.
+class Peer {
+  const Peer({required this.uid, required this.deviceId, required this.agreePublic});
+  final String uid, deviceId;
+  final Uint8List agreePublic;
+}
+
+/// Counters the Health page reads (24). Codes only, never content.
+class SyncStats {
+  int sent = 0, received = 0, duplicates = 0, decryptFailures = 0, deleted = 0, events = 0, drainErrors = 0;
+  String? lastError;
+  DateTime? lastEventAt, lastDrainAt;
+}
+
+/// Mailbox delivery (9.4): one multi-path write per bundle puts it into every recipient mailbox; each device listens
+/// only to its own mailbox, writes what it gets into the local store in order, then deletes the delivered children.
+class Messenger {
+  Messenger({required this.db, required this.pid, required this.selfUid, required this.keys, required this.peers, required this.store, DateTime Function()? clock})
+      : _now = clock ?? DateTime.now;
+
+  final Rtdb db;
+  final String pid, selfUid;
+  final DeviceKeys keys;
+  final List<Peer> peers;
+  final MessageStore store;
+  final DateTime Function() _now;
+  final SyncStats stats = SyncStats();
+
+  final Map<String, SendChain> _tx = {};
+  final Map<String, RecvChain> _rx = {};
+  final Set<String> _seen = {};
+  final Set<String> _toDelete = {};
+  StreamSubscription<dynamic>? _sub;
+  Future<void> _queue = Future.value();
+  int _idx = 0;
+  void Function(Msg)? onMessage;
+
+  Future<SendChain> _sendChain(Peer p) async => _tx[p.deviceId] ??= await SendChain.start(await _root(keys.deviceId, p.deviceId, p.agreePublic));
+  Future<RecvChain> _recvChain(String senderDevice, Uint8List senderAgree) async => _rx[senderDevice] ??= await RecvChain.start(await _root(senderDevice, keys.deviceId, senderAgree));
+
+  Future<Uint8List> _root(String sender, String recipient, List<int> theirAgree) async =>
+      pairRoot(staticShared: await Prim.xShared(keys.agreement, theirAgree), pid: pid, sender: sender, recipient: recipient);
+
+  /// Sends several texts as one bundle to every peer. Returns the local copies (optimistic, shown immediately).
+  Future<List<Msg>> send(List<String> texts) async {
+    final ts = _now().millisecondsSinceEpoch;
+    final msgs = [for (final t in texts) Msg(id: '${keys.deviceId}-${ts.toRadixString(36)}-${_idx.toRadixString(36)}-${Rtdb.pushId().substring(8)}', sender: keys.deviceId, ts: ts, idx: _idx++, text: t)];
+    for (final m in msgs) {
+      store.insert(m);
+    }
+    final records = utf8.encode(jsonEncode([for (final m in msgs) m.toJson()]));
+    final writes = <String, Object?>{};
+    for (final p in peers) {
+      final chain = await _sendChain(p);
+      final k = await chain.next();
+      final env = await Bundle.seal(messageKey: k.key, seq: k.seq, pid: pid, sender: keys.deviceId, recipient: p.deviceId, records: records);
+      writes['p/$pid/m/${p.uid}/${Rtdb.pushId()}'] = {'b': base64.encode(lp([utf8.encode(keys.deviceId), env])), 't': serverTimestamp};
+    }
+    await db.multi(writes);
+    stats.sent += msgs.length;
+    return msgs;
+  }
+
+  /// Start listening on this device's mailbox only (never on history, 18.2).
+  void start() {
+    _sub = db.stream('p/$pid/m/$selfUid').listen((tree) {
+      stats.events++;
+      stats.lastEventAt = DateTime.now();
+      _queue = _queue.then((_) => _drain(tree)).catchError((Object e) {
+        stats.drainErrors++;
+        stats.lastError = e.toString();
+      });
+    });
+  }
+
+  Future<void> stop() async {
+    await _sub?.cancel();
+    await _queue;
+  }
+
+  /// Wait until the mailbox has been drained at least once and holds nothing we know of.
+  Future<void> flush() => _queue;
+
+  Future<void> _drain(dynamic tree) async {
+    stats.lastDrainAt = DateTime.now();
+    if (tree is! Map) return;
+    await _deletePending();
+    final keysSorted = tree.keys.cast<String>().where((k) => !_seen.contains(k)).toList()..sort();
+    if (keysSorted.isEmpty) return;
+    final processed = <String>[];
+    final fresh = <Msg>[];
+    for (final k in keysSorted) {
+      final rec = tree[k];
+      try {
+        final f = unlp(base64.decode((rec as Map)['b'] as String));
+        final senderDevice = utf8.decode(f[0]);
+        final peer = peers.firstWhere((p) => p.deviceId == senderDevice);
+        final env = f[1];
+        final chain = await _recvChain(senderDevice, peer.agreePublic);
+        final key = await chain.keyFor(Bundle.seqOf(env), _now());
+        final plain = await Bundle.open(messageKey: key, envelope: env, pid: pid, sender: senderDevice, recipient: keys.deviceId);
+        for (final j in jsonDecode(utf8.decode(plain)) as List) {
+          final m = Msg.fromJson(j as Map<String, dynamic>);
+          if (store.insert(m)) {
+            fresh.add(m);
+            stats.received++;
+          } else {
+            stats.duplicates++;
+          }
+        }
+      } catch (_) {
+        // A bundle we can never read (DEC-003) or a replay: counted, then removed so the mailbox cannot jam.
+        stats.decryptFailures++;
+      }
+      processed.add(k);
+    }
+    // Local store is written first, then the delivered children are deleted in one multi-path write (9.4).
+    _seen.addAll(processed);
+    _toDelete.addAll(processed);
+    for (final m in fresh) {
+      onMessage?.call(m);
+    }
+    await _deletePending();
+  }
+
+  /// A failed delete is retried on the next event; the bundle is already stored and remembered, so it is never re-applied.
+  Future<void> _deletePending() async {
+    if (_toDelete.isEmpty) return;
+    final batch = _toDelete.toList();
+    await db.multi({for (final k in batch) 'p/$pid/m/$selfUid/$k': null});
+    _toDelete.removeAll(batch);
+    stats.deleted += batch.length;
+  }
+}

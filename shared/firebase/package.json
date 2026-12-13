@@ -2,6 +2,13 @@
   "name": "rankwise-firebase-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "firebase emulators:exec --only database --project demo-rankwise \"node --test\"" },
-  "devDependencies": { "@firebase/rules-unit-testing": "^4.0.1", "firebase": "^11.0.0", "firebase-tools": "^14.0.0" }
+  "scripts": {
+    "test": "firebase emulators:exec --only database --project demo-rankwise \"node --test\"",
+    "test:sync": "firebase emulators:exec --only auth,database --project demo-rankwise \"cd ../../app && flutter test test/sync_emulator_test.dart\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  }
 }
