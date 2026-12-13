@@ -238,3 +238,16 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - **APK signing.** Without the `ANDROID_KEYSTORE_B64` secret, the APK carries the build machine's debug key, which changes with each build. Android then refuses to install a later build over this one, so Kira must uninstall first. Adding the release key as a secret fixes this for good.
 - **Android ID.** `build.gradle.kts` had the Kotlin escape for the `in` package (`` `in`.rankwise.practice ``) inside its namespace and applicationId strings. Gradle rejected it on the first real build. The strings are now plain `in.rankwise.practice`; the Kotlin source keeps its escaped `package` line.
 - **Fonts and symbols.** IM Fell has no −, → or ← glyphs (they drew as boxes in Settings). Every text style now falls back to Caslon, then JetBrains Mono, then the system emoji font.
+- **Getting the cloud builds through (runs 49167974308 to 49170927060).** Four fixes, none of which touch a test:
+  - Mac: `Flutter-Debug.xcconfig` and `Flutter-Release.xcconfig` now include the Pods xcconfig. Without it Xcode couldn't resolve Sparkle's CocoaPods file lists. The Flutter plugins themselves build as Swift packages; Sparkle stays on CocoaPods until it moves to SPM.
+  - Android: `compileSdk = 37`. `flutter_local_notifications` and `androidx.core` 1.19 require it. `minSdk` (29) and `targetSdk` are unchanged.
+  - Android: the job runs on Java 21, because the current Android lint crashes on 17 (`List.removeLast`).
+  - Artifacts: `actions/upload-artifact` fails in this repository, so there is no separate publish job. Each build job commits its own file with `.github/publish-file.sh`.
+- **Results:**
+
+  | File | Size | Run |
+  |---|---|---|
+  | `Rankwise-1.4.2.dmg` | 33.7 MB | 49170927060 |
+  | `Rankwise-1.4.2.apk` (arm64, armv7 and x86_64 in one file) | 69.7 MB | 49170927060 |
+
+  Both are under the 100 MB limit. The DMG has a valid UDIF trailer, and the APK has a v2/v3 signature block. Neither has been run on a real device yet; that is Kira's step.
