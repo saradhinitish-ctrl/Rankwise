@@ -1,3 +1,8 @@
 # Report (measure-and-report items, deviations)
 
 - Build environment: Linux cloud container, no Xcode, no Mac, no Android SDK. Phases needing them are built as code and tested here only where the test can run headless (Dart VM / Flutter test / Firebase emulator).
+- Argon2id (64 MB, 3 iterations, 1 lane), pure Dart `cryptography` package on this Linux VM: wrap+unwrap together take about 1.7 s, so one PIN check is roughly 0.9 s here. Re-measure on the MacBook Neo; if the entry gesture feels slower than a normal answer check, the 5 ms timing rule in 7.2a (wrong attempt 1 vs 6) must be met by fixed-delay padding of the result animation, not by weakening Argon2.
+- Deviation, bundles: spec says zstd level 3; no maintained pure-Dart zstd package exists, so bundles use zlib (dart:io) level 6 and padding to 64 bytes. Format has a version byte; zstd can replace it in a later version.
+- Deviation, pair root: spec writes HKDF(X25519(A,B), "rankwise-pair-v1"||pid). X25519 static-static is symmetric, so direction would not be separated; sender and recipient device ids are added to the HKDF info so A->B and B->A chains differ.
+- Deviation, security rules: spec 9.3 says a device certificate is deletable only by its owner or a wipe, but 27.9 (Remove and erase) needs another member device to delete it. Rules allow any member to delete a cert. Cost: the partner's device can also remove yours. Signed revocations are checked by clients, not by rules.
+- Rules cannot verify signatures, so the two-person lock uses /p/{pid}/R/{a|b} (root ids, write-once); a certificate must carry one of the two registered root ids, and the third root is refused. Tested.
