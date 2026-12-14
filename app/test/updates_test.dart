@@ -225,6 +225,9 @@ void main() {
     await tester.runAsync(() => u.run());
     await tester.pump();
     expect(find.text('Rankwise 1.4.3 is ready'), findsOneWidget);
+    final card = tester.getRect(find.byKey(const ValueKey('update-banner')));
+    expect(card.top, lessThan(40));
+    expect(card.center.dx, closeTo(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2, 1));
     await tester.tap(find.byKey(const ValueKey('update-go')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();

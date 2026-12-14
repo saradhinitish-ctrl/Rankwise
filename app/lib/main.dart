@@ -137,6 +137,7 @@ Future<void> main() async {
   final translocated = Platform.isMacOS && await MoveToApplications.needed();
 
   runApp(RankwiseApp(
+    appearance: await RankwiseApp.savedAppearance(repo),
     updater: updater,
     onCheckUpdates: checkUpdates,
     moveToApplications: translocated ? MoveToApplications.move : null,

@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../vault/entry_gate.dart';
 import '../../vault/pin_set.dart';
+import '../../design/tokens.g.dart';
 import '../theme.dart';
+import 'book.dart';
+import 'card.dart';
+import 'keycap.dart';
 
 class TodayHold extends StatelessWidget {
   const TodayHold({super.key, required this.child, this.onHold});
@@ -18,10 +22,13 @@ class TodayHold extends StatelessWidget {
     return RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       gestures: {
-        LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-          () => LongPressGestureRecognizer(duration: const Duration(seconds: 3)),
-          (recognizer) => recognizer.onLongPress = onHold,
-        ),
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              () => LongPressGestureRecognizer(
+                duration: const Duration(seconds: 3),
+              ),
+              (recognizer) => recognizer.onLongPress = onHold,
+            ),
       },
       child: child,
     );
@@ -66,7 +73,8 @@ class _TodayEntryPromptState extends State<TodayEntryPrompt> {
       final outcome = await widget.verify(pin);
       if (!mounted) return;
       if (outcome.opensRoom) {
-        Navigator.of(context).pop(startInvite ? EntryOutcome.withInvite(outcome) : outcome);
+        Navigator.of(context)
+            .pop(startInvite ? EntryOutcome.withInvite(outcome) : outcome);
         return;
       }
       error = 'Couldn’t open with that PIN.';
@@ -84,42 +92,104 @@ class _TodayEntryPromptState extends State<TodayEntryPrompt> {
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
-    final colors = ColorScheme.fromSeed(
-      seedColor: rw.p.coralText,
-      brightness: rw.night ? Brightness.dark : Brightness.light,
-    );
     return PopScope(
       canPop: !_checking,
-      child: Theme(
-        data: Theme.of(context).copyWith(colorScheme: colors),
-        child: AlertDialog(
-          backgroundColor: rw.p.card,
-          title: Text('Enter PIN', style: rw.type.title1),
-          scrollable: true,
-          content: TextField(
-            key: const ValueKey('today-pin'),
-            autofocus: true,
-            controller: _pin,
-            readOnly: _checking,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            enableIMEPersonalizedLearning: false,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
-            style: rw.type.title2,
-            decoration: InputDecoration(labelText: 'PIN', errorText: _error),
-            onSubmitted: (_) => _submit(startInvite: true),
-          ),
-          actions: [
-            TextButton(onPressed: _checking ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-            TextButton(onPressed: _checking ? null : () => _submit(startInvite: false), child: const Text('I have a code')),
-            FilledButton(
-              onPressed: _checking ? null : () => _submit(startInvite: true),
-              child: Text(_checking ? 'Checking…' : 'Continue'),
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SingleChildScrollView(
+            child: RwCard(
+              color: rw.p.card,
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Enter PIN', style: rw.type.title1),
+                  const SizedBox(height: 10),
+                  const DoubleRule(),
+                  const SizedBox(height: 16),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: rw.p.paperSunken,
+                      border: Border.all(color: rw.p.rule),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                    child: TextField(
+                      key: const ValueKey('today-pin'),
+                      autofocus: true,
+                      controller: _pin,
+                      readOnly: _checking,
+                      obscureText: true,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      enableIMEPersonalizedLearning: false,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(10),
+                      ],
+                      style: rw.type.title2.copyWith(letterSpacing: 5),
+                      cursorColor: rw.p.ink,
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        labelText: 'PIN',
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                      ).copyWith(labelStyle: rw.type.caption),
+                      onSubmitted: (_) => _submit(startInvite: true),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 8),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: rw.type.caption.copyWith(color: rw.p.coralText),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Keycap(
+                    label: _checking ? 'Checking…' : 'Continue',
+                    loading: _checking,
+                    expand: true,
+                    onPressed: () => _submit(startInvite: true),
+                  ),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      Keycap(
+                        label: 'Cancel',
+                        size: Keycaps.s,
+                        tone: KeycapTone.ghost,
+                        onPressed: _checking
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                      ),
+                      Keycap(
+                        label: 'I have a code',
+                        size: Keycaps.s,
+                        tone: KeycapTone.ghost,
+                        onPressed: _checking
+                            ? null
+                            : () => _submit(startInvite: false),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

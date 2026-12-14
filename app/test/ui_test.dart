@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/design/tokens.g.dart';
+import 'package:rankwise/practice/db.dart';
 import 'package:rankwise/practice/progress.dart';
+import 'package:rankwise/practice/repo.dart';
 import 'package:rankwise/ui/app.dart';
 import 'package:rankwise/ui/screens/design_sheet.dart';
 import 'package:rankwise/ui/shell.dart';
@@ -198,6 +200,20 @@ void main() {
       await tester.tap(find.text('Night'));
       await tester.pumpAndSettle();
       expect(theme().night, isTrue);
+    });
+
+    testWidgets('Day is restored when Rankwise reopens', (tester) async {
+      final repo = PracticeRepo(PracticeDb.memory(), loadContent());
+      addTearDown(repo.db.close);
+      await tester.pumpWidget(RankwiseApp(content: repo.content, repo: repo, appearance: Appearance.night, initial: Section.settings));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Day'));
+      await tester.pumpAndSettle();
+      final saved = await tester.runAsync(() => RankwiseApp.savedAppearance(repo));
+      expect(saved, Appearance.day);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(RankwiseApp(content: repo.content, repo: repo, appearance: saved!));
+      expect(tester.widget<RwTheme>(find.byType(RwTheme).first).night, isFalse);
     });
 
     testWidgets('narrow windows use bottom tabs (Android)', (tester) async {

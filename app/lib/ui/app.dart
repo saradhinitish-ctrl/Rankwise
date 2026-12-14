@@ -55,6 +55,14 @@ class RankwiseApp extends StatefulWidget {
   final Section initial;
   final ProgressSnapshot progress;
   final RwAccess access;
+
+  static const _appearanceKey = 'appearance';
+
+  static Future<Appearance> savedAppearance(PracticeRepo repo) async {
+    final value = await repo.db.setting(_appearanceKey);
+    return Appearance.values.where((a) => a.name == value).firstOrNull ?? Appearance.system;
+  }
+
   @override
   State<RankwiseApp> createState() => _RankwiseAppState();
 }
@@ -62,6 +70,11 @@ class RankwiseApp extends StatefulWidget {
 class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   late EntryOutcome? opened = widget.initiallyOpened;
+
+  void _setAppearance(Appearance value) {
+    setState(() => appearance = value);
+    unawaited(widget.repo?.db.setSetting(RankwiseApp._appearanceKey, value.name));
+  }
 
   /// Two ways in on a desk (Kira's request). The PIN opens the area full screen, as always. Shift+Z opens the same
   /// area as a panel a quarter of the window wide on the left, with Practice usable beside it, without a PIN once a
@@ -195,7 +208,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
                       child: PracticeShell(
                         content: widget.content,
                         appearance: appearance,
-                        onAppearance: (a) => setState(() => appearance = a),
+                        onAppearance: _setAppearance,
                         now: widget.now,
                         initial: widget.initial,
                         progress: widget.progress,
