@@ -45,14 +45,7 @@ void main() {
     await b.open();
     await a.invite();
     await b.join(a.code!);
-    await until(() => a.step == DeskStep.safety && b.step == DeskStep.safety, what: 'safety');
-    a.confirmSafety();
-    b.confirmSafety();
-    await a.agree();
-    await b.agree();
-    await until(() => a.step == DeskStep.phrase && b.step == DeskStep.phrase, what: 'consent');
-    await a.phraseWritten();
-    await b.phraseWritten();
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'paired');
 
     // b links a phone of its own.
     final code = await b.linkCode();

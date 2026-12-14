@@ -152,6 +152,10 @@ class DeskSession extends ChangeNotifier {
       _pairing = Pairing(_db!, uid: state!.uid);
       final f = await _file('f.bin').read();
       step = f == null ? (state!.complete ? DeskStep.ready : DeskStep.waiting) : DeskStep.values.byName(f);
+      if (step == DeskStep.waiting) {
+        final c = await _file('c.bin').read();
+        code = (c == null || c.isEmpty) ? null : c;
+      }
       if (step == DeskStep.ready) await _connect();
       _startPolling();
     }
@@ -216,6 +220,7 @@ class DeskSession extends ChangeNotifier {
         code = c;
         step = DeskStep.waiting;
         await _save();
+        await _file('c.bin').write(c); // still shown after the app is closed and opened again
         _startPolling();
       });
 
@@ -279,6 +284,35 @@ class DeskSession extends ChangeNotifier {
 
   Future<List<String>> phrase() => state!.phrase();
 
+  @visibleForTesting
+  Pairing? get pairing => _pairing;
+
+  bool _finishing = false;
+
+  Future<void> _finishPairing() async {
+    if (_finishing) return;
+    _finishing = true;
+    try {
+      await _finishPairingOnce();
+    } finally {
+      _finishing = false;
+    }
+  }
+
+  Future<void> _finishPairingOnce() async {
+    final s = state!;
+    if (step == DeskStep.ready) return;
+    if (!s.consented) await _pairing!.consent(s);
+    s.complete = true;
+    step = DeskStep.ready;
+    code = null;
+    await _save();
+    await _file('c.bin').write('');
+    await _connect();
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) => _poll1());
+  }
+
   Future<void> phraseWritten() => _guard(() async {
         state!.complete = true;
         step = DeskStep.ready;
@@ -307,18 +341,11 @@ class DeskSession extends ChangeNotifier {
   Future<void> _poll1() async {
     if (_closed || state == null || _pairing == null) return;
     try {
-      if (step == DeskStep.waiting) {
+      if (step == DeskStep.waiting || step == DeskStep.safety || step == DeskStep.consent || step == DeskStep.phrase) {
+        // The moment the other person is in, both sides go straight to the conversation: no picture compare,
+        // no agree screen, no word list (Kira's call, REPORT.md). Pairs left on those older screens finish too.
         safety = await _pairing!.safety(state!);
-        if (safety != null) {
-          step = DeskStep.safety;
-          code = null;
-          await _save();
-        }
-      } else if (step == DeskStep.consent && state!.consented) {
-        if (await _pairing!.bothConsented(state!)) {
-          step = DeskStep.phrase;
-          await _save();
-        }
+        if (safety != null) await _finishPairing();
       } else if (step == DeskStep.restoring) {
         if (await _pairing!.restoreJoined(state!)) {
           step = DeskStep.ready;

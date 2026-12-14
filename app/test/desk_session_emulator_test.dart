@@ -18,6 +18,30 @@ Future<void> until(bool Function() ok, {Duration limit = const Duration(seconds:
 }
 
 void main() {
+  test('the invite code is still shown after the inviting app is closed and opened, and the pair opens when it is typed', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
+    final a = make('a');
+    await a.open();
+    await a.invite();
+    final code = a.code!;
+    a.dispose();
+    final a2 = make('a');
+    await a2.open();
+    expect(a2.step, DeskStep.waiting);
+    expect(a2.code, code);
+    final b = make('b');
+    await b.open();
+    await b.join(code);
+    await until(() => a2.step == DeskStep.ready && b.step == DeskStep.ready && a2.thread != null && b.thread != null, what: 'paired after a restart');
+    b.thread!.send('hi');
+    await until(() => a2.thread!.lines.length == 1, what: 'first words arrive');
+    a2.dispose();
+    b.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
   test('two sessions pair step by step, talk, survive a restart, and the sealed files hold no plain text', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
@@ -31,18 +55,12 @@ void main() {
     expect(a.step, DeskStep.waiting);
     expect(a.code, isNotNull);
     await b.join(a.code!);
-    await until(() => a.step == DeskStep.safety && b.step == DeskStep.safety, what: 'both at the safety code');
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null,
+        what: 'both straight in once the code is typed: no compare, agree or word-list screens');
     expect(a.safety!.digits, b.safety!.digits);
-
-    a.confirmSafety();
-    b.confirmSafety();
-    await a.agree();
-    expect(a.step, DeskStep.consent, reason: 'waits for the other person to agree');
-    await b.agree();
-    await until(() => a.step == DeskStep.phrase && b.step == DeskStep.phrase, what: 'both past consent');
+    expect(a.code, isNull);
+    expect(await a.pairing!.bothConsented(a.state!), isTrue, reason: 'consent is still recorded for both');
     expect((await a.phrase()).length, 12);
-    await a.phraseWritten();
-    await b.phraseWritten();
     expect(a.thread, isNotNull);
 
     a.thread!.send('first words, private');

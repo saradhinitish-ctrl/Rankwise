@@ -55,14 +55,7 @@ void main() {
     await b.open();
     await a.invite();
     await b.join(a.code!);
-    await until(() => a.step == DeskStep.safety && b.step == DeskStep.safety, what: 'safety code');
-    a.confirmSafety();
-    b.confirmSafety();
-    await a.agree();
-    await b.agree();
-    await until(() => a.step == DeskStep.phrase && b.step == DeskStep.phrase, what: 'consent');
-    await a.phraseWritten();
-    await b.phraseWritten();
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'paired');
     await until(() => a.media != null && b.media != null, what: 'media kits');
 
     // --- the photo ---

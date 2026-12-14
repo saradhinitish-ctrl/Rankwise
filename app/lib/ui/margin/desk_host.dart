@@ -188,11 +188,11 @@ class _Waiting extends StatelessWidget {
     return _Note(seed: 3, children: [
       const _Title('Waiting'),
       if (c != null) ...[
-        const _Body('On the other device, type this code. It works for 3 weeks, once.'),
+        const _Body('On the other device, type this code. It works for 3 weeks, once. The conversation opens here as soon as it is typed.'),
         const SizedBox(height: 16),
         Center(child: _BigCode(c)),
       ] else
-        const _Body('Joined. Waiting for the other device to confirm…'),
+        const _Body('Joined. Opening…'),
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
       if (session.error != null) _Error(session.error!),
