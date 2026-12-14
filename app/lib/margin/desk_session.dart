@@ -345,7 +345,15 @@ class DeskSession extends ChangeNotifier {
         // The moment the other person is in, both sides go straight to the conversation: no picture compare,
         // no agree screen, no word list (Kira's call, REPORT.md). Pairs left on those older screens finish too.
         safety = await _pairing!.safety(state!);
-        if (safety != null) await _finishPairing();
+        if (safety != null) {
+          await _finishPairing();
+        } else if (code == null && step == DeskStep.waiting && await _pairing!.started(state!)) {
+          // The starting device lost its code (made by a build that didn't keep it, or the file is gone): nobody
+          // has joined yet, so show a fresh one instead of a "Joined" note that never moves.
+          final c = await _pairing!.invite(state!);
+          code = c;
+          await _file('c.bin').write(c);
+        }
       } else if (step == DeskStep.restoring) {
         if (await _pairing!.restoreJoined(state!)) {
           step = DeskStep.ready;

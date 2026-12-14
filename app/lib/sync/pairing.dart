@@ -251,6 +251,12 @@ class Pairing {
     return null;
   }
 
+  /// True when this device's person started the pair (slot a). A waiting starter with no code on screen needs a new one.
+  Future<bool> started(PairState s) async {
+    final a = await db.get('p/${s.pid}/R/a');
+    return a == await rootId(s);
+  }
+
   /// 4 emojis and 12 digits, the same on both screens (10.1 step 3).
   Future<({List<String> emojis, String digits})?> safety(PairState s) async {
     final theirs = await theirRoot(s);

@@ -42,6 +42,31 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
+  test('an inviting device whose code was never kept shows a fresh one, and the pair opens when it is typed', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
+    final a = make('a');
+    await a.open();
+    await a.invite();
+    final old = a.code!;
+    a.dispose();
+    File('${tmp.path}/a/c.bin').deleteSync(); // as left by a build from before the code was kept
+    final a2 = make('a');
+    await a2.open();
+    expect(a2.step, DeskStep.waiting);
+    await until(() => a2.code != null, what: 'a fresh code');
+    expect(a2.code, isNot(old));
+    final b = make('b');
+    await b.open();
+    await b.join(a2.code!);
+    expect(b.code, isNull, reason: 'the joining device never makes a code of its own');
+    await until(() => a2.step == DeskStep.ready && b.step == DeskStep.ready && a2.thread != null && b.thread != null, what: 'paired with the fresh code');
+    a2.dispose();
+    b.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
   test('two sessions pair step by step, talk, survive a restart, and the sealed files hold no plain text', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
