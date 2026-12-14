@@ -44,7 +44,7 @@ class RankwiseApp extends StatefulWidget {
   @visibleForTesting
   final EntryOutcome? initiallyOpened;
 
-  /// Space+M from Practice: the area without a PIN, or null when none has opened it on this device yet.
+  /// Shift+Z from Practice: the area without a PIN, or null when none has opened it on this device yet.
   final Future<EntryOutcome?> Function()? quickOpen;
   final Appearance appearance;
   final DateTime? now;
@@ -59,11 +59,11 @@ class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   late EntryOutcome? opened = widget.initiallyOpened;
 
-  /// Two ways in on a desk (Kira's request). The PIN opens the area full screen, as always. Space+M opens the same
+  /// Two ways in on a desk (Kira's request). The PIN opens the area full screen, as always. Shift+Z opens the same
   /// area as a panel a quarter of the window wide on the left, with Practice usable beside it, without a PIN once a
-  /// PIN has opened it on this device ([RankwiseApp.quickOpen]); Space+M again closes it (a normal lock). Space+M on
-  /// an area opened full screen moves it into the panel. Space has to be down for [spaceHold] before M, so typing
-  /// " m" quickly never counts. It only acts while the area is open,
+  /// PIN has opened it on this device ([RankwiseApp.quickOpen]); Shift+Z again closes it (a normal lock). Shift+Z on
+  /// an area opened full screen moves it into the panel. Shift has to be held for [shiftHold] before Z, so typing a
+  /// capital Z never counts. It only acts while the area is open,
   /// so it is never a way in: closing, quick hide and auto-lock work exactly as before, and the next opening is
   /// full size again.
   bool side = false;
@@ -97,19 +97,21 @@ class _RankwiseAppState extends State<RankwiseApp> {
         _ => false,
       };
 
-  DateTime? _spaceAt;
+  DateTime? _shiftAt;
+
+  static const _shifts = {PhysicalKeyboardKey.shiftLeft, PhysicalKeyboardKey.shiftRight};
 
   bool _onKey(KeyEvent e) {
-    if (e.physicalKey == PhysicalKeyboardKey.space) {
-      if (e is KeyDownEvent) _spaceAt = RankwiseAppSide.clock();
-      if (e is KeyUpEvent) _spaceAt = null;
+    if (_shifts.contains(e.physicalKey)) {
+      if (e is KeyDownEvent) _shiftAt ??= RankwiseAppSide.clock();
+      if (e is KeyUpEvent && !HardwareKeyboard.instance.physicalKeysPressed.any(_shifts.contains)) _shiftAt = null;
       return false;
     }
     if (e is! KeyDownEvent || !_desk || widget.privateBuilder == null) return false;
     final k = HardwareKeyboard.instance;
-    final at = _spaceAt;
-    if (e.physicalKey == PhysicalKeyboardKey.keyM && at != null && k.physicalKeysPressed.contains(PhysicalKeyboardKey.space) &&
-        RankwiseAppSide.clock().difference(at) >= RankwiseAppSide.spaceHold && !k.isMetaPressed && !k.isControlPressed && !k.isAltPressed) {
+    final at = _shiftAt;
+    if (e.physicalKey == PhysicalKeyboardKey.keyZ && at != null && k.isShiftPressed &&
+        RankwiseAppSide.clock().difference(at) >= RankwiseAppSide.shiftHold && !k.isMetaPressed && !k.isControlPressed && !k.isAltPressed) {
       if (opened == null) {
         unawaited(_quick());
       } else if (!side) {
@@ -117,7 +119,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
       } else {
         _close(); // panel → closed and locked
       }
-      return true; // the "m" is not typed
+      return true; // the "Z" is not typed
     }
     return false;
   }
@@ -219,10 +221,10 @@ class _RankwiseAppState extends State<RankwiseApp> {
   }
 }
 
-/// The Space+M panel's width: a quarter of the window, but never narrower than a usable column.
+/// The Shift+Z panel's width: a quarter of the window, but never narrower than a usable column.
 abstract final class RankwiseAppSide {
   /// How long Space must already be down when M is pressed.
-  static const spaceHold = Duration(milliseconds: 180);
+  static const shiftHold = Duration(milliseconds: 180);
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 

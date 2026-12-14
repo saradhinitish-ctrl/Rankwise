@@ -192,7 +192,11 @@ class _Waiting extends StatelessWidget {
         const SizedBox(height: 16),
         Center(child: _BigCode(c)),
       ] else
-        const _Body('Joined. Opening…'),
+        _Body(switch (session.starter) {
+          true => 'Making a new code…',
+          false => 'Code accepted. Opening the conversation…',
+          null => 'Checking…',
+        }),
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
       if (session.error != null) _Error(session.error!),

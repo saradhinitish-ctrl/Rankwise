@@ -117,6 +117,10 @@ class DeskSession extends ChangeNotifier {
   DeskStep step = DeskStep.welcome;
   PairState? state;
   String? code, error;
+
+  /// While waiting with no code on screen: true once this device is known to have started the pair (a new code is on
+  /// its way), false when it typed the other person's code, null until that is known.
+  bool? starter;
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
   Thread? thread;
@@ -158,6 +162,7 @@ class DeskSession extends ChangeNotifier {
       }
       if (step == DeskStep.ready) await _connect();
       _startPolling();
+      if (step == DeskStep.waiting && code == null) unawaited(_poll1()); // don't leave the note blank for 3 s
     }
     health?.opened(opening.elapsed);
     notifyListeners();
@@ -228,6 +233,7 @@ class DeskSession extends ChangeNotifier {
         final pr = await _signedIn();
         state = await pr.accept(typed, name: deviceName, platform: platform);
         step = DeskStep.waiting;
+        starter = false;
         await _save();
         await _poll1();
         _startPolling();
@@ -347,7 +353,7 @@ class DeskSession extends ChangeNotifier {
         safety = await _pairing!.safety(state!);
         if (safety != null) {
           await _finishPairing();
-        } else if (code == null && step == DeskStep.waiting && await _pairing!.started(state!)) {
+        } else if (code == null && step == DeskStep.waiting && (starter ??= await _pairing!.started(state!)) == true) {
           // The starting device lost its code (made by a build that didn't keep it, or the file is gone): nobody
           // has joined yet, so show a fresh one instead of a "Joined" note that never moves.
           final c = await _pairing!.invite(state!);

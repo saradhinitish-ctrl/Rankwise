@@ -13,9 +13,9 @@ import 'package:rankwise/vault/entry_gate.dart';
 
 import 'support/ui_harness.dart';
 
-/// Space+M (Kira, 14 December; first Space+M): the open private area becomes a left panel a quarter of the window wide,
-/// with Practice usable beside it; Space+M again brings it back full size. It does nothing while the area is closed,
-/// and a quick " m" while typing never counts.
+/// Shift+Z (Kira, 14 December; first Shift+Z): the open private area becomes a left panel a quarter of the window wide,
+/// with Practice usable beside it; Shift+Z again closes it. It does nothing while the area is closed, and typing a
+/// capital Z never counts.
 void main() {
   setUpAll(loadAppFonts);
   final now = DateTime(2026, 12, 14, 9, 30);
@@ -40,19 +40,19 @@ void main() {
   setUp(() => RankwiseAppSide.clock = () => t);
   tearDown(() => RankwiseAppSide.clock = DateTime.now);
 
-  Future<void> spaceM(WidgetTester tester, {Duration held = const Duration(milliseconds: 400)}) async {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.space, physicalKey: PhysicalKeyboardKey.space);
+  Future<void> shiftZ(WidgetTester tester, {Duration held = const Duration(milliseconds: 400)}) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft, physicalKey: PhysicalKeyboardKey.shiftLeft);
     t = t.add(held);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyM, physicalKey: PhysicalKeyboardKey.keyM);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.space, physicalKey: PhysicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ, physicalKey: PhysicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, physicalKey: PhysicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opened with the PIN (full screen), Space+M moves it into the quarter panel, and Space+M again closes it', (tester) async {
+  testWidgets('opened with the PIN (full screen), Shift+Z moves it into the quarter panel, and Shift+Z again closes it', (tester) async {
     await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true));
     expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
 
-    await spaceM(tester);
+    await shiftZ(tester);
     final r = tester.getRect(find.byKey(const ValueKey('area')));
     expect(r.left, 0);
     expect(r.width, 400);
@@ -60,40 +60,51 @@ void main() {
     // Practice is reachable beside the panel.
     expect(tester.hitTestOnBinding(const Offset(1000, 450)).path.any((e) => e.target is RenderBox && (e.target as RenderBox).size.width == 400), isFalse);
 
-    await spaceM(tester);
+    await shiftZ(tester);
     expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing, reason: 'closed and locked, never back to full');
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('from Practice, Space+M opens the same area as the quarter panel without a PIN, and Space+M closes it', (tester) async {
+  testWidgets('from Practice, Shift+Z opens the same area as the quarter panel without a PIN, and Shift+Z closes it', (tester) async {
     var asked = 0;
     await mount(tester, quick: () async {
       asked++;
       return const EntryOutcome(showsCorrect: false, opensRoom: true);
     });
     expect(find.byKey(const ValueKey('area')), findsNothing);
-    await spaceM(tester);
+    await shiftZ(tester);
     expect(asked, 1);
     final r = tester.getRect(find.byKey(const ValueKey('area')));
     expect(r.width, 400);
     expect(r.left, 0);
-    await spaceM(tester);
+    await shiftZ(tester);
     expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
-    await spaceM(tester);
+    await shiftZ(tester);
     expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'and opens again');
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('before a PIN has ever opened it on this device, Space+M does nothing', (tester) async {
+  testWidgets('before a PIN has ever opened it on this device, Shift+Z does nothing', (tester) async {
     await mount(tester, quick: () async => null);
-    await spaceM(tester);
+    await shiftZ(tester);
     expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a quick space then m while typing does not toggle it', (tester) async {
+  testWidgets('Space+M, the old keys, no longer does anything', (tester) async {
     await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true));
-    await spaceM(tester, held: const Duration(milliseconds: 40));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space, physicalKey: PhysicalKeyboardKey.space);
+    t = t.add(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyM, physicalKey: PhysicalKeyboardKey.keyM);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space, physicalKey: PhysicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('typing a capital Z does not toggle it', (tester) async {
+    await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true));
+    await shiftZ(tester, held: const Duration(milliseconds: 40));
     expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
     debugDefaultTargetPlatformOverride = null;
   });

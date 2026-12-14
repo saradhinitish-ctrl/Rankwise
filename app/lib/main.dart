@@ -74,7 +74,7 @@ Future<void> main() async {
     signWipeCommand: () async => record?.wipe ?? Uint8List(0),
     resetAllowed: net?.resetGranted,
   );
-  door.keepQuickKey = !Platform.isAndroid; // Space+M on the Mac (Kira's request)
+  door.keepQuickKey = !Platform.isAndroid; // Shift+Z on the Mac (Kira's request)
   // 17.3: an install that was told to remove itself keeps trying at every launch.
   if (await door.removalPending) unawaited(AppRemoval.request());
   final pool = ReminderPool.parse(await rootBundle.loadString('assets/content/notifications.json'));

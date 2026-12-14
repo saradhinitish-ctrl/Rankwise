@@ -62,7 +62,7 @@ void main() {
     expect((await again.knock('246810')).databaseKey, key);
   });
 
-  test('Space+M: after one correct PIN the key is kept for opening without it; off by default; gone after erase', () async {
+  test('Shift+Z: after one correct PIN the key is kept for opening without it; off by default; gone after erase', () async {
     final secure = MemSecure();
     final door = await Door.open(supportDir: dir, secure: secure, engine: fastEngine);
     final key = await door.setPins(room: '246810', decoy: '135799', engine: fastEngine);

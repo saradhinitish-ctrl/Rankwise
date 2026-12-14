@@ -73,8 +73,8 @@ class Door {
     return o;
   }
 
-  /// Space+M on a desk (Kira's request): the database key is kept in the Keychain after the first correct PIN, so
-  /// the area can open as a quarter panel without typing it. Anyone at the unlocked Mac who presses Space+M gets in;
+  /// Shift+Z on a desk (Kira's request): the database key is kept in the Keychain after the first correct PIN, so
+  /// the area can open as a quarter panel without typing it. Anyone at the unlocked Mac who presses Shift+Z gets in;
   /// that is the trade Kira chose. Off on Android. Wipe, unlink and reset delete it with the other secrets.
   bool keepQuickKey = false;
   static const quickKeyName = 'quickKey';
