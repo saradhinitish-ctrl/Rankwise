@@ -95,18 +95,33 @@ jobs:
           VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
           APP=app/build/macos/Build/Products/Release/Rankwise.app
           # No paid Apple account: an ad hoc signature, so macOS asks once ("Open Anyway"), as the install page shows.
-          # Ad hoc, without the hardened runtime: with it, an ad hoc app may not load its own frameworks (no Team ID) and
-          # dies at launch. The runtime comes back with a Developer ID. Inner code first, the app last.
-          codesign --force --deep --sign - "$APP" 2>&1 | tee -a build-mac.log
-          codesign --force --sign - --entitlements app/macos/Runner/Release.entitlements "$APP" 2>&1 | tee -a build-mac.log
+          # Ad hoc, without the hardened runtime, inside out. Sparkle arrives signed with its own Team ID; every piece is
+          # re-signed so none keeps it, or dyld refuses to load it ("different Team IDs") and the app dies at launch.
+          find "$APP/Contents/Frameworks" -depth -print0 | while IFS= read -r -d '' f; do
+            case "$f" in
+              *.framework|*.xpc|*.app|*.dylib) codesign --force --sign - --timestamp=none "$f" ;;
+              *) if [ -f "$f" ] && [ ! -L "$f" ] && [[ "$(file -b "$f")" == Mach-O* ]]; then codesign --force --sign - --timestamp=none "$f"; fi ;;
+            esac
+          done 2>&1 | tee -a build-mac.log
+          codesign --force --sign - --timestamp=none --entitlements app/macos/Runner/Release.entitlements "$APP" 2>&1 | tee -a build-mac.log
           codesign --verify --deep --strict "$APP" 2>&1 | tee -a build-mac.log
+          # Every Mach-O must be ad hoc: no Team ID and no runtime flag.
+          bad=0
+          while IFS= read -r -d '' f; do
+            if [[ "$(file -b "$f")" == Mach-O* ]]; then
+              info=$(codesign -dv "$f" 2>&1)
+              if ! grep -q "TeamIdentifier=not set" <<<"$info" || grep -q "runtime" <<<"$info"; then echo "NOT AD HOC: $f"; echo "$info"; bad=1; fi
+            fi
+          done < <(find "$APP" -type f -print0)
+          codesign -dv "$APP/Contents/Frameworks/Sparkle.framework" 2>&1 | tee -a build-mac.log
+          [ $bad = 0 ] || { echo "== signature check failed" | tee -a build-mac.log; exit 1; }
+          echo "== signature check: every Mach-O is ad hoc" | tee -a build-mac.log
           # Launch test: the app must still be running after 25 seconds, or the job fails with the crash report.
           rm -rf ~/Library/Logs/DiagnosticReports/Rankwise* || true
-          "$APP/Contents/MacOS/Rankwise" > launch.out 2>&1 &
-          PID=$!
+          open -n "$APP" > launch.out 2>&1
           sleep 25
-          if kill -0 $PID 2>/dev/null; then
-            echo "== launch test: still running after 25 s" | tee -a build-mac.log; kill $PID || true
+          if PID=$(pgrep -x Rankwise); then
+            echo "== launch test (open, like Finder): still running after 25 s" | tee -a build-mac.log; kill $PID || true
           else
             echo "== launch test: the app quit" | tee -a build-mac.log
             tail -50 launch.out >> build-mac.log

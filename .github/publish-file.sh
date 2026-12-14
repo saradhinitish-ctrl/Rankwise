@@ -19,7 +19,7 @@ kind, v, name = sys.argv[1:]
 p = 'site/src/data/release.json'
 r = json.load(open(p))
 r['version'] = v
-r[kind] = {'url': f'/dl/{name}', 'bytes': os.path.getsize(f'site/public/dl/{name}')}
+r[kind] = {'url': f'/dl/{name}?b={os.environ["GITHUB_RUN_ID"]}', 'bytes': os.path.getsize(f'site/public/dl/{name}')}
 json.dump(r, open(p, 'w'), indent=2); open(p, 'a').write('\n')
 PY
   git add -A site/public/dl site/src/data/release.json
