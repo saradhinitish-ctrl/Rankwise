@@ -24,7 +24,13 @@ json.dump(r, open(p, 'w'), indent=2); open(p, 'a').write('\n')
 PY
   git add -A site/public/dl site/src/data/release.json
   git commit -qm "Downloads for $VERSION: $kind (GitHub Actions run $GITHUB_RUN_ID)"
-  git push -q origin HEAD:main && { echo "published $name"; exit 0; }
+  if git push -q origin HEAD:main; then
+    echo "published $name"
+    # Vercel blocks deployments of commits pushed by Actions. A Deploy Hook (Vercel > Project > Settings > Git >
+    # Deploy Hooks), saved as the VERCEL_DEPLOY_HOOK secret, deploys the newest main regardless.
+    if [ -n "${VERCEL_DEPLOY_HOOK:-}" ]; then curl -fsS -X POST "$VERCEL_DEPLOY_HOOK" >/dev/null && echo "asked Vercel to deploy"; fi
+    exit 0
+  fi
   sleep $((i * 4))
 done
 echo "could not push $name to main"; exit 1
