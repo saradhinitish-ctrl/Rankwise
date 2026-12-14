@@ -33,10 +33,24 @@ Future<void> main(List<String> a) async {
       final kp = await Prim.edFromSeed(base64.decode(file.readAsStringSync().trim()));
       final version = a[2], apk = File(a[3]), url = a[4];
       final sha = hexOf(await Prim.sha256(await apk.readAsBytes()));
-      final sig = await Prim.edSign(kp, UpdateFeed.signedBytes(version, sha));
-      final feed = UpdateFeed(version: version, url: url, sha256: sha, sig: sig);
-      if (!await Prim.edVerify(await Prim.edPublic(kp), UpdateFeed.signedBytes(version, sha), sig)) exit(1);
-      stdout.writeln(const JsonEncoder.withIndent('  ').convert(feed.toJson()));
+      final pub = await Prim.edPublic(kp);
+      Future<UpdateFeed> sign(String v) async {
+        final bytes = UpdateFeed.signedBytes(v, sha);
+        final sig = await Prim.edSign(kp, bytes);
+        if (!await Prim.edVerify(pub, bytes, sig)) exit(1);
+        return UpdateFeed(version: v, url: url, sha256: sha, sig: sig);
+      }
+
+      final appVersion = version.split('.').take(3).join('.');
+      final feed = (await sign(appVersion)).toJson();
+      if (version != appVersion) {
+        final build = await sign(version);
+        feed['buildVersion'] = build.version;
+        feed['buildSig'] = base64.encode(build.sig);
+      }
+      final json = const JsonEncoder.withIndent('  ').convert(feed);
+      if (UpdateFeed.parse(json) == null) exit(1);
+      stdout.writeln(json);
     case 'sign-file':
       final kp = await Prim.edFromSeed(base64.decode(file.readAsStringSync().trim()));
       final bytes = await File(a[2]).readAsBytes();

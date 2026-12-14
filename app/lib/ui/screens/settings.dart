@@ -9,7 +9,7 @@ import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../../health/report.dart' show buildNumber;
 
-const appVersion = '1.4.2';
+const appVersion = '1.4.3';
 
 /// Settings (6.2): appearance, daily goal and About. Tapping the version 7 times opens the design sheet in debug builds (5.12 item 13).
 class SettingsScreen extends StatefulWidget {

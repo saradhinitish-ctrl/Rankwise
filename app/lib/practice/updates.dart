@@ -73,16 +73,18 @@ class Updater extends ChangeNotifier {
   }
 
   /// The feed, if it is validly signed and newer than this build; otherwise null.
-  Future<UpdateFeed?> check() async {
+  Future<UpdateFeed?> check() async => (await _checkFeed()).update;
+
+  Future<({UpdateFeed? update, bool rejected})> _checkFeed() async {
     final f = UpdateFeed.parse(utf8.decode(await get(feed)));
     await _mark();
-    if (f == null) return null;
+    if (f == null) return (update: null, rejected: true);
     if (!await Prim.edVerify(publicKey, UpdateFeed.signedBytes(f.version, f.sha256), f.sig)) {
       health?.report(HCode.upd012, ctx: const {'p': 1});
-      return null;
+      return (update: null, rejected: true);
     }
     health?.ok(Part.updates);
-    return compareVersions(f.version, current) > 0 ? f : null;
+    return (update: compareVersions(f.version, current) > 0 ? f : null, rejected: false);
   }
 
   /// Downloads and verifies. Returns the file, or null after deleting anything that does not match.
@@ -129,7 +131,9 @@ class Updater extends ChangeNotifier {
     final r = ready;
     if (r != null) return 'Rankwise ${r.version} is ready. Tap Update.';
     try {
-      final f = await check();
+      final (:update, :rejected) = await _checkFeed();
+      if (rejected) return 'The update did not check out. Try again later.';
+      final f = update;
       if (f == null) return 'You have the newest version.';
       final file = await download(f);
       if (file == null) return 'The update did not check out. Try again later.';
@@ -166,7 +170,7 @@ class Updater extends ChangeNotifier {
     if (!await dir.exists()) return;
     await for (final e in dir.list()) {
       if (e is File && (e.path.endsWith('.apk') || e.path.endsWith('.part'))) {
-        final m = RegExp(r'Rankwise-(\d+\.\d+\.\d+)\.apk').firstMatch(e.path);
+        final m = RegExp(r'Rankwise-(\d+\.\d+\.\d+(?:\.\d+)?)\.apk$').firstMatch(e.path);
         if (m == null || compareVersions(m.group(1)!, current) <= 0) await e.delete();
       }
     }

@@ -36,11 +36,11 @@ void main() {
 
   final feedUri = Uri.parse('https://rankwise.vercel.app/updates/android.json');
 
-  Updater make(Release r, Map<String, Uint8List> net, {Health? h, Future<bool> Function(File)? inst, DateTime Function()? clock}) => Updater(
+  Updater make(Release r, Map<String, Uint8List> net, {Health? h, Future<bool> Function(File)? inst, DateTime Function()? clock, String current = '1.4.2'}) => Updater(
         feed: feedUri,
         publicKey: r.pub,
         dir: Directory('${dir.path}/u'),
-        current: '1.4.2',
+        current: current,
         get: (u) async => net[u.toString()] ?? (throw const HttpException('404')),
         installer: inst,
         health: h,
@@ -52,6 +52,45 @@ void main() {
     expect(compareVersions('1.4.2', '1.4.2'), 0);
     expect(compareVersions('2.0.0', '1.99.99'), greaterThan(0));
     expect(compareVersions('1.4.1', '1.4.2'), lessThan(0));
+    expect(compareVersions('1.4.3.40', '1.4.3.39'), greaterThan(0));
+    expect(compareVersions('1.4.3.40', '1.4.3.40'), 0);
+    expect(compareVersions('1.4.3', '1.4.3.40'), lessThan(0));
+  });
+
+  test('the updater selects the signed build version and ignores a build already installed', () async {
+    final release = await Release.make();
+    final apk = Uint8List.fromList([1, 2, 3]);
+    const url = 'https://rankwiser.vercel.app/dl/Rankwise-1.4.3.apk';
+    final (legacy, _) = await release.publish('1.4.3', apk, url: url);
+    final (build, _) = await release.publish('1.4.3.40', apk, url: url);
+    final feed = jsonDecode(legacy) as Map<String, dynamic>
+      ..['buildVersion'] = '1.4.3.40'
+      ..['buildSig'] = (jsonDecode(build) as Map)['sig'];
+    final net = {feedUri.toString(): utf8.encode(jsonEncode(feed)), url: apk};
+
+    final older = make(release, net, current: '1.4.3.39');
+    expect(await older.checkNow(), 'Rankwise 1.4.3.40 is ready. Tap Update.');
+    expect(await older.readyFile!.readAsBytes(), apk);
+    final installed = make(release, net, current: '1.4.3.40');
+    expect(await installed.checkNow(), 'You have the newest version.');
+
+    feed['buildVersion'] = '1.4.3.41';
+    net[feedUri.toString()] = utf8.encode(jsonEncode(feed));
+    expect(await installed.checkNow(), 'The update did not check out. Try again later.');
+    feed.remove('buildSig');
+    net[feedUri.toString()] = utf8.encode(jsonEncode(feed));
+    expect(await installed.checkNow(), 'The update did not check out. Try again later.');
+  });
+
+  test('tidy keeps a downloaded APK with a higher build number', () async {
+    final release = await Release.make();
+    final updater = make(release, {}, current: '1.4.3.40');
+    await updater.dir.create();
+    final installed = await File('${updater.dir.path}/Rankwise-1.4.3.40.apk').writeAsBytes([1]);
+    final newer = await File('${updater.dir.path}/Rankwise-1.4.3.41.apk').writeAsBytes([2]);
+    await updater.tidy();
+    expect(await installed.exists(), isFalse);
+    expect(await newer.exists(), isTrue);
   });
 
   test('a signed newer release is downloaded, verified and waits for one tap', () async {
