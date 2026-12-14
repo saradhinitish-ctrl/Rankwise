@@ -60,6 +60,7 @@ jobs:
           flutter pub get 2>&1 | tee -a ../build-android.log
           flutter build apk --release --dart-define=RW_SITE=$RW_SITE 2>&1 | tee -a ../build-android.log
       - name: Put the APK on the website
+        env: { VERCEL_DEPLOY_HOOK: '${{ secrets.VERCEL_DEPLOY_HOOK }}' }
         run: |
           set -o pipefail
           bash .github/publish-file.sh android app/build/app/outputs/flutter-apk/app-release.apk 2>&1 | tee -a build-android.log
@@ -134,6 +135,7 @@ jobs:
           echo "== DMG step done" >> build-mac.log
       - name: Put the DMG on the website
         id: upload
+        env: { VERCEL_DEPLOY_HOOK: '${{ secrets.VERCEL_DEPLOY_HOOK }}' }
         run: |
           set -o pipefail
           VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
