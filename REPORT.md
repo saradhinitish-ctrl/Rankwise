@@ -287,3 +287,4 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - Background connection is now opt-in ("Stay connected in the background" on the Devices page, off by default). Android shows its own notice for any background service, so with it off nothing shows but a ping, which can be late after Rankwise has been closed a while. Phone screens: one page padding (20) on all pages, full-width buttons, Tests cards stacked, Fix-next cards full width, bottom labels scale to fit. Goldens updated for the new layout; no limits changed.
 - Build 36 published.
 - Linking my own second device no longer opens the conversation before the other person is in: it waits, like the first device, and all three open together. The emulator test now expects this.
+- Build 38 published.
