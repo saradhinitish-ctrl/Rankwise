@@ -99,7 +99,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
 
   DateTime? _shiftAt;
 
-  static const _shifts = {PhysicalKeyboardKey.shiftLeft, PhysicalKeyboardKey.shiftRight};
+  static final _shifts = {PhysicalKeyboardKey.shiftLeft, PhysicalKeyboardKey.shiftRight};
 
   bool _onKey(KeyEvent e) {
     if (_shifts.contains(e.physicalKey)) {

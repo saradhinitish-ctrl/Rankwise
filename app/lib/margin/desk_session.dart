@@ -118,8 +118,8 @@ class DeskSession extends ChangeNotifier {
   PairState? state;
   String? code, error;
 
-  /// While waiting with no code on screen: true once this device is known to have started the pair (a new code is on
-  /// its way), false when it typed the other person's code, null until that is known.
+  /// While waiting with no code on screen: true if this device started the pair (the code was given out earlier and
+  /// still works), false if it typed the other person's code, null until that is known.
   bool? starter;
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
@@ -353,12 +353,8 @@ class DeskSession extends ChangeNotifier {
         safety = await _pairing!.safety(state!);
         if (safety != null) {
           await _finishPairing();
-        } else if (code == null && step == DeskStep.waiting && (starter ??= await _pairing!.started(state!)) == true) {
-          // The starting device lost its code (made by a build that didn't keep it, or the file is gone): nobody
-          // has joined yet, so show a fresh one instead of a "Joined" note that never moves.
-          final c = await _pairing!.invite(state!);
-          code = c;
-          await _file('c.bin').write(c);
+        } else if (code == null && step == DeskStep.waiting) {
+          starter ??= await _pairing!.started(state!); // only to word the note; the code given out earlier is untouched
         }
       } else if (step == DeskStep.restoring) {
         if (await _pairing!.restoreJoined(state!)) {

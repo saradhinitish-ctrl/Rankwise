@@ -193,7 +193,7 @@ class _Waiting extends StatelessWidget {
         Center(child: _BigCode(c)),
       ] else
         _Body(switch (session.starter) {
-          true => 'Making a new code…',
+          true => 'Waiting for them to type the code you gave them.',
           false => 'Code accepted. Opening the conversation…',
           null => 'Checking…',
         }),
