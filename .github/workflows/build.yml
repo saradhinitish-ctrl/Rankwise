@@ -95,8 +95,24 @@ jobs:
           VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
           APP=app/build/macos/Build/Products/Release/Rankwise.app
           # No paid Apple account: an ad hoc signature, so macOS asks once ("Open Anyway"), as the install page shows.
-          codesign --force --deep --options runtime --entitlements app/macos/Runner/Release.entitlements --sign - "$APP" 2>&1 | tee -a build-mac.log
+          # Ad hoc, without the hardened runtime: with it, an ad hoc app may not load its own frameworks (no Team ID) and
+          # dies at launch. The runtime comes back with a Developer ID. Inner code first, the app last.
+          codesign --force --deep --sign - "$APP" 2>&1 | tee -a build-mac.log
+          codesign --force --sign - --entitlements app/macos/Runner/Release.entitlements "$APP" 2>&1 | tee -a build-mac.log
           codesign --verify --deep --strict "$APP" 2>&1 | tee -a build-mac.log
+          # Launch test: the app must still be running after 25 seconds, or the job fails with the crash report.
+          rm -rf ~/Library/Logs/DiagnosticReports/Rankwise* || true
+          "$APP/Contents/MacOS/Rankwise" > launch.out 2>&1 &
+          PID=$!
+          sleep 25
+          if kill -0 $PID 2>/dev/null; then
+            echo "== launch test: still running after 25 s" | tee -a build-mac.log; kill $PID || true
+          else
+            echo "== launch test: the app quit" | tee -a build-mac.log
+            tail -50 launch.out >> build-mac.log
+            for f in ~/Library/Logs/DiagnosticReports/Rankwise*; do [ -f "$f" ] && head -c 12000 "$f" >> build-mac.log; done
+            exit 1
+          fi
           mkdir -p stage && cp -R "$APP" stage/ && ln -s /Applications stage/Applications
           hdiutil create -volname Rankwise -srcfolder stage -ov -format UDZO "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
           ls -la "Rankwise-$VERSION.dmg" | tee -a build-mac.log
