@@ -14,8 +14,16 @@
 # When a build fails, its log is pushed to the branch ci-logs so it can be read with plain git.
 name: build
 
+# GitHub's free minutes count a Mac minute as 10 Linux minutes, so a push builds Android only. The Mac app builds when
+# asked: run this workflow by hand and pick mac or both, or put [mac] in the commit message.
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which app to build
+        type: choice
+        options: [both, android, mac]
+        default: both
   push:
     branches: [main]
     paths: ['app/**', '.github/workflows/build.yml']
@@ -33,6 +41,7 @@ env:
 
 jobs:
   android:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'mac'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -91,6 +100,7 @@ jobs:
           bash .github/push-log.sh android build-android.log
 
   mac:
+    if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
