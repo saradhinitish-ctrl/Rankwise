@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Rankwise</title>
+    <item>
+      <title>Rankwise 1.4.2</title>
+      <sparkle:version>19</sparkle:version>
+      <sparkle:shortVersionString>1.4.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <pubDate>Mon, 14 Dec 2026 13:06:54 GMT</pubDate>
+      <enclosure url="https://rankwiser.vercel.app/dl/Rankwise-1.4.2.dmg?b=49292475093" type="application/octet-stream" sparkle:edSignature="iWEhhU7coX1n5v2/r//IQ9Kgci4V+NZrXh6OdPfoH3a2v+0EVbgjLQ1Q71lYCF7GmYUvwN0LVkI6TA7U353WBg==" length="33672272" />
+    </item>
+  </channel>
+</rss>
