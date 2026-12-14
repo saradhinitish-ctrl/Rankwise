@@ -149,6 +149,8 @@ class _Head extends StatelessWidget {
   }
 }
 
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
 class _DailyPaper extends StatelessWidget {
   const _DailyPaper({required this.set, required this.content, this.onStart, this.wide = true});
   final bool wide;
@@ -159,14 +161,17 @@ class _DailyPaper extends StatelessWidget {
   Widget build(BuildContext context) {
     final rw = context.rw;
     final t = rw.type;
-    final shown = wide ? set.take(6).toList() : set;
+    final shown = set.take(wide ? 6 : 5).toList();
     final easy = [for (var i = 0; i < set.length; i++) if (set[i].difficulty == 1) roman(i + 1)];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      BookLabel('Daily paper · ${spelled(set.length)} questions'),
-      const SizedBox(height: 6),
+      if (wide) ...[
+        BookLabel('Daily paper · ${spelled(set.length)} questions'),
+        const SizedBox(height: 6),
+      ],
       Text('Daily practice set', style: t.title1),
       const SizedBox(height: 2),
-      Text('A short mixed paper across all three subjects, set fresh every morning.', style: t.aside.copyWith(fontSize: 14.5)),
+      Text(wide ? 'A short mixed paper across all three subjects, set fresh every morning.' : '${_cap(spelled(set.length))} questions across all three subjects, fresh every morning.',
+          style: t.aside.copyWith(fontSize: 14.5)),
       const SizedBox(height: 10),
       for (var i = 0; i < shown.length; i++)
         _PaperRow(index: i + 1, q: shown[i], unit: content.unitById[shown[i].unit]!, wide: wide),
@@ -261,6 +266,36 @@ class _Goal extends StatelessWidget {
     final shown = goal.clamp(1, 40);
     final perRow = 10;
     final bubble = wide ? 26.0 : 24.0;
+    if (!wide) {
+      // Phone: one line and a slim bar, instead of a grid of numbered circles.
+      final frac = goal <= 0 ? 0.0 : (done / goal).clamp(0.0, 1.0);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          RollingNumber('$done', style: t.figure(56)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 2),
+            child: Text('/$goal', style: t.aside.copyWith(fontSize: 22, color: rw.p.inkFaint)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                need == 0
+                    ? 'Today counts. Keep going.'
+                    : '$need more ${need == 1 ? 'question' : 'questions'} to ${lit ? 'keep' : 'start'} your streak.',
+                style: t.callout.copyWith(fontSize: 14.5, height: 1.35),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (context, box) => Stack(children: [
+              Container(key: const ValueKey('goal-track'), height: 5, width: box.maxWidth, color: rw.p.inkFaint.withValues(alpha: 0.2)),
+              Container(key: const ValueKey('goal-fill'), height: 5, width: box.maxWidth * frac, color: rw.pencil),
+            ])),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const BookLabel('Daily goal'),
       const SizedBox(height: 4),
