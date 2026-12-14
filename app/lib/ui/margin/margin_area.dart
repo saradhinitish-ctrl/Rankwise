@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, TextInputType, Material, MaterialType;
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/widgets.dart';
 
 import '../../design/tokens.g.dart';
@@ -162,6 +163,9 @@ class _FirstPageState extends State<FirstPage> {
   final confirm = TextEditingController(), decoy = TextEditingController();
   String? error;
   bool saving = false;
+  // The decoy box stays folded away unless asked for: with it open by default, people took it for a second
+  // confirmation and their real PIN ended up as the decoy (Kira, 14 December).
+  bool showDecoy = false;
 
   Future<void> _save() async {
     if (confirm.text != widget.pin) {
@@ -225,11 +229,26 @@ class _FirstPageState extends State<FirstPage> {
               const SizedBox(height: 12),
               Text('A page for the two of you', style: t.title1),
               const SizedBox(height: 6),
-              Text('Type the same PIN again to keep it. You open this page with it from any numerical answer.', style: t.body),
+              Text('Type the same PIN again to keep it.', style: t.body),
+              const SizedBox(height: 6),
+              Text(
+                  defaultTargetPlatform == TargetPlatform.android
+                      ? 'To come back: any numerical answer, type this PIN, then hold Check for a second.'
+                      : 'To come back: any numerical answer, type this PIN, then press ⌥ Option + Return.',
+                  style: t.callout),
               const SizedBox(height: 20),
-              field('PIN again', confirm, const ValueKey('confirm-pin')),
+              field('Your PIN again', confirm, const ValueKey('confirm-pin')),
               const SizedBox(height: 16),
-              field('Decoy PIN (optional): opens nothing and just marks the answer correct', decoy, const ValueKey('decoy-pin')),
+              if (!showDecoy)
+                GestureDetector(
+                  key: const ValueKey('add-decoy'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => showDecoy = true),
+                  child: Text('Add a decoy PIN (optional)', style: t.callout.copyWith(decoration: TextDecoration.underline)),
+                )
+              else
+                field('Decoy PIN: a different number that opens nothing and only marks the answer correct. Leave empty if unsure.',
+                    decoy, const ValueKey('decoy-pin')),
               if (error != null) ...[
                 const SizedBox(height: 12),
                 Text(error!, style: t.callout.copyWith(color: rw.p.coralText)),

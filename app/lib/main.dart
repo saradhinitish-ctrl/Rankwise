@@ -282,8 +282,7 @@ class _NoSink implements NoticeSink {
 /// Sync settings from config/firebase.json (not secret, 27.3). An empty file means this build isn't set up yet.
 Future<FirebaseConfig?> _config() async {
   try {
-    final j = jsonDecode(await rootBundle.loadString('config/firebase.json')) as Map<String, dynamic>;
-    return j['apiKey'] == null ? null : FirebaseConfig.fromJson(j);
+    return FirebaseConfig.parse(await rootBundle.loadString('config/firebase.json'));
   } catch (_) {
     return null;
   }
