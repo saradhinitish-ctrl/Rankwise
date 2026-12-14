@@ -54,8 +54,9 @@ class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   late EntryOutcome? opened = widget.initiallyOpened;
 
-  /// ⌥M (desk only, Kira's request): the open private area shrinks to a panel a quarter of the window wide on the
-  /// left, with Practice usable beside it; ⌥M again brings it back full size. It only acts while the area is open,
+  /// Space+M (desk only, Kira's request; was ⌥M): the open private area, the waiting-for-the-code screen included,
+  /// shrinks to a panel a quarter of the window wide on the left, with Practice usable beside it; Space+M again
+  /// brings it back full size. Space has to be down for [spaceHold] before M, so typing " m" quickly never counts. It only acts while the area is open,
   /// so it is never a way in: closing, quick hide and auto-lock work exactly as before, and the next opening is
   /// full size again.
   bool side = false;
@@ -89,13 +90,21 @@ class _RankwiseAppState extends State<RankwiseApp> {
         _ => false,
       };
 
+  DateTime? _spaceAt;
+
   bool _onKey(KeyEvent e) {
+    if (e.physicalKey == PhysicalKeyboardKey.space) {
+      if (e is KeyDownEvent) _spaceAt = RankwiseAppSide.clock();
+      if (e is KeyUpEvent) _spaceAt = null;
+      return false;
+    }
     if (e is! KeyDownEvent || opened == null || !_desk) return false;
     final k = HardwareKeyboard.instance;
-    // Physical M: on a Mac ⌥M types "µ", so the logical key is not reliable.
-    if (e.physicalKey == PhysicalKeyboardKey.keyM && k.isAltPressed && !k.isMetaPressed && !k.isControlPressed) {
+    final at = _spaceAt;
+    if (e.physicalKey == PhysicalKeyboardKey.keyM && at != null && k.physicalKeysPressed.contains(PhysicalKeyboardKey.space) &&
+        RankwiseAppSide.clock().difference(at) >= RankwiseAppSide.spaceHold && !k.isMetaPressed && !k.isControlPressed && !k.isAltPressed) {
       setState(() => side = !side);
-      return true;
+      return true; // the "m" is not typed
     }
     return false;
   }
@@ -177,7 +186,12 @@ class _RankwiseAppState extends State<RankwiseApp> {
   }
 }
 
-/// The ⌥M panel's width: a quarter of the window, but never narrower than a usable column.
+/// The Space+M panel's width: a quarter of the window, but never narrower than a usable column.
 abstract final class RankwiseAppSide {
+  /// How long Space must already be down when M is pressed.
+  static const spaceHold = Duration(milliseconds: 180);
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   static double width(double window) => (window * 0.25).clamp(340.0, window);
 }
