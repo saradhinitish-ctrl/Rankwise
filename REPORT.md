@@ -270,3 +270,4 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   - **How Space+M opens without the PIN:** after the first correct PIN on that Mac (or when the PINs are set), the database key is kept in the Keychain as `quickKey`. Anyone at the unlocked Mac who presses Space+M can open the area. Kira chose this after it was explained.
   - **What still applies:** the decoy PIN stores nothing; a wipe, an unlink or a reset deletes the key with the other secrets; it is off on Android.
   - **Tests:** door_test checks the key is stored and erased, and side_panel_test checks both ways in.
+- **Build 23 (run 49303116477)** carries pairing straight into the conversation, the code kept on the inviting screen, and the two ways in on the Mac. Mac feed: sparkle:version 23. Android feed: 1.4.2.23.
