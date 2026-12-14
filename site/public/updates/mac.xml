@@ -4,11 +4,11 @@
     <title>Rankwise</title>
     <item>
       <title>Rankwise 1.4.2</title>
-      <sparkle:version>21</sparkle:version>
+      <sparkle:version>22</sparkle:version>
       <sparkle:shortVersionString>1.4.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <pubDate>Mon, 14 Dec 2026 13:46:11 GMT</pubDate>
-      <enclosure url="https://rankwiser.vercel.app/dl/Rankwise-1.4.2.dmg?b=49300029134" type="application/octet-stream" sparkle:edSignature="L3TmCMIZI20U2MPmG03Lyve2pD7IOC9QF5QDG6R0sQFoHmgvugtdP2LSD5hJ/IhHl2UNkOM+wVcl5tsSZ75IDw==" length="33672993" />
+      <pubDate>Mon, 14 Dec 2026 13:52:17 GMT</pubDate>
+      <enclosure url="https://rankwiser.vercel.app/dl/Rankwise-1.4.2.dmg?b=49301160056" type="application/octet-stream" sparkle:edSignature="oeK+GV2JlKl4L58vNxD9EN3/CNJn35Un/AKMA5ps5u7kHnYeGmjHoo3pQEwTgEA4GdZawkJFv1RuHS82m8VsCg==" length="33265910" />
     </item>
   </channel>
 </rss>
