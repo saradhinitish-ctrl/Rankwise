@@ -537,10 +537,10 @@ class DeskSession extends ChangeNotifier {
   }
 
   /// Settings > Pings: the cue term (14.2) and "Ping on this device" (14.3).
-  Future<void> setPingSettings({String? cue, bool? pingHere}) async {
+  Future<void> setPingSettings({String? cue, bool? pingHere, bool? stay}) async {
     final w = watch;
     if (w == null) return;
-    final n = watch = w.copyWith(cue: cue, pingHere: pingHere);
+    final n = watch = w.copyWith(cue: cue, pingHere: pingHere, stay: stay);
     await secure?.write(WatchRecord.storeKey, n.encode());
     onWatch?.call(n);
     notifyListeners();

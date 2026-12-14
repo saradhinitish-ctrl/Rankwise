@@ -62,6 +62,9 @@ void main() {
     // b's first Mac pings by default; b's watch record knows a's devices and b2's uid, and holds no conversation key.
     final rec = WatchRecord.decode(await stores['b']!.read(WatchRecord.storeKey))!;
     expect(rec.pingHere, isTrue);
+    expect(rec.stay, isFalse, reason: 'no background service, so no running notice, unless turned on');
+    expect(WatchRecord.decode(rec.copyWith(stay: true).encode())!.stay, isTrue);
+    expect(WatchRecord.decode(rec.encode())!.stay, isFalse);
     expect(rec.cue, "Kirchhoff's laws");
     expect(rec.theirDevices, {a.state!.deviceId});
     final raw = String.fromCharCodes(rec.encode());

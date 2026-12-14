@@ -56,7 +56,7 @@ class PracticeScreenState extends State<PracticeScreen> {
           ]),
         );
     final subject = filter.subjectId == null ? null : c.subjects.firstWhere((s) => s.id == filter.subjectId);
-    return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    return ListView(padding: pagePadding(context), children: [
       const PageHead('Practice', standfirst: 'Pick what to work on. Every question has a full worked solution.'),
       RwCard(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),

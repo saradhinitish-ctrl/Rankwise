@@ -52,26 +52,28 @@ class _TestsScreenState extends State<TestsScreen> {
   Widget build(BuildContext context) {
     final rw = context.rw;
     final t = rw.type;
-    return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    return ListView(padding: pagePadding(context), children: [
       const PageHead('Tests', standfirst: 'Full mocks in the real pattern, timed and marked like the exam.'),
       for (final p in widget.library.papers) ...[
         RwCard(
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.title, style: t.title2),
-                const SizedBox(height: 4),
-                Text(_pattern(p), style: t.callout),
-                if (history.any((h) => h.mockId == p.id)) ...[
-                  const SizedBox(height: 8),
-                  Text('Best: ${history.where((h) => h.mockId == p.id).map((h) => h.score).reduce((a, b) => a > b ? a : b)} / ${p.maxScore}',
-                      style: t.bodyEmph.copyWith(color: rw.p.mintText)),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 16),
-            Keycap(key: ValueKey('start-${p.id}'), label: 'Start mock', size: Keycaps.l, onPressed: () => widget.onStart(p)),
-          ]),
+          child: () {
+            final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.title, style: t.title2),
+              const SizedBox(height: 4),
+              Text(_pattern(p), style: t.callout),
+              if (history.any((h) => h.mockId == p.id)) ...[
+                const SizedBox(height: 8),
+                Text('Best: ${history.where((h) => h.mockId == p.id).map((h) => h.score).reduce((a, b) => a > b ? a : b)} / ${p.maxScore}',
+                    style: t.bodyEmph.copyWith(color: rw.p.mintText)),
+              ],
+            ]);
+            final start = Keycap(key: ValueKey('start-${p.id}'), label: 'Start mock', size: phone ? Keycaps.m : Keycaps.l, expand: phone, onPressed: () => widget.onStart(p));
+            // Phone: the button sits under the text, full width. Desk: beside it, at the right.
+            return phone
+                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [info, const SizedBox(height: 14), start])
+                : Row(children: [Expanded(child: info), const SizedBox(width: 16), start]);
+          }(),
         ),
         const SizedBox(height: 16),
       ],
@@ -471,7 +473,7 @@ class MockResultScreen extends StatelessWidget {
             ]),
           ),
         );
-    return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    return ListView(padding: pagePadding(context), children: [
       Text('${paper.title}: result', style: t.title1),
       const SizedBox(height: 4),
       Text(_pattern(paper), style: t.callout),

@@ -424,9 +424,13 @@ class _BottomTabs extends StatelessWidget {
                     Icon(sectionIcons[s], size: 21, color: s == current ? rw.p.foil : rw.p.clothInk,
                         shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
                     const SizedBox(height: 4),
-                    s == current
-                        ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 13))
-                        : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 13)),
+                    // Scales down rather than touching the screen edge on narrow phones.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: s == current
+                          ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12))
+                          : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12)),
+                    ),
                   ]),
                 ),
               ),

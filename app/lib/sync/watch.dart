@@ -17,6 +17,7 @@ class WatchRecord {
     this.ownUids = const {},
     this.cue,
     this.pingHere = true,
+    this.stay = false,
     this.rootId,
     this.wipe,
   });
@@ -39,9 +40,13 @@ class WatchRecord {
   final String? cue;
   final bool pingHere;
 
+  /// Android only: keep the connection alive in the background, which makes Android show a small "running" notice.
+  /// Off unless the person turns it on, so by default nothing is shown but pings from the other person.
+  final bool stay;
+
   static const storeKey = 'syncState';
 
-  WatchRecord copyWith({Set<String>? theirDevices, Set<String>? ownUids, String? cue, bool? pingHere, String? refreshToken}) => WatchRecord(
+  WatchRecord copyWith({Set<String>? theirDevices, Set<String>? ownUids, String? cue, bool? pingHere, bool? stay, String? refreshToken}) => WatchRecord(
         rootId: rootId,
         wipe: wipe,
         uid: uid,
@@ -51,6 +56,7 @@ class WatchRecord {
         ownUids: ownUids ?? this.ownUids,
         cue: cue ?? this.cue,
         pingHere: pingHere ?? this.pingHere,
+        stay: stay ?? this.stay,
       );
 
   Uint8List encode() => Uint8List.fromList(utf8.encode(jsonEncode({
@@ -61,6 +67,7 @@ class WatchRecord {
         'o': ownUids.toList()..sort(),
         if (cue != null) 'c': cue,
         'h': pingHere,
+        if (stay) 's': true,
         if (rootId != null) 'm': rootId,
         if (wipe != null) 'x': base64.encode(wipe!),
       })));
@@ -77,6 +84,7 @@ class WatchRecord {
         ownUids: {...(j['o'] as List).cast<String>()},
         cue: j['c'] as String?,
         pingHere: j['h'] as bool? ?? true,
+        stay: j['s'] as bool? ?? false,
         rootId: j['m'] as String?,
         wipe: j['x'] == null ? null : base64.decode(j['x'] as String),
       );

@@ -29,7 +29,7 @@ class _FormulaSheetsScreenState extends State<FormulaSheetsScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     // Phones: the list fills the screen; a chapter opens its sheet full width, with a way back.
     if (narrow && !_phoneSheet) {
-      return ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [
+      return ListView(padding: pagePadding(context), children: [
         const PageHead('Formula sheets', standfirst: 'Every chapter on one page.'),
         for (final s in widget.content.subjects) ...[
           Padding(padding: const EdgeInsets.fromLTRB(0, 14, 0, 4), child: Text(s.name.toLowerCase(), style: t.label)),

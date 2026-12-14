@@ -77,7 +77,7 @@ class _StatsScreenState extends State<StatsScreen> {
       tile('Time spent', _duration(s.timeMs)),
       tile('Days practised', '${s.days}'),
     ];
-    return ListView(padding: narrow ? const EdgeInsets.fromLTRB(16, 20, 16, 32) : const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    return ListView(padding: pagePadding(context), children: [
       const PageHead('Stats', standfirst: 'Every figure here comes from questions you actually answered.'),
       LayoutBuilder(builder: (context, c) {
         final per = narrow ? 2 : 4;
@@ -95,7 +95,7 @@ class _StatsScreenState extends State<StatsScreen> {
         Wrap(spacing: 12, runSpacing: 12, children: [
           for (final id in weak)
             SizedBox(
-              width: 300,
+              width: narrow ? double.infinity : 300,
               child: RwCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(widget.content.unitById[id]?.name ?? id, style: t.bodyEmph, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -136,7 +136,7 @@ class _UnitRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(children: [
-        SizedBox(width: 280, child: Text(unit.name, style: rw.type.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 150 : 280, child: Text(unit.name, style: rw.type.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),

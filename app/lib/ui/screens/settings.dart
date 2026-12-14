@@ -103,7 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     }
     return SingleChildScrollView(
-      padding: narrow ? const EdgeInsets.fromLTRB(16, 20, 16, 32) : const EdgeInsets.fromLTRB(40, 32, 40, 40),
+      padding: pagePadding(context),
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(

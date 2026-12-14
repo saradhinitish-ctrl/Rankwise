@@ -27,7 +27,7 @@ class ChaptersScreen extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 760;
       final cols = box.maxWidth >= 1100 ? 3 : (wide ? 2 : 1);
-      final pad = wide ? 40.0 : 16.0;
+      final pad = wide ? 40.0 : 20.0;
       return CustomScrollView(slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(pad, wide ? 32 : 16, pad, 8),

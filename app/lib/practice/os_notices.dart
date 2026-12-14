@@ -67,22 +67,29 @@ class OsNoticeSink implements NoticeSink {
     return null;
   }
 
-  /// Android only: the notification Android requires for the service that keeps the connection alive (14.4). It is
-  /// posted to a channel created blocked (importance none), so nothing shows in the shade or on the lock screen and
-  /// only the pings from the other person appear (Kira's request; it used to read "Today: 0 of 20 questions").
-  /// The old "Daily goal" channel is removed.
-  Future<void> keepAlive(String goalText) async {
+  /// Android only, and only when the person turns on "Stay connected" (default off): Android insists on showing a
+  /// small notice for any service that keeps running in the background, and it can't be hidden. That notice is
+  /// the only cost; without it nothing but pings from the other person is ever shown.
+  Future<void> keepAlive(String text) async {
     if (!Platform.isAndroid) return;
     final a = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await a?.deleteNotificationChannel(channelId: 'goal');
     await a?.startForegroundService(
           id: serviceId,
-          body: goalText,
-          notificationDetails: const AndroidNotificationDetails('link', 'Background',
-              importance: Importance.none, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false,
-              silent: true, playSound: false, enableVibration: false, visibility: NotificationVisibility.secret),
+          body: text,
+          notificationDetails: const AndroidNotificationDetails('stay', 'Staying connected',
+              importance: Importance.min, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false, silent: true),
           payload: 'today',
           foregroundServiceTypes: {AndroidServiceForegroundType.foregroundServiceTypeRemoteMessaging},
         );
+  }
+
+  /// Stops that service and removes its notice (the default).
+  Future<void> stopKeepAlive() async {
+    if (!Platform.isAndroid) return;
+    final a = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await a?.stopForegroundService();
+    await a?.deleteNotificationChannel(channelId: 'goal');
+    await a?.deleteNotificationChannel(channelId: 'link');
   }
 }

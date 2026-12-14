@@ -378,13 +378,14 @@ class QuestionViewState extends State<QuestionView> {
           key: const ValueKey('check'),
           label: 'Check',
           size: Keycaps.l,
+          expand: narrow,
           loading: phase == CheckPhase.checking,
           onPressed: _canCheck ? check : null,
           onHold: q.isNumerical && widget.onEntry != null ? entry : null,
           onLongHold: q.isNumerical && widget.onEntry != null ? () => entry(reset: true) : null,
         )
       else ...[
-        Keycap(key: const ValueKey('next'), label: 'Next', size: Keycaps.l, onPressed: () => widget.onNext?.call(phase == CheckPhase.correct)),
+        Keycap(key: const ValueKey('next'), label: 'Next', size: Keycaps.l, expand: narrow, onPressed: () => widget.onNext?.call(phase == CheckPhase.correct)),
         Keycap(
           key: const ValueKey('solution'),
           label: showSolution ? 'Hide solution' : 'Show solution',

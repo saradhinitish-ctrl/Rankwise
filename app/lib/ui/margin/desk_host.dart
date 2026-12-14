@@ -462,6 +462,19 @@ class _DevicesState extends State<_Devices> {
                     if (mounted) setState(() {});
                   },
                 ),
+                if (s.platform == 'android') ...[
+                  const SizedBox(height: 6),
+                  _Check(
+                    key: const ValueKey('stay-connected'),
+                    value: s.watch!.stay,
+                    label: 'Stay connected in the background',
+                    onChanged: (v) async {
+                      await s.setPingSettings(stay: v);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  const _Body('Off: nothing shows but a ping, and pings can be late when Rankwise has been closed for a while. On: pings come at once, and Android always shows a small "staying connected" notice.'),
+                ],
                 const SizedBox(height: 8),
                 const _Body('Pings look like study reminders. Pick a cue: a ping always mentions it, and real reminders never do. Keep it to yourself.'),
                 const SizedBox(height: 8),

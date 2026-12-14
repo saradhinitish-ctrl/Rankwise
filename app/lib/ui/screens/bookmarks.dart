@@ -46,7 +46,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     final rw = context.rw;
     final t = rw.type;
     final c = widget.content;
-    return ListView(padding: const EdgeInsets.fromLTRB(40, 32, 40, 40), children: [
+    return ListView(padding: pagePadding(context), children: [
       PageHead('Bookmarks', standfirst: 'Questions you marked to come back to.',
           trailing: Keycap(key: const ValueKey('bm-all'), label: 'Practise all ${list.length}', size: Keycaps.m, onPressed: () => widget.onStart('Bookmarks', list))),
       for (final q in list)

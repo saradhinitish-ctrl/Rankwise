@@ -278,6 +278,10 @@ String roman(int n) {
   return out;
 }
 
+/// One page margin for every screen: 20 on a phone, 40 on a desk, so edges line up from screen to screen.
+EdgeInsets pagePadding(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 600 ? const EdgeInsets.fromLTRB(20, 20, 20, 32) : const EdgeInsets.fromLTRB(40, 32, 40, 40);
+
 /// The head of a page in the practice book: the title in Fell with a red full stop, an italic standfirst,
 /// an optional action at the right, and the double rule underneath.
 class PageHead extends StatelessWidget {

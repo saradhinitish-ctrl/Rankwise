@@ -225,14 +225,13 @@ class Background {
       },
       minuteOfDay: () async {
         final v = await repo.db.setting('reminderTime');
-        unawaited(b._goal());
         // Off until the person turns it on in Settings: the only pings are from the other person (Kira's request).
         return (v == null || v.isEmpty) ? null : int.tryParse(v);
       },
       lastDay: last,
       saveLastDay: (d) => repo.db.setSetting('reminderDay', '$d'),
     ).start();
-    await b._goal();
+    await b._service();
     // 17.4: a wiped install never connects to the pair again.
     final w = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
     if (w != null && !await door.gate.wipe.isClosed) b.watchChanged(w);
@@ -264,14 +263,24 @@ class Background {
     await AppRemoval.request();
   }
 
-  /// Android keeps one quiet, useful notification so the connection survives in the background (14.4).
-  Future<void> _goal() async {
+  /// Android keeps the connection alive in the background only when "Stay connected" is on (default off), because
+  /// Android then shows a small notice for it. Otherwise no service runs and nothing is shown but pings.
+  bool _stay = false;
+  Future<void> _service() async {
     if (!Platform.isAndroid || sink == null) return;
-    await sink!.keepAlive('Rankwise is running');
+    if (_stay) {
+      await sink!.keepAlive('Rankwise is staying connected');
+    } else {
+      await sink!.stopKeepAlive();
+    }
   }
 
   void watchChanged(WatchRecord w) {
     onRecord(w);
+    if (w.stay != _stay) {
+      _stay = w.stay;
+      unawaited(_service());
+    }
     notices
       ..cue = ReminderPool.cueFor(w.cue, notices.writer.pool)
       ..pingHere = w.pingHere;
