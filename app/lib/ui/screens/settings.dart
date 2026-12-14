@@ -48,7 +48,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateNote = '';
     });
     final note = await widget.onCheckUpdates!();
-    if (mounted) setState(() {
+    if (!mounted) return;
+    setState(() {
       _checking = false;
       _updateNote = note;
     });
