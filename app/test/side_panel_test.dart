@@ -59,8 +59,44 @@ void main() {
     // Practice is reachable beside the panel.
     expect(tester.hitTestOnBinding(const Offset(1000, 450)).path.any((e) => e.target is RenderBox && (e.target as RenderBox).size.width == 400), isFalse);
 
+    // Space+M again closes the panel: never back to full size. Practice has the whole window.
     await spaceM(tester);
-    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
+    expect(find.byKey(const ValueKey('area')), findsNothing);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsOneWidget, reason: 'still unlocked, only hidden');
+
+    // And again: the quarter panel is back at once, no PIN.
+    await spaceM(tester);
+    final back = tester.getRect(find.byKey(const ValueKey('area')));
+    expect(back.width, 400);
+    expect(back.left, 0);
+
+    await spaceM(tester);
+    await spaceM(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'it cycles panel ↔ hidden, never full');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('once the area is locked, Space+M no longer brings it back', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    tester.view.physicalSize = const Size(1600, 900) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await loadGrain(tester);
+    final lock = ValueNotifier<int>(0);
+    await tester.pumpWidget(RankwiseApp(
+      content: loadContent(),
+      now: now,
+      closePrivate: lock,
+      initiallyOpened: const EntryOutcome(showsCorrect: false, opensRoom: true),
+      privateBuilder: (context, outcome, close) => const SizedBox.expand(key: ValueKey('area')),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    await spaceM(tester);
+    await spaceM(tester); // hidden
+    lock.value++; // auto-lock, quick hide, lock button or quit
+    await tester.pumpAndSettle();
+    await spaceM(tester);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
