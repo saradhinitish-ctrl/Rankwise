@@ -80,10 +80,11 @@ void main() {
     expect(a.step, DeskStep.waiting, reason: 'still waiting for the other person');
     await c.open();
     await c.linkThis(mine!);
-    await until(() => c.step == DeskStep.ready && c.thread != null, what: 'my second device is in');
+    expect(c.step, DeskStep.waiting, reason: 'my second device shows no conversation until the other person is in');
+    expect(c.thread, isNull);
     await b.open();
     await b.join(theirs);
-    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'the pair opens');
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && c.step == DeskStep.ready && a.thread != null && b.thread != null && c.thread != null, what: 'the pair opens on all three');
     await c.refreshMembers();
     expect(c.members.length, 3);
     b.thread!.send('hello to both of your devices');

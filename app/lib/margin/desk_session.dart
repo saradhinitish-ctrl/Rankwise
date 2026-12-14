@@ -242,6 +242,15 @@ class DeskSession extends ChangeNotifier {
   Future<void> linkThis(String typed) => _guard(() async {
         final pr = await _signedIn();
         state = await pr.linkThisDevice(typed, name: deviceName, platform: platform);
+        // Same as my other device: the conversation opens only once the other person is in.
+        final other = await pr.safety(state!);
+        if (other == null) {
+          step = DeskStep.waiting;
+          starter = true;
+          await _save();
+          _startPolling();
+          return;
+        }
         step = DeskStep.ready;
         await _save();
         await _connect();
