@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons, showDialog;
 import 'package:flutter/widgets.dart';
 
 import '../practice/content.dart';
@@ -24,6 +24,7 @@ import 'theme.dart';
 import 'widgets/keycap.dart';
 import 'widgets/paper.dart';
 import 'widgets/book.dart';
+import 'widgets/today_entry.dart';
 
 enum Section { today, chapters, formulas, practice, tests, bookmarks, stats, settings }
 
@@ -74,6 +75,27 @@ class PracticeShellState extends State<PracticeShell> {
   late int dailyGoal = widget.progress.dailyGoal;
   late ProgressSnapshot progress = widget.progress;
   late final MockLibrary mocks = MockLibrary(widget.content);
+  bool _entryPromptOpen = false;
+
+  bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  VoidCallback? get _todayHold => _android && widget.onEntry != null && widget.onOpen != null ? _promptForEntry : null;
+
+  Future<void> _promptForEntry() async {
+    if (_entryPromptOpen) return;
+    final verify = widget.onEntry;
+    if (verify == null) return;
+    _entryPromptOpen = true;
+    try {
+      final outcome = await showDialog<EntryOutcome>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => TodayEntryPrompt(verify: verify),
+      );
+      if (mounted && outcome != null) widget.onOpen?.call(outcome);
+    } finally {
+      _entryPromptOpen = false;
+    }
+  }
 
   /// The question run in progress, shown in place of the section until it is closed.
   Widget? session;
@@ -238,6 +260,7 @@ class PracticeShellState extends State<PracticeShell> {
           content: widget.content,
           progress: p,
           now: now,
+          onTitleHold: _todayHold,
           onStartSet: () => startSession('Daily practice set', widget.content.dailySet(now), 'daily'),
           onStartDiagnostic: () => startSession('Diagnostic', widget.content.diagnostic(), 'diagnostic'),
           onContinue: p.lastUnitId == null ? null : () => _startUnit(widget.content.unitById[p.lastUnitId]!),
@@ -301,8 +324,13 @@ class PracticeShellState extends State<PracticeShell> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 720;
-      if (inMock) return Paper(laid: true, child: _body());
-      final body = Paper(laid: true, gutter: wide, child: KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
+      Widget page(Widget child) => Paper(
+        laid: true,
+        gutter: wide && !inMock,
+        child: _android ? SafeArea(bottom: false, child: child) : child,
+      );
+      if (inMock) return page(_body());
+      final body = page(KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
       if (wide) {
         return Stack(children: [
           Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -315,7 +343,7 @@ class PracticeShellState extends State<PracticeShell> {
       }
       return Column(children: [
         Expanded(child: body),
-        _BottomTabs(current: section, onSelect: _go),
+        _BottomTabs(current: section, onSelect: _go, onTodayHold: _todayHold),
       ]);
     });
   }
@@ -400,9 +428,10 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _BottomTabs extends StatelessWidget {
-  const _BottomTabs({required this.current, required this.onSelect});
+  const _BottomTabs({required this.current, required this.onSelect, this.onTodayHold});
   final Section current;
   final ValueChanged<Section> onSelect;
+  final VoidCallback? onTodayHold;
   static const tabs = [Section.today, Section.chapters, Section.practice, Section.tests, Section.stats, Section.settings];
   @override
   Widget build(BuildContext context) {
@@ -416,22 +445,25 @@ class _BottomTabs extends StatelessWidget {
           child: Row(children: [
             for (final s in tabs)
               Expanded(
-                child: GestureDetector(
-                  key: ValueKey('tab-${s.name}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(s),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(sectionIcons[s], size: 21, color: s == current ? rw.p.foil : rw.p.clothInk,
-                        shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
-                    const SizedBox(height: 4),
-                    // Scales down rather than touching the screen edge on narrow phones.
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: s == current
-                          ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12))
-                          : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12)),
-                    ),
-                  ]),
+                child: TodayHold(
+                  onHold: s == Section.today ? onTodayHold : null,
+                  child: GestureDetector(
+                    key: ValueKey('tab-${s.name}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(s),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(sectionIcons[s], size: 21, color: s == current ? rw.p.foil : rw.p.clothInk,
+                          shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
+                      const SizedBox(height: 4),
+                      // Scales down rather than touching the screen edge on narrow phones.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: s == current
+                            ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12))
+                            : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12)),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
           ]),

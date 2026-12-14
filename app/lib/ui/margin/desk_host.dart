@@ -17,7 +17,7 @@ import 'thread_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
-  const DeskHost({super.key, required this.session, required this.onLock, this.name = '', this.restoreWords});
+  const DeskHost({super.key, required this.session, required this.onLock, this.name = '', this.restoreWords, this.openingStatus});
   final DeskSession session;
   final VoidCallback onLock;
 
@@ -26,6 +26,7 @@ class DeskHost extends StatefulWidget {
 
   /// The other person's name as shown in the header.
   final String name;
+  final String? openingStatus;
 
   @override
   State<DeskHost> createState() => _DeskHostState();
@@ -88,7 +89,12 @@ class _DeskHostState extends State<DeskHost> {
       Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: _step(context)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: widget.openingStatus == null
+                ? _step(context)
+                : _Note(seed: 5, children: [_Pen(widget.openingStatus!)]),
+          ),
         ),
       ),
       Positioned(top: 8, right: 8, child: _Tap(icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock)),
@@ -741,9 +747,10 @@ class _Tap extends StatelessWidget {
 
 /// Owns one [DeskSession] while the private area is unlocked; locking disposes it (keys are zeroed by the caller).
 class DeskLoader extends StatefulWidget {
-  const DeskLoader({super.key, required this.create, required this.onLock, this.onClosed, this.restoreWords});
+  const DeskLoader({super.key, required this.create, required this.onLock, this.onClosed, this.restoreWords, this.startInvite = false});
   final DeskSession Function() create;
   final List<String>? restoreWords;
+  final bool startInvite;
 
   /// Called when the private area closes on this device (pings may show again, 14.3).
   final VoidCallback? onClosed;
@@ -754,10 +761,17 @@ class DeskLoader extends StatefulWidget {
 
 class _DeskLoaderState extends State<DeskLoader> {
   late final DeskSession s = widget.create();
+  late final Future<void> _opening;
+
   @override
   void initState() {
     super.initState();
-    s.open();
+    _opening = _open();
+  }
+
+  Future<void> _open() async {
+    await s.open();
+    if (mounted && widget.startInvite && s.step == DeskStep.welcome) await s.invite();
   }
 
   @override
@@ -768,7 +782,17 @@ class _DeskLoaderState extends State<DeskLoader> {
   }
 
   @override
-  Widget build(BuildContext context) => DeskHost(session: s, onLock: widget.onLock, restoreWords: widget.restoreWords);
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _opening,
+    builder: (context, snapshot) => DeskHost(
+      session: s,
+      onLock: widget.onLock,
+      restoreWords: widget.restoreWords,
+      openingStatus: snapshot.hasError
+          ? 'Couldn’t open. Lock this page and try again.'
+          : snapshot.connectionState == ConnectionState.done ? null : 'Opening…',
+    ),
+  );
 }
 
 /// Erase everything (17.1): hold for 3 seconds while a ring fills; a tick each second, release early to cancel.

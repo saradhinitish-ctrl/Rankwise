@@ -143,24 +143,30 @@ class DeskSession extends ChangeNotifier {
       return;
     }
     await dir.create(recursive: true);
+    if (_closed) return;
     final auth = _auth = FirebaseAuthClient(config!);
     final a = await _file('a.bin').read();
+    if (_closed) return;
     if (a != null) {
       final j = jsonDecode(a) as Map<String, dynamic>;
       auth.restore(uid: j['u'] as String, refreshToken: j['r'] as String);
     }
     _db = Rtdb(config!, auth);
     final s = await _file('p.bin').read();
+    if (_closed) return;
     if (s != null) state = PairState.fromJson(jsonDecode(s) as Map<String, dynamic>);
     if (state != null) {
       _pairing = Pairing(_db!, uid: state!.uid);
       final f = await _file('f.bin').read();
+      if (_closed) return;
       step = f == null ? (state!.complete ? DeskStep.ready : DeskStep.waiting) : DeskStep.values.byName(f);
       if (step == DeskStep.waiting) {
         final c = await _file('c.bin').read();
+        if (_closed) return;
         code = (c == null || c.isEmpty) ? null : c;
       }
       if (step == DeskStep.ready) await _connect();
+      if (_closed) return;
       _startPolling();
       if (step == DeskStep.waiting && code == null) unawaited(_poll1()); // don't leave the note blank for 3 s
     }
@@ -172,6 +178,7 @@ class DeskSession extends ChangeNotifier {
     final auth = _auth!;
     if (auth.uid == null) {
       await auth.signUp();
+      if (_closed) throw PairingException('offline');
       await _file('a.bin').write(jsonEncode({'u': auth.uid, 'r': auth.refreshToken}));
     }
     return _pairing ??= Pairing(_db!, uid: auth.uid!);
@@ -199,7 +206,7 @@ class DeskSession extends ChangeNotifier {
       error = 'offline';
       _netDown();
     }
-    notifyListeners();
+    if (!_closed) notifyListeners();
   }
 
   DateTime? _downSince;
@@ -218,16 +225,36 @@ class DeskSession extends ChangeNotifier {
 
   // ---------------------------------------------------------------- pairing (10.1, 10.2)
 
-  Future<void> invite() => _guard(() async {
+  bool _inviting = false;
+
+  Future<void> invite() async {
+    if (_closed || state != null || _inviting) return;
+    _inviting = true;
+    try {
+      await _guard(() async {
         final pr = await _signedIn();
+        if (_closed) return;
         final (s, c) = await pr.start(name: deviceName, platform: platform);
+        if (_closed) return;
+        // Once a code is issued, finish saving it even if the page locks during the write.
+        final saveKey = Uint8List.fromList(key);
+        Future<void> write(String name, String text) => SealedFile(File(p.join(dir.path, name)), saveKey, name).write(text);
+        try {
+          await write('c.bin', c);
+          await write('p.bin', jsonEncode(s.toJson()));
+        } finally {
+          saveKey.fillRange(0, saveKey.length, 0);
+        }
+        if (_closed) return;
         state = s;
         code = c;
         step = DeskStep.waiting;
-        await _save();
-        await _file('c.bin').write(c); // still shown after the app is closed and opened again
         _startPolling();
       });
+    } finally {
+      _inviting = false;
+    }
+  }
 
   Future<void> join(String typed) => _guard(() async {
         final pr = await _signedIn();

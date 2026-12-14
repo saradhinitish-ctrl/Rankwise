@@ -112,17 +112,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const PageHead('Settings'),
             RwCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                row('Appearance', 'Practice follows this everywhere.', Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final (i, (a, label)) in [(Appearance.system, 'Match system'), (Appearance.day, 'Day'), (Appearance.night, 'Night')].indexed) ...[
-                    if (i > 0 || !narrow) const SizedBox(width: 8),
-                    Keycap(
-                      label: label,
-                      size: Keycaps.s,
-                      tone: widget.appearance == a ? KeycapTone.primary : KeycapTone.secondary,
-                      onPressed: () => widget.onAppearance(a),
-                    ),
-                  ],
-                ])),
+                row('Appearance', 'Practice follows this everywhere.', Padding(
+                  padding: EdgeInsets.only(left: narrow ? 0 : 8),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final (a, label) in [(Appearance.system, 'Match system'), (Appearance.day, 'Day'), (Appearance.night, 'Night')])
+                      Keycap(
+                        label: label,
+                        size: Keycaps.s,
+                        tone: widget.appearance == a ? KeycapTone.primary : KeycapTone.secondary,
+                        onPressed: () => widget.onAppearance(a),
+                      ),
+                  ]),
+                )),
                 row('Daily goal', '${widget.dailyGoal} questions a day', Row(mainAxisSize: MainAxisSize.min, children: [
                   Keycap(icon: Icons.remove_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'Lower daily goal',
                       onPressed: widget.dailyGoal > 5 ? () => widget.onDailyGoal(widget.dailyGoal - 5) : null),

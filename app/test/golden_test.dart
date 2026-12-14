@@ -36,9 +36,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  Future<void> shot(WidgetTester tester, Size size, Widget app, String name) async {
+  Future<void> shot(WidgetTester tester, Size size, Widget app, String name, {double topInset = 0}) async {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
+    tester.view.padding = FakeViewPadding(top: topInset * 2);
     addTearDown(tester.view.reset);
     await loadGrain(tester);
     await tester.pumpWidget(SizedBox.expand(key: const ValueKey('shot'), child: app));
@@ -68,7 +69,8 @@ void main() {
   }
 
   testWidgets('today android day', (tester) async {
-    await shot(tester, const Size(412, 915), RankwiseApp(content: loadContent(), appearance: Appearance.day, now: now), 'today_android_day');
+    await shot(tester, const Size(412, 915), RankwiseApp(content: loadContent(), appearance: Appearance.day, now: now), 'today_android_day',
+        topInset: 28);
   });
 
   testWidgets('question day', (tester) async {
@@ -350,7 +352,8 @@ void main() {
   }
 
   testWidgets('phone_today_night', (tester) async {
-    await shot(tester, phone, RankwiseApp(content: loadContent(), appearance: Appearance.night, now: now), 'phone_today_night');
+    await shot(tester, phone, RankwiseApp(content: loadContent(), appearance: Appearance.night, now: now), 'phone_today_night',
+        topInset: 28);
   });
 
   testWidgets('phone_question_day', (tester) async {

@@ -129,6 +129,10 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
         pin: newPin!,
         onSave: (decoy) async {
           final k = await widget.door.setPins(room: newPin!, decoy: decoy);
+          if (!mounted) {
+            k.fillRange(0, k.length, 0);
+            return;
+          }
           setState(() {
             key = k;
             newPin = null;
@@ -144,7 +148,15 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
     return Listener(
       onPointerDown: (_) => _touch(),
       onPointerSignal: (_) => _touch(),
-      child: Paper(color: rw.p.roomBg, child: SafeArea(child: child)),
+      child: Paper(
+        color: rw.p.roomBg,
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: newPin == null ? 0 : MediaQuery.viewInsetsOf(context).bottom),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -166,6 +178,13 @@ class _FirstPageState extends State<FirstPage> {
   // The decoy box stays folded away unless asked for: with it open by default, people took it for a second
   // confirmation and their real PIN ended up as the decoy (Kira, 14 December).
   bool showDecoy = false;
+
+  @override
+  void dispose() {
+    confirm.dispose();
+    decoy.dispose();
+    super.dispose();
+  }
 
   Future<void> _save() async {
     if (confirm.text != widget.pin) {
@@ -233,7 +252,7 @@ class _FirstPageState extends State<FirstPage> {
               const SizedBox(height: 6),
               Text(
                   defaultTargetPlatform == TargetPlatform.android
-                      ? 'To come back: any numerical answer, type this PIN, then hold Check for a second.'
+                      ? 'To come back, hold Today for 3 seconds and enter this PIN.'
                       : 'To come back: any numerical answer, type this PIN, then press ⌥ Option + Return.',
                   style: t.callout),
               const SizedBox(height: 20),
@@ -254,9 +273,8 @@ class _FirstPageState extends State<FirstPage> {
                 Text(error!, style: t.callout.copyWith(color: rw.p.coralText)),
               ],
               const SizedBox(height: 24),
-              Row(children: [
+              Wrap(spacing: 12, runSpacing: 8, children: [
                 Keycap(key: const ValueKey('save-pin'), label: 'Keep this PIN', size: Keycaps.l, loading: saving, onPressed: _save),
-                const SizedBox(width: 12),
                 Keycap(label: 'Not now', tone: KeycapTone.ghost, onPressed: widget.onCancel),
               ]),
             ]),

@@ -7,8 +7,20 @@ import 'wipe.dart';
 
 /// What the Practice screen shows after the entry gesture. Anything except [opensRoom] looks like an ordinary answer.
 class EntryOutcome {
-  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin, this.reset = false});
+  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin, this.reset = false})
+      : startInvite = false;
+
+  EntryOutcome.withInvite(EntryOutcome verified)
+      : showsCorrect = verified.showsCorrect,
+        opensRoom = verified.opensRoom,
+        databaseKey = verified.databaseKey,
+        previousWrongAttempts = verified.previousWrongAttempts,
+        newPin = verified.newPin,
+        reset = verified.reset,
+        startInvite = true;
+
   final bool showsCorrect;
+  final bool startInvite;
 
   /// A forgotten-PIN reset was allowed from another device (17A.3): [newPin] becomes the PIN once the recovery
   /// phrase checks out; the old area on this device is erased first.

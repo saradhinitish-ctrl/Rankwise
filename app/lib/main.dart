@@ -154,6 +154,7 @@ Future<void> main() async {
       body: (context, key, lock, {restore}) => DeskLoader(
         onLock: lock,
         restoreWords: restore,
+        startInvite: outcome.startInvite && restore == null,
         onClosed: () => background.notices.privateOpen = false,
         create: () {
           background.notices.privateOpen = true;

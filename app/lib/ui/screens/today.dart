@@ -8,6 +8,7 @@ import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../widgets/marks.dart';
+import '../widgets/today_entry.dart';
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -43,18 +44,18 @@ class BookLabel extends StatelessWidget {
 /// goal as answer-sheet bubbles, the diagnostic or the weak spot, revision, and the week in figures.
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key, required this.content, required this.progress, required this.now, this.onStartSet,
-      this.onStartDiagnostic, this.onContinue, this.onRevise, this.onWeakSpot});
+      this.onStartDiagnostic, this.onContinue, this.onRevise, this.onWeakSpot, this.onTitleHold});
   final Content content;
   final ProgressSnapshot progress;
   final DateTime now;
-  final VoidCallback? onStartSet, onStartDiagnostic, onContinue, onRevise, onWeakSpot;
+  final VoidCallback? onStartSet, onStartDiagnostic, onContinue, onRevise, onWeakSpot, onTitleHold;
 
   @override
   Widget build(BuildContext context) {
     final set = content.dailySet(now);
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 760;
-      final padX = wide ? 56.0 : 20.0;
+      final padX = wide ? 56.0 : 24.0;
       final left = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _DailyPaper(set: set, content: content, onStart: onStartSet, wide: wide),
       ]);
@@ -71,13 +72,13 @@ class TodayScreen extends StatelessWidget {
         _Revision(due: progress.revisionDue, onRevise: onRevise),
       ]);
       return SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(padX + (wide ? 16 : 0), wide ? 36 : 20, padX, 48),
+        padding: EdgeInsets.fromLTRB(padX + (wide ? 16 : 0), wide ? 36 : 32, padX, 48),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1040),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _Head(now: now, streak: progress.streak, wide: wide),
-              SizedBox(height: wide ? 28 : 20),
+              _Head(now: now, streak: progress.streak, wide: wide, onTitleHold: onTitleHold),
+              const SizedBox(height: 28),
               if (wide)
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(flex: 5, child: left),
@@ -86,16 +87,16 @@ class TodayScreen extends StatelessWidget {
                 ])
               else ...[
                 _Goal(progress: progress, wide: false),
-                const SizedBox(height: 28),
+                const SizedBox(height: 32),
+                RwCard(padding: const EdgeInsets.all(20), child: left),
+                const SizedBox(height: 32),
                 if (progress.solvedTotal == 0) ...[
                   _Diagnostic(count: content.diagnostic().length, onStart: onStartDiagnostic),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 32),
                 ] else if (progress.lastUnitId != null) ...[
                   _Continue(unit: content.unitById[progress.lastUnitId]!, left: progress.leftInLastUnit, onStart: onContinue),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 32),
                 ],
-                left,
-                const SizedBox(height: 28),
                 _Revision(due: progress.revisionDue, onRevise: onRevise),
               ],
               if (progress.weekAnswered.length == 7) ...[
@@ -111,10 +112,11 @@ class TodayScreen extends StatelessWidget {
 }
 
 class _Head extends StatelessWidget {
-  const _Head({required this.now, required this.streak, required this.wide});
+  const _Head({required this.now, required this.streak, required this.wide, this.onTitleHold});
   final DateTime now;
   final int streak;
   final bool wide;
+  final VoidCallback? onTitleHold;
   @override
   Widget build(BuildContext context) {
     final rw = context.rw;
@@ -126,14 +128,21 @@ class _Head extends StatelessWidget {
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text.rich(TextSpan(children: [
-              const TextSpan(text: 'Today'),
-              TextSpan(text: '.', style: TextStyle(color: rw.p.coralText)),
-            ]), style: t.figure(wide ? 68 : 48)),
-            const SizedBox(height: 6),
-            Wrap(children: [
-              Text(longDate(now), style: t.aside.copyWith(fontSize: wide ? 17 : 15)),
-              Text(streakLine, style: t.aside.copyWith(fontSize: wide ? 17 : 15)),
+            TodayHold(
+              key: const ValueKey('today-title'),
+              onHold: onTitleHold,
+              child: Text.rich(TextSpan(children: [
+                const TextSpan(text: 'Today'),
+                TextSpan(text: '.', style: TextStyle(color: rw.p.coralText)),
+              ]), style: t.figure(wide ? 68 : 48)),
+            ),
+            SizedBox(height: wide ? 6 : 12),
+            Wrap(spacing: wide ? 0 : 12, runSpacing: 4, children: [
+              Text(longDate(now), style: t.aside.copyWith(fontSize: 17)),
+              if (wide)
+                Text(streakLine, style: t.aside.copyWith(fontSize: 17))
+              else if (streak > 0)
+                Text('$streak-day streak', style: t.aside.copyWith(fontSize: 15, color: rw.p.coralText)),
             ]),
           ]),
         ),
@@ -143,7 +152,7 @@ class _Head extends StatelessWidget {
             child: InkStamp(big: '${now.day} ${_months[now.month - 1].substring(0, 3).toUpperCase()}', small: 'SET Nº ${_dayOfYear(now)}'),
           ),
       ]),
-      const SizedBox(height: 14),
+      SizedBox(height: wide ? 14 : 20),
       const DoubleRule(),
     ]);
   }
@@ -161,7 +170,7 @@ class _DailyPaper extends StatelessWidget {
   Widget build(BuildContext context) {
     final rw = context.rw;
     final t = rw.type;
-    final shown = set.take(wide ? 6 : 5).toList();
+    final shown = set.take(wide ? 6 : 3).toList();
     final easy = [for (var i = 0; i < set.length; i++) if (set[i].difficulty == 1) roman(i + 1)];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (wide) ...[
@@ -186,7 +195,7 @@ class _DailyPaper extends StatelessWidget {
       const SizedBox(height: 20),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 20, runSpacing: 8, children: [
         Keycap(label: 'Start set', size: Keycaps.l, onPressed: onStart ?? () {}),
-        if (easy.isNotEmpty)
+        if (wide && easy.isNotEmpty)
           Transform.rotate(
             angle: -0.035,
             child: Text.rich(TextSpan(children: [
@@ -215,8 +224,8 @@ class _PaperRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          SizedBox(width: 40, child: Text('${roman(index)}.', style: t.aside.copyWith(fontSize: 15, color: rw.p.inkFaint))),
-          SizedBox(width: 60, child: BookLabel(subjectTag(unit.subjectId), color: hue.text)),
+            SizedBox(width: wide ? 40 : 28, child: Text('${roman(index)}.', style: t.aside.copyWith(fontSize: 15, color: rw.p.inkFaint))),
+            SizedBox(width: wide ? 60 : 48, child: BookLabel(subjectTag(unit.subjectId), color: hue.text)),
           Expanded(child: Text(unit.name, style: t.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
           if (wide) ...[Text(q.isNumerical ? 'numerical' : 'single', style: t.aside.copyWith(color: rw.p.inkFaint)), const SizedBox(width: 14)],
           _Difficulty(level: q.difficulty),
