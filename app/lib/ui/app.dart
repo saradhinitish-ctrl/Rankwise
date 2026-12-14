@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -169,24 +170,43 @@ class _RankwiseAppState extends State<RankwiseApp> {
       home: Builder(
         builder: (context) => Stack(fit: StackFit.expand, children: [
           // Practice never unmounts, so hiding the private area lands back mid-question with the timer running.
-          ExcludeSemantics(
-            excluding: opened != null && !side,
-            child: TickerMode(
-              enabled: true,
-              child: PracticeShell(
-                content: widget.content,
-                appearance: appearance,
-                onAppearance: (a) => setState(() => appearance = a),
-                now: widget.now,
-                initial: widget.initial,
-                progress: widget.progress,
-                repo: widget.repo,
-                onEntry: widget.onEntry,
-                routes: widget.routes,
-                onOpen: widget.privateBuilder == null ? null : (o) => setState(() => opened = o),
+          // With the quarter panel open, Practice is laid out in the space beside it (not hidden under it), so its own
+          // sidebar and content are whole at any window size. The shell stays the same widget, so nothing remounts.
+          LayoutBuilder(builder: (context, box) {
+            final beside = opened != null && side ? sideWidth(box.maxWidth) : 0.0;
+            return Stack(children: [
+              AnimatedPositioned(
+                key: const ValueKey('practice-frame'),
+                duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                left: beside,
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(size: Size(box.maxWidth - beside, box.maxHeight)),
+                  child: ExcludeSemantics(
+                    excluding: opened != null && !side,
+                    child: TickerMode(
+                      enabled: true,
+                      child: PracticeShell(
+                        content: widget.content,
+                        appearance: appearance,
+                        onAppearance: (a) => setState(() => appearance = a),
+                        now: widget.now,
+                        initial: widget.initial,
+                        progress: widget.progress,
+                        repo: widget.repo,
+                        onEntry: widget.onEntry,
+                        routes: widget.routes,
+                        onOpen: widget.privateBuilder == null ? null : (o) => setState(() => opened = o),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
+            ]);
+          }),
           if (widget.updater != null && opened == null) UpdateBanner(updater: widget.updater!),
           if (showMove && opened == null) MoveSheet(move: widget.moveToApplications!, dismiss: () => setState(() => showMove = false)),
           if (opened != null && widget.privateBuilder != null)
@@ -228,5 +248,6 @@ abstract final class RankwiseAppSide {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
-  static double width(double window) => (window * 0.25).clamp(340.0, window);
+  /// A quarter of the window, at least 340, and never more than half, so Practice beside it always keeps room.
+  static double width(double window) => math.min(math.max(window * 0.25, 340.0), window * 0.5);
 }

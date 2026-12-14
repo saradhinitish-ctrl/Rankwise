@@ -20,9 +20,9 @@ void main() {
   setUpAll(loadAppFonts);
   final now = DateTime(2026, 12, 14, 9, 30);
 
-  Future<void> mount(WidgetTester tester, {EntryOutcome? opened, Future<EntryOutcome?> Function()? quick}) async {
+  Future<void> mount(WidgetTester tester, {EntryOutcome? opened, Future<EntryOutcome?> Function()? quick, double width = 1600}) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    tester.view.physicalSize = const Size(1600, 900) * 2;
+    tester.view.physicalSize = Size(width, 900) * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await loadGrain(tester);
@@ -131,8 +131,24 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('the panel is a quarter of the window, never narrower than 340', () {
+  test('the panel is a quarter of the window, never narrower than 340, never more than half', () {
     expect(RankwiseAppSide.width(1600), 400);
     expect(RankwiseAppSide.width(1000), 340);
+    expect(RankwiseAppSide.width(600), 300);
+  });
+
+  testWidgets('Practice sits beside the quarter panel without overlap, at a big and a small window', (tester) async {
+    for (final w in [1600.0, 975.0]) {
+      await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true), width: w);
+      await shiftZ(tester);
+      final panel = tester.getRect(find.byKey(const ValueKey('area')));
+      final practice = tester.getRect(find.byKey(const ValueKey('practice-frame')));
+      expect(panel.width, RankwiseAppSide.width(w));
+      expect(practice.left, panel.right, reason: 'no overlap at $w');
+      expect(practice.right, w);
+      expect(tester.takeException(), isNull, reason: 'Practice lays out in the narrower space at $w');
+      await tester.pumpWidget(const SizedBox());
+    }
+    debugDefaultTargetPlatformOverride = null;
   });
 }
