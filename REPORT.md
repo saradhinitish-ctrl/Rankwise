@@ -251,3 +251,4 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
   | `Rankwise-1.4.2.apk` (arm64, armv7 and x86_64 in one file) | 69.7 MB | 49170927060 |
 
   Both are under the 100 MB limit. The DMG has a valid UDIF trailer, and the APK has a v2/v3 signature block. Neither has been run on a real device yet; that is Kira's step.
+- **Mac crash at launch (found by Kira on 14 December).** The first DMG was ad hoc signed with the hardened runtime (`--options runtime`). An ad hoc app has no Team ID, so library validation can refuse its own frameworks, and the app quit at launch. It is now ad hoc signed without the runtime, which comes back with a Developer ID. The mac job now launches the built app on the runner and fails, attaching the crash report, if it isn't still running after 25 seconds, so a DMG that crashes can't be published again. Run 49193023690 passed that test and replaced the DMG.
