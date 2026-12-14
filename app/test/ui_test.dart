@@ -160,6 +160,32 @@ void main() {
       expect(find.byType(DesignSheet), findsNothing);
     });
 
+    testWidgets('Check for updates asks now and shows the answer; it is absent when updates are not set up', (tester) async {
+      tester.view.physicalSize = const Size(1280, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await loadGrain(tester);
+      await tester.pumpWidget(RankwiseApp(content: loadContent(), appearance: Appearance.day, now: day, initial: Section.settings));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('check-updates')), findsNothing);
+      var asked = 0;
+      await tester.pumpWidget(RankwiseApp(
+        content: loadContent(),
+        appearance: Appearance.day,
+        now: day,
+        initial: Section.settings,
+        onCheckUpdates: () async {
+          asked++;
+          return 'You have the newest version.';
+        },
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('check-updates')));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(find.text('You have the newest version.'), findsOneWidget);
+    });
+
     testWidgets('appearance switch flips Day to Night', (tester) async {
       tester.view.physicalSize = const Size(1280, 860);
       tester.view.devicePixelRatio = 1;

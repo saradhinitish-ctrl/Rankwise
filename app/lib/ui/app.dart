@@ -20,11 +20,14 @@ import 'widgets/update_banner.dart';
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
       this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
-      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate, this.updater, this.moveToApplications, this.initiallyOpened, this.quickOpen});
+      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate, this.updater, this.moveToApplications, this.initiallyOpened, this.quickOpen, this.onCheckUpdates});
   final Content content;
 
   /// Android self-updates (19.4); null on the Mac, where Sparkle shows its own window.
   final Updater? updater;
+
+  /// Settings > Check for updates: Android asks the signed feed now; the Mac asks Sparkle, which shows its own window.
+  final Future<String> Function()? onCheckUpdates;
 
   /// Set when the Mac copy runs translocated (19.2): shows the move sheet once.
   final Future<bool> Function()? moveToApplications;
@@ -199,6 +202,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
                         repo: widget.repo,
                         onEntry: widget.onEntry,
                         routes: widget.routes,
+                        onCheckUpdates: widget.onCheckUpdates,
                         onOpen: widget.privateBuilder == null ? null : (o) => setState(() => opened = o),
                       ),
                     ),

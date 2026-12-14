@@ -125,7 +125,7 @@ void main() {
     expect(h.events.map((e) => e.code), contains('UPD-013'));
   });
 
-  test('checks at most once a day', () async {
+  test('checks at most every 10 minutes, and checkNow checks at once', () async {
     final r = await Release.make();
     var now = DateTime(2026, 12, 13, 9);
     var fetches = 0;
@@ -136,12 +136,32 @@ void main() {
       return utf8.encode(feed);
     });
     await u.run();
-    now = now.add(const Duration(hours: 5));
+    now = now.add(const Duration(minutes: 5));
     await u.run();
     expect(fetches, 1);
-    now = now.add(const Duration(hours: 20));
+    now = now.add(const Duration(minutes: 6));
     await u.run();
     expect(fetches, 2);
+    expect(await u.checkNow(), 'You have the newest version.');
+    expect(fetches, 3, reason: 'the button does not wait for the clock');
+  });
+
+  test('a ready update is not fetched again, and checkNow says so', () async {
+    final r = await Release.make();
+    var now = DateTime(2026, 12, 13, 9);
+    var fetches = 0;
+    final (feed, _) = await r.publish('1.4.3', Uint8List(1));
+    final u = Updater(feed: feedUri, publicKey: r.pub, dir: Directory('${dir.path}/u2'), current: '1.4.2', clock: () => now,
+        get: (x) async {
+      fetches++;
+      return x == feedUri ? utf8.encode(feed) : Uint8List(1);
+    });
+    expect(await u.checkNow(), contains('1.4.3 is ready'));
+    final n = fetches;
+    now = now.add(const Duration(hours: 1));
+    await u.run();
+    expect(fetches, n, reason: 'already downloaded and verified');
+    expect(await u.checkNow(), contains('1.4.3 is ready'));
   });
 
   test('garbage, http links and bad hashes in the feed are refused', () {

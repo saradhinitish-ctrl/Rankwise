@@ -52,12 +52,13 @@ const sectionIcons = {
 /// The Practice shell (6.2): sidebar on wide windows (Mac), bottom tabs on narrow ones (Android).
 class PracticeShell extends StatefulWidget {
   const PracticeShell({super.key, required this.content, required this.appearance, required this.onAppearance,
-      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen, this.routes});
+      this.now, this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.repo, this.onEntry, this.onOpen, this.routes, this.onCheckUpdates});
   final Content content;
   final PracticeRepo? repo;
   final Future<EntryOutcome> Function(String typed, {bool reset})? onEntry;
   final void Function(EntryOutcome outcome)? onOpen;
   final ValueListenable<String?>? routes;
+  final Future<String> Function()? onCheckUpdates;
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final DateTime? now;
@@ -267,6 +268,7 @@ class PracticeShellState extends State<PracticeShell> {
             widget.repo?.setDailyGoal(g);
           },
           onOpenDesignSheet: () => setState(() => designSheet = true),
+          onCheckUpdates: widget.onCheckUpdates,
           reminderMinute: reminderMinute,
           diagnostics: [
             ('Content pack', '${widget.content.questions.length} questions · ${widget.content.units.length} chapters · ${mocks.papers.length} mock tests'),

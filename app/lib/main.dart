@@ -116,13 +116,29 @@ Future<void> main() async {
     );
     updater = u;
     unawaited(u.tidy().then((_) => u.run()));
-    Timer.periodic(const Duration(hours: 6), (_) => u.run());
+    Timer.periodic(Updater.every, (_) => u.run()); // an update shows within minutes of being published
+  }
+
+  // Settings > Check for updates. Android asks the feed; the Mac asks Sparkle (which shows its own window).
+  Future<String> Function()? checkUpdates;
+  if (updater != null) {
+    checkUpdates = updater.checkNow;
+  } else if (Platform.isMacOS) {
+    checkUpdates = () async {
+      try {
+        final ok = await const MethodChannel('in.rankwise/update').invokeMethod<bool>('check') ?? false;
+        return ok ? '' : 'Updates are not set up in this build.';
+      } catch (_) {
+        return 'Updates are not set up in this build.';
+      }
+    };
   }
 
   final translocated = Platform.isMacOS && await MoveToApplications.needed();
 
   runApp(RankwiseApp(
     updater: updater,
+    onCheckUpdates: checkUpdates,
     moveToApplications: translocated ? MoveToApplications.move : null,
     content: content,
     repo: repo,

@@ -26,7 +26,7 @@ Future<Uint8List> httpGet(Uri u) async {
   }
 }
 
-/// Checks the feed at most once a day, downloads into app-private storage, verifies SHA-256 and the signature, and
+/// Checks the feed at most every [every] (10 minutes, Kira's request: an update shows as soon as it is ready), downloads into app-private storage, verifies SHA-256 and the signature, and
 /// hands the file to the system installer. A file that fails any check is deleted and never installed (UPD-012).
 class Updater extends ChangeNotifier {
   Updater({
@@ -49,7 +49,7 @@ class Updater extends ChangeNotifier {
   final Health? health;
   final DateTime Function() _now;
 
-  static const every = Duration(hours: 24);
+  static const every = Duration(minutes: 10);
 
   /// A downloaded, verified update waiting for the one "Update" tap.
   UpdateFeed? ready;
@@ -110,7 +110,7 @@ class Updater extends ChangeNotifier {
 
   /// The daily run: check, download and verify, then wait for the tap. Old files are cleared first.
   Future<void> run({bool force = false}) async {
-    if (!force && !await due()) return;
+    if (!force && (ready != null || !await due())) return;
     try {
       final f = await check();
       if (f == null) return;
@@ -121,6 +121,24 @@ class Updater extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // Offline or the site is down: try again tomorrow. Not a health problem on its own.
+    }
+  }
+
+  /// Settings > Check for updates: checks now whatever the clock says, and says in plain words what it found.
+  Future<String> checkNow() async {
+    final r = ready;
+    if (r != null) return 'Rankwise ${r.version} is ready. Tap Update.';
+    try {
+      final f = await check();
+      if (f == null) return 'You have the newest version.';
+      final file = await download(f);
+      if (file == null) return 'The update did not check out. Try again later.';
+      ready = f;
+      readyFile = file;
+      notifyListeners();
+      return 'Rankwise ${f.version} is ready. Tap Update.';
+    } catch (_) {
+      return "Couldn't reach the update site. Check the connection and try again.";
     }
   }
 

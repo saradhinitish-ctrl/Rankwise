@@ -14,7 +14,7 @@ const appVersion = '1.4.2';
 /// Settings (6.2): appearance, daily goal and About. Tapping the version 7 times opens the design sheet in debug builds (5.12 item 13).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.appearance, required this.onAppearance, required this.dailyGoal,
-      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute, this.diagnostics = const []});
+      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute, this.diagnostics = const [], this.onCheckUpdates});
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final int dailyGoal;
@@ -26,6 +26,9 @@ class SettingsScreen extends StatefulWidget {
   final int? reminderMinute;
   final ValueChanged<int?>? onReminderMinute;
 
+  /// About > Check for updates: asks now and returns a plain sentence to show (empty: the system shows its own window).
+  final Future<String> Function()? onCheckUpdates;
+
   /// About > App diagnostics (24.1): Practice items only, as label and value.
   final List<(String, String)> diagnostics;
   static String clockText(int m) => _SettingsScreenState.clock(m);
@@ -36,6 +39,20 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   int _taps = 0;
   bool _diag = false;
+  bool _checking = false;
+  String _updateNote = '';
+
+  Future<void> _checkUpdates() async {
+    setState(() {
+      _checking = true;
+      _updateNote = '';
+    });
+    final note = await widget.onCheckUpdates!();
+    if (mounted) setState(() {
+      _checking = false;
+      _updateNote = note;
+    });
+  }
 
   void _tapVersion() {
     if (!widget.debugBuild) return;
@@ -128,6 +145,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: _tapVersion,
                   child: Text(bool.hasEnvironment('RW_BUILD') ? 'Version $appVersion (build $buildNumber)' : 'Version $appVersion', style: t.callout),
                 ),
+                if (widget.onCheckUpdates != null) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Keycap(key: const ValueKey('check-updates'), label: _checking ? 'Checking…' : 'Check for updates', size: Keycaps.s,
+                        tone: KeycapTone.secondary, onPressed: _checking ? null : _checkUpdates),
+                    if (_updateNote.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(_updateNote, key: const ValueKey('update-note'), style: t.callout)),
+                    ],
+                  ]),
+                ],
                 const SizedBox(height: 12),
                 Text('Questions written for Rankwise; previous-year questions from papers published by the National Testing Agency.', style: t.callout),
                 const SizedBox(height: 4),

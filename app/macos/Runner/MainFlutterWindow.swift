@@ -17,6 +17,7 @@ class MainFlutterWindow: NSWindow {
     SystemChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     InstallChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    Updates.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.start()
     // Closing hides the window; the app (and its connection) keeps running (14.4).
     self.isReleasedWhenClosed = false
@@ -162,7 +163,23 @@ enum Updates {
     guard let feed = info["SUFeedURL"] as? String, feed.hasPrefix("https://"),
           let key = info["SUPublicEDKey"] as? String, !key.isEmpty else { return }
     controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    // Sparkle's own timer can't be shorter than an hour. Ask quietly every 10 minutes too, so a new build shows up
+    // soon after it is published (Kira's request); Sparkle shows its usual "new version" window only when there is one.
+    timer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in Updates.controller?.updater.checkForUpdatesInBackground() }
     #endif
+  }
+
+  static var timer: Timer?
+
+  /// Settings > Check for updates: Sparkle's own window ("a new version" or "you're up to date").
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/update", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "check" else { result(FlutterMethodNotImplemented); return }
+      #if canImport(Sparkle)
+      if let c = Updates.controller { c.checkForUpdates(nil); result(true); return }
+      #endif
+      result(false)
+    }
   }
 }
 
