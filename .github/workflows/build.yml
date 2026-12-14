@@ -3,9 +3,13 @@
 #
 # Optional repository secrets (Settings > Secrets and variables > Actions). Without them the apps still build:
 #   FIREBASE_CONFIG        the contents of app/config/firebase.local.json ({"apiKey": "...", "databaseUrl": "..."})
-#   ANDROID_KEYSTORE_B64   base64 of rankwise-release.jks          (without it the APK carries a debug key)
-#   ANDROID_KEY_PASSWORD   the keystore and key password
-#   ANDROID_KEY_ALIAS      the key alias
+#   RELEASE_KEYS           the contents of RELEASE_KEYS.update-key (made once, kept out of git): the Android signing
+#                          key and the update key. Without it the APK carries a throwaway key and neither app updates.
+#   VERCEL_DEPLOY_HOOK     a Vercel deploy hook URL, so new downloads and update feeds go live (Vercel blocks
+#                          deployments of commits pushed from Actions)
+#
+# Every build is an update: its build number is the run number, and its feed (site/public/updates/mac.xml and
+# android.json, signed with the update key) tells installed apps about it.
 #
 # When a build fails, its log is pushed to the branch ci-logs so it can be read with plain git.
 name: build
@@ -43,27 +47,33 @@ jobs:
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
         run: python3 .github/firebase-config.py
-      - name: Release key
-        env:
-          KS: '${{ secrets.ANDROID_KEYSTORE_B64 }}'
-          PW: '${{ secrets.ANDROID_KEY_PASSWORD }}'
-          AL: '${{ secrets.ANDROID_KEY_ALIAS }}'
-        run: |
-          if [ -n "$KS" ]; then
-            printf '%s' "$KS" | base64 -d > app/android/rankwise-release.jks
-            printf 'storeFile=../rankwise-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$PW" "$AL" "$PW" > app/android/key.properties
-          fi
+      - name: Release keys
+        env: { RELEASE_KEYS: '${{ secrets.RELEASE_KEYS }}' }
+        run: python3 .github/release-keys.py --android
       - name: Build APK
         run: |
-          set -o pipefail
+          set -eo pipefail
           cd app
           flutter pub get 2>&1 | tee -a ../build-android.log
-          flutter build apk --release --dart-define=RW_SITE=$RW_SITE 2>&1 | tee -a ../build-android.log
+          PUB=""; [ -f "$RUNNER_TEMP/update.key" ] && PUB=$(dart run tool/update_key.dart public "$RUNNER_TEMP/update.key" | tail -1)
+          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER --dart-define=RW_SITE=$RW_SITE \
+            --dart-define=RW_UPDATE_PUB=$PUB --dart-define=RW_BUILD=$GITHUB_RUN_NUMBER 2>&1 | tee -a ../build-android.log
+      - name: Signed update feed
+        run: |
+          set -o pipefail
+          [ -f "$RUNNER_TEMP/update.key" ] || { echo "no update key: no feed"; exit 0; }
+          VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
+          cd app
+          dart run tool/update_key.dart sign "$RUNNER_TEMP/update.key" "$VERSION.$GITHUB_RUN_NUMBER" build/app/outputs/flutter-apk/app-release.apk \
+            "$RW_SITE/dl/Rankwise-$VERSION.apk?b=$GITHUB_RUN_ID" | sed -n '/^{/,/^}/p' > "$RUNNER_TEMP/android.json"
+          python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$RUNNER_TEMP/android.json"
+          echo "feed for $VERSION.$GITHUB_RUN_NUMBER" | tee -a ../build-android.log
       - name: Put the APK on the website
         env: { VERCEL_DEPLOY_HOOK: '${{ secrets.VERCEL_DEPLOY_HOOK }}' }
         run: |
           set -o pipefail
-          bash .github/publish-file.sh android app/build/app/outputs/flutter-apk/app-release.apk 2>&1 | tee -a build-android.log
+          FEED=""; [ -f "$RUNNER_TEMP/android.json" ] && FEED="$RUNNER_TEMP/android.json"
+          bash .github/publish-file.sh android app/build/app/outputs/flutter-apk/app-release.apk $FEED 2>&1 | tee -a build-android.log
       - name: Log on failure
         if: failure()
         run: |
@@ -83,12 +93,26 @@ jobs:
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
         run: python3 .github/firebase-config.py
+      - name: Release keys
+        env: { RELEASE_KEYS: '${{ secrets.RELEASE_KEYS }}' }
+        run: python3 .github/release-keys.py
       - name: Build the app
         run: |
-          set -o pipefail
+          set -eo pipefail
           cd app
           flutter pub get 2>&1 | tee -a ../build-mac.log
-          flutter build macos --release --dart-define=RW_SITE=$RW_SITE 2>&1 | tee -a ../build-mac.log
+          PUB=""
+          if [ -f "$RUNNER_TEMP/update.key" ]; then
+            PUB=$(dart run tool/update_key.dart public "$RUNNER_TEMP/update.key" | tail -1)
+            # Sparkle reads these through Info.plist. "//" starts a comment in an xcconfig, hence $(SLASH).
+            printf 'SLASH = /\nRW_UPDATE_FEED = https:$(SLASH)$(SLASH)%s/updates/mac.xml\nRW_SPARKLE_PUB = %s\n' "${RW_SITE#https://}" "$PUB" > macos/Runner/Configs/Release.local.xcconfig
+          fi
+          flutter build macos --release --build-number=$GITHUB_RUN_NUMBER --dart-define=RW_SITE=$RW_SITE \
+            --dart-define=RW_UPDATE_PUB=$PUB --dart-define=RW_BUILD=$GITHUB_RUN_NUMBER 2>&1 | tee -a ../build-mac.log
+          plutil -p build/macos/Build/Products/Release/Rankwise.app/Contents/Info.plist | grep -E "CFBundleVersion|SUFeedURL|SUPublicEDKey" | tee -a ../build-mac.log
+          if [ -n "$PUB" ]; then
+            plutil -p build/macos/Build/Products/Release/Rankwise.app/Contents/Info.plist | grep -q '"SUFeedURL" => "https://' || { echo "== SUFeedURL is not a full https address" | tee -a ../build-mac.log; exit 1; }
+          fi
       - name: Sign (ad hoc) and make the DMG
         id: dmg
         run: |
@@ -133,13 +157,41 @@ jobs:
           hdiutil create -volname Rankwise -srcfolder stage -ov -format UDZO "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
           ls -la "Rankwise-$VERSION.dmg" | tee -a build-mac.log
           echo "== DMG step done" >> build-mac.log
+      - name: Signed update feed
+        run: |
+          set -euo pipefail
+          [ -f "$RUNNER_TEMP/update.key" ] || { echo "no update key: no feed"; exit 0; }
+          VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
+          DMG="Rankwise-$VERSION.dmg"
+          SIG=$(cd app && dart run tool/update_key.dart sign-file "$RUNNER_TEMP/update.key" "../$DMG" | tail -1)
+          python3 - "$RUNNER_TEMP/mac.xml" "$VERSION" "$GITHUB_RUN_NUMBER" "$RW_SITE/dl/$DMG?b=$GITHUB_RUN_ID" "$SIG" "$(stat -f%z "$DMG")" <<'PY'
+          import sys, email.utils
+          out, version, build, url, sig, length = sys.argv[1:]
+          open(out, 'w').write(f"""<?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>Rankwise</title>
+              <item>
+                <title>Rankwise {version}</title>
+                <sparkle:version>{build}</sparkle:version>
+                <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+                <pubDate>{email.utils.formatdate(usegmt=True)}</pubDate>
+                <enclosure url="{url.replace('&', '&amp;')}" type="application/octet-stream" sparkle:edSignature="{sig}" length="{length}" />
+              </item>
+            </channel>
+          </rss>
+          """)
+          PY
+          echo "feed for build $GITHUB_RUN_NUMBER" | tee -a build-mac.log
       - name: Put the DMG on the website
         id: upload
         env: { VERCEL_DEPLOY_HOOK: '${{ secrets.VERCEL_DEPLOY_HOOK }}' }
         run: |
           set -o pipefail
           VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
-          bash .github/publish-file.sh mac "Rankwise-$VERSION.dmg" 2>&1 | tee -a build-mac.log
+          FEED=""; [ -f "$RUNNER_TEMP/mac.xml" ] && FEED="$RUNNER_TEMP/mac.xml"
+          bash .github/publish-file.sh mac "Rankwise-$VERSION.dmg" $FEED 2>&1 | tee -a build-mac.log
       - name: Log on failure
         if: failure()
         run: |

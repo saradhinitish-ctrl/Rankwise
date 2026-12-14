@@ -32,6 +32,7 @@ import 'ui/widgets/book.dart';
 import 'vault/door.dart';
 import 'vault/local_stores.dart';
 import 'health/health.dart';
+import 'health/report.dart' show buildNumber;
 import 'margin/media_kit.dart';
 import 'margin/record_voice.dart';
 import 'margin/voice.dart';
@@ -107,7 +108,8 @@ Future<void> main() async {
       feed: Uri.parse('$siteBase/updates/android.json'),
       publicKey: base64.decode(updatePublicKey),
       dir: Directory('${(await getApplicationSupportDirectory()).path}/updates'),
-      current: appVersion,
+      // The build number makes every cloud build an update: 1.4.2.57 is newer than 1.4.2.56.
+      current: '$appVersion.$buildNumber',
       installer: NativeInstaller.install,
       health: health,
     );

@@ -54,8 +54,8 @@ class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   late EntryOutcome? opened = widget.initiallyOpened;
 
-  /// ⌥X (desk only, Kira's request): the open private area shrinks to a panel a quarter of the window wide on the
-  /// left, with Practice usable beside it; ⌥X again brings it back full size. It only acts while the area is open,
+  /// ⌥M (desk only, Kira's request): the open private area shrinks to a panel a quarter of the window wide on the
+  /// left, with Practice usable beside it; ⌥M again brings it back full size. It only acts while the area is open,
   /// so it is never a way in: closing, quick hide and auto-lock work exactly as before, and the next opening is
   /// full size again.
   bool side = false;
@@ -92,8 +92,8 @@ class _RankwiseAppState extends State<RankwiseApp> {
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent || opened == null || !_desk) return false;
     final k = HardwareKeyboard.instance;
-    // Physical X: on a Mac ⌥X types "≈", so the logical key is not reliable.
-    if (e.physicalKey == PhysicalKeyboardKey.keyX && k.isAltPressed && !k.isMetaPressed && !k.isControlPressed) {
+    // Physical M: on a Mac ⌥M types "µ", so the logical key is not reliable.
+    if (e.physicalKey == PhysicalKeyboardKey.keyM && k.isAltPressed && !k.isMetaPressed && !k.isControlPressed) {
       setState(() => side = !side);
       return true;
     }
@@ -177,7 +177,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
   }
 }
 
-/// The ⌥X panel's width: a quarter of the window, but never narrower than a usable column.
+/// The ⌥M panel's width: a quarter of the window, but never narrower than a usable column.
 abstract final class RankwiseAppSide {
   static double width(double window) => (window * 0.25).clamp(340.0, window);
 }

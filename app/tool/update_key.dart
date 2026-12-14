@@ -2,6 +2,8 @@
 //   dart run tool/update_key.dart new <file>            writes a fresh private key (keep it offline) and prints the public key
 //   dart run tool/update_key.dart public <file>         prints the public key for --dart-define=RW_UPDATE_PUB
 //   dart run tool/update_key.dart sign <file> <version> <apk> <url>   prints android.json
+//   dart run tool/update_key.dart sign-file <file> <path>   prints the base64 Ed25519 signature of a file (Sparkle's
+//                                                           sparkle:edSignature; the same key's public half is SUPublicEDKey)
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -35,6 +37,12 @@ Future<void> main(List<String> a) async {
       final feed = UpdateFeed(version: version, url: url, sha256: sha, sig: sig);
       if (!await Prim.edVerify(await Prim.edPublic(kp), UpdateFeed.signedBytes(version, sha), sig)) exit(1);
       stdout.writeln(const JsonEncoder.withIndent('  ').convert(feed.toJson()));
+    case 'sign-file':
+      final kp = await Prim.edFromSeed(base64.decode(file.readAsStringSync().trim()));
+      final bytes = await File(a[2]).readAsBytes();
+      final sig = await Prim.edSign(kp, bytes);
+      if (!await Prim.edVerify(await Prim.edPublic(kp), bytes, sig)) exit(1);
+      stdout.writeln(base64.encode(sig));
     default:
       exit(64);
   }
