@@ -42,7 +42,7 @@ jobs:
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
-        run: if [ -n "$FIREBASE_CONFIG" ]; then printf '%s' "$FIREBASE_CONFIG" > app/config/firebase.json; fi
+        run: python3 .github/firebase-config.py
       - name: Release key
         env:
           KS: '${{ secrets.ANDROID_KEYSTORE_B64 }}'
@@ -81,7 +81,7 @@ jobs:
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Firebase config
         env: { FIREBASE_CONFIG: '${{ secrets.FIREBASE_CONFIG }}' }
-        run: if [ -n "$FIREBASE_CONFIG" ]; then printf '%s' "$FIREBASE_CONFIG" > app/config/firebase.json; fi
+        run: python3 .github/firebase-config.py
       - name: Build the app
         run: |
           set -o pipefail
