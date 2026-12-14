@@ -67,6 +67,34 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
+  test('my own second device can join while the other person has not, and the pair still opens for all three', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
+    final a = make('a'), c = make('c'), b = make('b');
+    await a.open();
+    await a.invite();
+    final theirs = a.code!;
+    final mine = await a.linkCode();
+    expect(mine, isNotNull);
+    expect(a.step, DeskStep.waiting, reason: 'still waiting for the other person');
+    await c.open();
+    await c.linkThis(mine!);
+    await until(() => c.step == DeskStep.ready && c.thread != null, what: 'my second device is in');
+    await b.open();
+    await b.join(theirs);
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'the pair opens');
+    await c.refreshMembers();
+    expect(c.members.length, 3);
+    b.thread!.send('hello to both of your devices');
+    await until(() => a.thread!.lines.length == 1, what: 'first device gets it');
+    await until(() => c.thread!.lines.length == 1, what: 'second device gets it');
+    for (final d in [a, b, c]) {
+      d.dispose();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
   test('two sessions pair step by step, talk, survive a restart, and the sealed files hold no plain text', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));

@@ -179,11 +179,19 @@ class _WelcomeState extends State<_Welcome> {
   }
 }
 
-class _Waiting extends StatelessWidget {
+class _Waiting extends StatefulWidget {
   const _Waiting({required this.session});
   final DeskSession session;
   @override
+  State<_Waiting> createState() => _WaitingState();
+}
+
+class _WaitingState extends State<_Waiting> {
+  String? mine; // a code for one more of my own devices, made here while the other person has not joined yet
+
+  @override
   Widget build(BuildContext context) {
+    final session = widget.session;
     final c = session.code;
     return _Note(seed: 3, children: [
       const _Title('Waiting'),
@@ -199,6 +207,17 @@ class _Waiting extends StatelessWidget {
         }),
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
+      const SizedBox(height: 22),
+      // Your own phone or laptop can join now, without waiting for the other person.
+      if (mine != null) ...[
+        const _Body('On your other device: open this page, tick "This is my device" and type:'),
+        const SizedBox(height: 10),
+        Center(child: _BigCode(mine!)),
+      ] else
+        _Button(key: const ValueKey('link-mine'), label: 'Link another of my devices', dark: false, onTap: () async {
+          final code = await session.linkCode();
+          if (mounted) setState(() => mine = code);
+        }),
       if (session.error != null) _Error(session.error!),
     ]);
   }
