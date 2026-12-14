@@ -100,7 +100,7 @@ class PracticeShellState extends State<PracticeShell> {
   }
 
   /// The minute of the day for the daily study reminder (null: off). Stored in Practice settings.
-  int? reminderMinute = 18 * 60;
+  int? reminderMinute; // off until turned on in Settings
   String? formulaUnit;
 
   Future<void> _loadReminder() async {

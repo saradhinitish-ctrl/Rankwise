@@ -226,7 +226,8 @@ class Background {
       minuteOfDay: () async {
         final v = await repo.db.setting('reminderTime');
         unawaited(b._goal());
-        return v == null ? 18 * 60 : (v.isEmpty ? null : int.tryParse(v));
+        // Off until the person turns it on in Settings: the only pings are from the other person (Kira's request).
+        return (v == null || v.isEmpty) ? null : int.tryParse(v);
       },
       lastDay: last,
       saveLastDay: (d) => repo.db.setSetting('reminderDay', '$d'),
@@ -266,8 +267,7 @@ class Background {
   /// Android keeps one quiet, useful notification so the connection survives in the background (14.4).
   Future<void> _goal() async {
     if (!Platform.isAndroid || sink == null) return;
-    final s = await repo.snapshot();
-    await sink!.keepAlive('Today: ${s.solvedToday} of ${s.dailyGoal} questions · ${s.streak}-day streak');
+    await sink!.keepAlive('Rankwise is running');
   }
 
   void watchChanged(WatchRecord w) {

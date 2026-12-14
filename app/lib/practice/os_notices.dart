@@ -67,15 +67,20 @@ class OsNoticeSink implements NoticeSink {
     return null;
   }
 
-  /// Android only: the ongoing study-goal notification that keeps the connection alive (14.4). Minimum importance,
-  /// so it sits silently at the bottom of the shade.
+  /// Android only: the notification Android requires for the service that keeps the connection alive (14.4). It is
+  /// posted to a channel created blocked (importance none), so nothing shows in the shade or on the lock screen and
+  /// only the pings from the other person appear (Kira's request; it used to read "Today: 0 of 20 questions").
+  /// The old "Daily goal" channel is removed.
   Future<void> keepAlive(String goalText) async {
     if (!Platform.isAndroid) return;
-    await _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.startForegroundService(
+    final a = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await a?.deleteNotificationChannel(channelId: 'goal');
+    await a?.startForegroundService(
           id: serviceId,
           body: goalText,
-          notificationDetails: const AndroidNotificationDetails('goal', 'Daily goal',
-              importance: Importance.min, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false),
+          notificationDetails: const AndroidNotificationDetails('link', 'Background',
+              importance: Importance.none, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false,
+              silent: true, playSound: false, enableVibration: false, visibility: NotificationVisibility.secret),
           payload: 'today',
           foregroundServiceTypes: {AndroidServiceForegroundType.foregroundServiceTypeRemoteMessaging},
         );
