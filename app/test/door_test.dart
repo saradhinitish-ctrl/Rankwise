@@ -62,6 +62,31 @@ void main() {
     expect((await again.knock('246810')).databaseKey, key);
   });
 
+  test('Space+M: after one correct PIN the key is kept for opening without it; off by default; gone after erase', () async {
+    final secure = MemSecure();
+    final door = await Door.open(supportDir: dir, secure: secure, engine: fastEngine);
+    final key = await door.setPins(room: '246810', decoy: '135799', engine: fastEngine);
+    expect(await door.quickOpen(), isNull, reason: 'off unless the Mac turns it on');
+    await door.knock('246810');
+    expect(secure.m.containsKey(Door.quickKeyName), isFalse);
+
+    door.keepQuickKey = true;
+    await door.knock('135799'); // the decoy keeps nothing
+    expect(secure.m.containsKey(Door.quickKeyName), isFalse);
+    await door.knock('246810');
+    final q = await door.quickOpen();
+    expect(q!.opensRoom, isTrue);
+    expect(q.databaseKey, key);
+
+    // After a relaunch too.
+    final again = await Door.open(supportDir: dir, secure: secure, engine: fastEngine)..keepQuickKey = true;
+    expect((await again.quickOpen())!.databaseKey, key);
+
+    await again.eraseLocal();
+    expect(secure.m.containsKey(Door.quickKeyName), isFalse);
+    expect(await again.quickOpen(), isNull);
+  });
+
   test('settings store survives reopen and writes atomically', () async {
     final f = File('${dir.path}/settings.bin');
     final a = FileSettingsStore(f);

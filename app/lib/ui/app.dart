@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +19,7 @@ import 'widgets/update_banner.dart';
 class RankwiseApp extends StatefulWidget {
   const RankwiseApp({super.key, required this.content, this.appearance = Appearance.system, this.now,
       this.initial = Section.today, this.progress = ProgressSnapshot.fresh, this.access = const RwAccess(),
-      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate, this.updater, this.moveToApplications, this.initiallyOpened});
+      this.repo, this.onEntry, this.privateBuilder, this.routes, this.closePrivate, this.updater, this.moveToApplications, this.initiallyOpened, this.quickOpen});
   final Content content;
 
   /// Android self-updates (19.4); null on the Mac, where Sparkle shows its own window.
@@ -41,6 +43,9 @@ class RankwiseApp extends StatefulWidget {
   /// Tests only: start with the private area open, as after a successful entry.
   @visibleForTesting
   final EntryOutcome? initiallyOpened;
+
+  /// Space+M from Practice: the area without a PIN, or null when none has opened it on this device yet.
+  final Future<EntryOutcome?> Function()? quickOpen;
   final Appearance appearance;
   final DateTime? now;
   final Section initial;
@@ -54,15 +59,14 @@ class _RankwiseAppState extends State<RankwiseApp> {
   late Appearance appearance = widget.appearance;
   late EntryOutcome? opened = widget.initiallyOpened;
 
-  /// Space+M (desk only, Kira's request; was ⌥M) shows and hides the private area as a panel a quarter of the
-  /// window wide on the left, with Practice usable beside it: full → panel, panel → hidden, hidden → panel. It never
-  /// goes back to full size. Hidden keeps the area unlocked but out of sight, input and focus; its idle auto-lock
-  /// keeps running, and any lock (auto-lock, quick hide, lock button, quit) ends it, so after that the PIN is needed
-  /// again. Space has to be down for [spaceHold] before M, so typing " m" quickly never counts. It only acts while the area is open,
+  /// Two ways in on a desk (Kira's request). The PIN opens the area full screen, as always. Space+M opens the same
+  /// area as a panel a quarter of the window wide on the left, with Practice usable beside it, without a PIN once a
+  /// PIN has opened it on this device ([RankwiseApp.quickOpen]); Space+M again closes it (a normal lock). Space+M on
+  /// an area opened full screen moves it into the panel. Space has to be down for [spaceHold] before M, so typing
+  /// " m" quickly never counts. It only acts while the area is open,
   /// so it is never a way in: closing, quick hide and auto-lock work exactly as before, and the next opening is
   /// full size again.
   bool side = false;
-  bool hidden = false;
   late bool showMove = widget.moveToApplications != null;
 
   @override
@@ -84,7 +88,6 @@ class _RankwiseAppState extends State<RankwiseApp> {
       setState(() {
         opened = null;
         side = false;
-        hidden = false;
       });
     }
   }
@@ -102,22 +105,41 @@ class _RankwiseAppState extends State<RankwiseApp> {
       if (e is KeyUpEvent) _spaceAt = null;
       return false;
     }
-    if (e is! KeyDownEvent || opened == null || !_desk) return false;
+    if (e is! KeyDownEvent || !_desk || widget.privateBuilder == null) return false;
     final k = HardwareKeyboard.instance;
     final at = _spaceAt;
     if (e.physicalKey == PhysicalKeyboardKey.keyM && at != null && k.physicalKeysPressed.contains(PhysicalKeyboardKey.space) &&
         RankwiseAppSide.clock().difference(at) >= RankwiseAppSide.spaceHold && !k.isMetaPressed && !k.isControlPressed && !k.isAltPressed) {
-      setState(() {
-        if (!side) {
-          side = true; // full → panel
-        } else {
-          hidden = !hidden; // panel ↔ hidden
-          if (hidden) FocusManager.instance.primaryFocus?.unfocus();
-        }
-      });
+      if (opened == null) {
+        unawaited(_quick());
+      } else if (!side) {
+        setState(() => side = true); // full → panel
+      } else {
+        _close(); // panel → closed and locked
+      }
       return true; // the "m" is not typed
     }
     return false;
+  }
+
+  bool _opening = false;
+
+  Future<void> _quick() async {
+    final q = widget.quickOpen;
+    if (q == null || _opening) return;
+    _opening = true;
+    try {
+      final o = await q();
+      if (o != null && mounted && opened == null) {
+        FocusManager.instance.primaryFocus?.unfocus(); // a half-typed answer in Practice keeps its text, not the keys
+        setState(() {
+          opened = o;
+          side = true;
+        });
+      }
+    } finally {
+      _opening = false;
+    }
   }
 
   static double sideWidth(double window) => RankwiseAppSide.width(window);
@@ -146,7 +168,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
         builder: (context) => Stack(fit: StackFit.expand, children: [
           // Practice never unmounts, so hiding the private area lands back mid-question with the timer running.
           ExcludeSemantics(
-            excluding: opened != null && !side && !hidden,
+            excluding: opened != null && !side,
             child: TickerMode(
               enabled: true,
               child: PracticeShell(
@@ -181,15 +203,11 @@ class _RankwiseAppState extends State<RankwiseApp> {
                   child: DecoratedBox(
                     position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
-                        border: side && !hidden ? Border(right: BorderSide(color: Colors.black.withValues(alpha: 0.35), width: 1)) : null),
+                        border: side ? Border(right: BorderSide(color: Colors.black.withValues(alpha: 0.35), width: 1)) : null),
                     // Layouts inside read the panel's width, not the window's, so the narrow layouts apply.
                     child: MediaQuery(
                       data: MediaQuery.of(context).copyWith(size: Size(w, box.maxHeight)),
-                      // Hidden: still unlocked, but not drawn, not hit, not focusable, animations paused.
-                      child: Offstage(
-                        offstage: hidden,
-                        child: ExcludeFocus(excluding: hidden, child: TickerMode(enabled: !hidden, child: ClipRect(child: area))),
-                      ),
+                      child: ClipRect(child: area),
                     ),
                   ),
                 ),

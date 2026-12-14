@@ -264,3 +264,9 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 
 - **Space+M replaces ⌥M (Kira, 14 December).** It shows the private area, including the screen with the invite code, as the quarter-width left panel. Space must already be held for 180 ms when M goes down, so typing " m" quickly in the conversation never toggles it, and the "m" from the shortcut is not typed. Tests: Space+M toggles, a 40 ms overlap does not, it does nothing while the area is closed, and the code screen fits at 340 px.
 - **Space+M shows and hides (Kira's correction, same day).** Space+M moves the area from full screen to the quarter panel. After that it switches between the panel and hidden, and never goes back to full size. Hidden keeps the area unlocked but not drawn, not clickable and not focusable, so typing goes to Practice. Any lock ends it: the idle auto-lock, quick hide, the lock button or quitting. After that, the PIN is needed again. Tests: the panel → hidden → panel cycle, and that Space+M does nothing after a lock.
+- **Two ways in on the Mac (Kira's final call, same day; replaces the panel/hidden cycle).**
+  - **PIN:** opens the area full screen, as before.
+  - **Space+M from Practice:** opens the same area as the quarter panel on the left, with no PIN. Space+M again closes and locks it. Space+M on an area opened full screen moves it into the panel.
+  - **How Space+M opens without the PIN:** after the first correct PIN on that Mac (or when the PINs are set), the database key is kept in the Keychain as `quickKey`. Anyone at the unlocked Mac who presses Space+M can open the area. Kira chose this after it was explained.
+  - **What still applies:** the decoy PIN stores nothing; a wipe, an unlink or a reset deletes the key with the other secrets; it is off on Android.
+  - **Tests:** door_test checks the key is stored and erased, and side_panel_test checks both ways in.

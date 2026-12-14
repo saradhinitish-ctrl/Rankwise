@@ -66,7 +66,26 @@ class Door {
     return Door._(gate, secure, st, privateDir, dk);
   }
 
-  Future<EntryOutcome> knock(String typed, {bool reset = false}) => gate.submit(typed, reset: reset);
+  Future<EntryOutcome> knock(String typed, {bool reset = false}) async {
+    final o = await gate.submit(typed, reset: reset);
+    final k = o.databaseKey;
+    if (keepQuickKey && o.opensRoom && k != null) await secure.write(quickKeyName, k);
+    return o;
+  }
+
+  /// Space+M on a desk (Kira's request): the database key is kept in the Keychain after the first correct PIN, so
+  /// the area can open as a quarter panel without typing it. Anyone at the unlocked Mac who presses Space+M gets in;
+  /// that is the trade Kira chose. Off on Android. Wipe, unlink and reset delete it with the other secrets.
+  bool keepQuickKey = false;
+  static const quickKeyName = 'quickKey';
+
+  /// The area opened without a PIN, or null when no PIN has opened it on this device yet (or after a wipe).
+  Future<EntryOutcome?> quickOpen() async {
+    if (!keepQuickKey || gate.pins == null) return null;
+    final k = await secure.read(quickKeyName);
+    if (k == null || k.length != 32) return null;
+    return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: Uint8List.fromList(k));
+  }
 
   /// Finishes a forgotten-PIN reset (17A.3) once the phrase checked out: the old area is erased, [newPin] becomes
   /// the PIN with a fresh database key, and the wrong-PIN counter goes back to 0. Returns the new key.
@@ -109,6 +128,7 @@ class Door {
         room: room, decoy: decoy, wipe: wipe, deviceKey: deviceKey, databaseKey: dbKey, salt: randomBytes(16), nonce: randomBytes(12));
     await secure.write(EntryGate.pinsKey, set.encode());
     gate.pins = set;
+    if (keepQuickKey) await secure.write(quickKeyName, dbKey);
     return dbKey;
   }
 }

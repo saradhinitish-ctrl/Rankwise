@@ -20,7 +20,7 @@ void main() {
   setUpAll(loadAppFonts);
   final now = DateTime(2026, 12, 14, 9, 30);
 
-  Future<void> mount(WidgetTester tester, {EntryOutcome? opened}) async {
+  Future<void> mount(WidgetTester tester, {EntryOutcome? opened, Future<EntryOutcome?> Function()? quick}) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     tester.view.physicalSize = const Size(1600, 900) * 2;
     tester.view.devicePixelRatio = 2;
@@ -30,6 +30,7 @@ void main() {
       content: loadContent(),
       now: now,
       initiallyOpened: opened,
+      quickOpen: quick,
       privateBuilder: (context, outcome, close) => const SizedBox.expand(key: ValueKey('area')),
     ));
     await tester.pump(const Duration(seconds: 1));
@@ -47,7 +48,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Space+M shrinks the open area to a quarter on the left, and Space+M again restores it', (tester) async {
+  testWidgets('opened with the PIN (full screen), Space+M moves it into the quarter panel, and Space+M again closes it', (tester) async {
     await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true));
     expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
 
@@ -59,51 +60,34 @@ void main() {
     // Practice is reachable beside the panel.
     expect(tester.hitTestOnBinding(const Offset(1000, 450)).path.any((e) => e.target is RenderBox && (e.target as RenderBox).size.width == 400), isFalse);
 
-    // Space+M again closes the panel: never back to full size. Practice has the whole window.
     await spaceM(tester);
-    expect(find.byKey(const ValueKey('area')), findsNothing);
-    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsOneWidget, reason: 'still unlocked, only hidden');
-
-    // And again: the quarter panel is back at once, no PIN.
-    await spaceM(tester);
-    final back = tester.getRect(find.byKey(const ValueKey('area')));
-    expect(back.width, 400);
-    expect(back.left, 0);
-
-    await spaceM(tester);
-    await spaceM(tester);
-    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'it cycles panel ↔ hidden, never full');
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing, reason: 'closed and locked, never back to full');
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('once the area is locked, Space+M no longer brings it back', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    tester.view.physicalSize = const Size(1600, 900) * 2;
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    await loadGrain(tester);
-    final lock = ValueNotifier<int>(0);
-    await tester.pumpWidget(RankwiseApp(
-      content: loadContent(),
-      now: now,
-      closePrivate: lock,
-      initiallyOpened: const EntryOutcome(showsCorrect: false, opensRoom: true),
-      privateBuilder: (context, outcome, close) => const SizedBox.expand(key: ValueKey('area')),
-    ));
-    await tester.pump(const Duration(seconds: 1));
+  testWidgets('from Practice, Space+M opens the same area as the quarter panel without a PIN, and Space+M closes it', (tester) async {
+    var asked = 0;
+    await mount(tester, quick: () async {
+      asked++;
+      return const EntryOutcome(showsCorrect: false, opensRoom: true);
+    });
+    expect(find.byKey(const ValueKey('area')), findsNothing);
     await spaceM(tester);
-    await spaceM(tester); // hidden
-    lock.value++; // auto-lock, quick hide, lock button or quit
-    await tester.pumpAndSettle();
+    expect(asked, 1);
+    final r = tester.getRect(find.byKey(const ValueKey('area')));
+    expect(r.width, 400);
+    expect(r.left, 0);
     await spaceM(tester);
     expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
+    await spaceM(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'and opens again');
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('Space+M does nothing while the area is closed', (tester) async {
-    await mount(tester);
+  testWidgets('before a PIN has ever opened it on this device, Space+M does nothing', (tester) async {
+    await mount(tester, quick: () async => null);
     await spaceM(tester);
-    expect(find.byKey(const ValueKey('area')), findsNothing);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
