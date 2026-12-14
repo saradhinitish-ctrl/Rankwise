@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/book.dart';
 import '../widgets/card.dart';
 import '../widgets/keycap.dart';
+import '../../health/report.dart' show buildNumber;
 
 const appVersion = '1.4.2';
 
@@ -125,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 GestureDetector(
                   key: const ValueKey('about-version'),
                   onTap: _tapVersion,
-                  child: Text('Version $appVersion', style: t.callout),
+                  child: Text(bool.hasEnvironment('RW_BUILD') ? 'Version $appVersion (build $buildNumber)' : 'Version $appVersion', style: t.callout),
                 ),
                 const SizedBox(height: 12),
                 Text('Questions written for Rankwise; previous-year questions from papers published by the National Testing Agency.', style: t.callout),
