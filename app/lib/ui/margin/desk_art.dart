@@ -123,6 +123,8 @@ class DeskPalette {
     this.penItalic = false,
     this.stampSpacing = 0.6,
     this.stampWeight = 700,
+    this.stampItalic = false,
+    this.dateInk,
     this.bookVariations = const [],
   });
   final Color board, strip, her, herInk, mine, mineInk, edge, mineEdge, shadow, stampOnHer, stampOnMine, rust, tape, tapeOnDark, dateTape, script, pencil, icon, ink, glow;
@@ -138,7 +140,10 @@ class DeskPalette {
   final Color link, linkOnMine, mark, readTick, sendInk;
   final String bookFont, penFont, stampFont, nameFont;
   final double textSize, penScale, bookWeight, nameWeight, nameSize, nameSpacing, stampSpacing, stampWeight;
-  final bool nameItalic, penItalic;
+  final bool nameItalic, penItalic, stampItalic;
+
+  /// The day label's ink in a look (null: the paper desk's own).
+  final Color? dateInk;
   final List<FontVariation> bookVariations;
 
   static const day = DeskPalette(
@@ -217,7 +222,7 @@ class DeskType {
   double penAt(double size) => size * p.penScale;
   TextStyle get stampT => TextStyle(
       fontFamily: p.stampFont, fontSize: 11.5, height: 1.2, fontWeight: _w(p.stampWeight), fontVariations: p.paper ? const [] : [FontVariation('wght', p.stampWeight)],
-      letterSpacing: p.stampSpacing, fontFeatures: const [FontFeature.tabularFigures()]);
+      letterSpacing: p.stampSpacing, fontStyle: p.stampItalic ? FontStyle.italic : FontStyle.normal, fontFeatures: const [FontFeature.tabularFigures()]);
   TextStyle get small => TextStyle(
       fontFamily: p.bookFont, fontFamilyFallback: _fallback, fontSize: (p.textSize - 2) * scale, height: 1.3, color: p.ink,
       fontWeight: _w(p.bookWeight), fontVariations: _bookVar);

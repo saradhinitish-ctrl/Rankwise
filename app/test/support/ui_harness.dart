@@ -37,6 +37,10 @@ Future<void> loadAppFonts() async {
   await family('Cinzel', ['assets/fonts/Cinzel.ttf']);
   await family('InstrumentSerif', ['assets/fonts/InstrumentSerif-Regular.ttf', 'assets/fonts/InstrumentSerif-Italic.ttf']);
   await family('Jost', ['assets/fonts/Jost.ttf']);
+  await family('BodoniModa', ['assets/fonts/BodoniModa.ttf', 'assets/fonts/BodoniModa-Italic.ttf']);
+  await family('InstrumentSans', ['assets/fonts/InstrumentSans.ttf']);
+  await family('PlexMono', ['assets/fonts/IBMPlexMono-Regular.ttf', 'assets/fonts/IBMPlexMono-Medium.ttf']);
+  await family('JosefinSlab', ['assets/fonts/JosefinSlab.ttf', 'assets/fonts/JosefinSlab-Italic.ttf']);
   await family('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
   // The emoji font the Android system provides; goldens use the copy shipped with the Flutter engine or the OS.
   for (final path in ['/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf']) {

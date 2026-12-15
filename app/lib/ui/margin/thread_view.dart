@@ -651,10 +651,15 @@ class ThreadViewState extends State<ThreadView> {
         },
         child: Focus(
           autofocus: true,
-          child: Stack(
+          child: LayoutBuilder(builder: (context, box) {
+          // A wide window stages the notes inside the look's set (a doorway, a window, a centred stage).
+          final stage = context.desk.paper ? EdgeInsets.zero : Looks.stage(context.desk.look, box.biggest);
+          return Stack(
             children: [
               const Positioned.fill(child: DeskBoard()),
-              Column(
+              Padding(
+                padding: stage,
+                child: Column(
                 children: [
                   const SizedBox(height: 72),
                   Expanded(
@@ -722,11 +727,13 @@ class ThreadViewState extends State<ThreadView> {
                   Listener(onPointerMove: _holdMove, onPointerUp: _holdEnd, onPointerCancel: _holdEnd, child: _composer(context)),
                 ],
               ),
-              Positioned(left: 0, right: 0, top: 0, child: _header(context)),
+              ),
+              Positioned(left: stage.left, right: stage.right, top: 0, child: _header(context)),
               // The look's lens: grain, vignette and the scene fading up on opening. Nothing on the paper desk.
               const Positioned.fill(child: LookVeil()),
             ],
-          ),
+          );
+          }),
         ),
       ),
     );
@@ -2634,7 +2641,7 @@ class _DateTape extends StatelessWidget {
           color: p.dateTape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 3, 18, 1),
-            child: Text(label, style: type.script.copyWith(fontSize: type.penAt(21), color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
+            child: Text(label, style: type.script.copyWith(fontSize: type.penAt(21), color: p.dateInk ?? (p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33)))),
           ),
         ),
       ),

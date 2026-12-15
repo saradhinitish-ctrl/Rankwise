@@ -141,3 +141,21 @@ flutter:
     - family: Jost
       fonts:
         - asset: assets/fonts/Jost.ttf
+    - family: BodoniModa
+      fonts:
+        - asset: assets/fonts/BodoniModa.ttf
+        - asset: assets/fonts/BodoniModa-Italic.ttf
+          style: italic
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: PlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
+    - family: JosefinSlab
+      fonts:
+        - asset: assets/fonts/JosefinSlab.ttf
+        - asset: assets/fonts/JosefinSlab-Italic.ttf
+          style: italic
