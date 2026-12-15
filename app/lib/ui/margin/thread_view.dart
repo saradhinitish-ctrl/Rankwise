@@ -766,7 +766,7 @@ class ThreadViewState extends State<ThreadView> {
       return Padding(
         key: ValueKey('row-${l.id}'),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(child: _CallNote(line: l, onCall: widget.onCall)),
+        child: Center(child: l.call!['k'] == 'dm' ? _TimerNote(line: l) : _CallNote(line: l, onCall: widget.onCall)),
       );
     }
     final key = _keys.putIfAbsent(l.id, () => GlobalKey());
@@ -1373,6 +1373,11 @@ class _LineRow extends StatelessWidget {
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (l.ttl > 0 && !l.gone)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Icon(Icons.timer_outlined, key: const ValueKey('disappears'), size: 12.5, color: jumbo > 0 ? p.pencil : stamp, semanticLabel: 'Disappears'),
+          ),
         if (l.starred && !l.gone)
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -2100,6 +2105,38 @@ class _InfoCard extends StatelessWidget {
             const Positioned(top: -8, child: Tape(width: 52, height: 14, angle: 0.04, seed: 21)),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// "You set disappearing notes to 7 days" (11.25): a system notice when the timer changes.
+class _TimerNote extends StatelessWidget {
+  const _TimerNote({required this.line});
+  final Line line;
+  static String label(int secs) => switch (secs) {
+        0 => 'off',
+        86400 => '24 hours',
+        604800 => '7 days',
+        7776000 => '90 days',
+        _ => '${(secs / 86400).round()} days',
+      };
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final secs = (line.call!['s'] as int?) ?? 0;
+    final who = line.mine ? 'You' : 'They';
+    final text = secs == 0 ? '$who turned off disappearing notes' : '$who set disappearing notes to ${label(secs)}';
+    return Tape(
+      seed: seedOf(line.id),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.timer_outlined, size: 15, color: p.pencil),
+          const SizedBox(width: 7),
+          Flexible(child: Text(text, key: ValueKey('note-${line.id}'), style: type.small.copyWith(fontSize: 13.5, color: p.ink))),
+        ]),
       ),
     );
   }

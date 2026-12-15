@@ -45,6 +45,12 @@ class Line {
 
   /// A link preview made by the sender (11.17).
   LinkPreview? preview;
+
+  /// Disappearing (11.22): seconds after it is sent (mine) or read (theirs) that this line is erased; 0 means kept.
+  int ttl = 0;
+
+  /// When I first saw their line here: the reader's timer starts then.
+  DateTime? seenAt;
   DateTime? editedAt;
   bool gone = false; // deleted for everyone
   String? myReaction, theirReaction;
@@ -56,6 +62,7 @@ class Line {
         'ts': sentAt?.millisecondsSinceEpoch, 'td': deliveredAt?.millisecondsSinceEpoch, 'tr': readAt?.millisecondsSinceEpoch,
         if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
         if (starred) 'sr': true, if (call != null) 'cn': call, if (preview != null) 'lp': preview!.toJson(),
+        if (ttl > 0) 'tt': ttl, if (seenAt != null) 'sa': seenAt!.millisecondsSinceEpoch,
       };
 
   static List<Att> attOf(Object? v) => [for (final a in (v as List?) ?? const []) Att.fromJson((a as Map).cast<String, dynamic>())];
@@ -71,6 +78,8 @@ class Line {
     ..starred = (j['sr'] as bool?) ?? false
     ..call = (j['cn'] as Map?)?.cast<String, Object?>()
     ..preview = LinkPreview.fromJson(j['lp'])
+    ..ttl = (j['tt'] as int?) ?? 0
+    ..seenAt = _t(j['sa'])
     ..editedAt = _t(j['e'])
     ..gone = (j['g'] as bool?) ?? false
     ..myReaction = j['r1'] as String?
@@ -152,6 +161,11 @@ class Thread extends ChangeNotifier {
   bool online = true;
   String draft = '';
 
+  /// Disappearing messages default (11.22): off, 24 hours, 7 days or 90 days. Applies to new lines; shared by both.
+  Duration disappearAfter = Duration.zero;
+  int _disappearAt = 0;
+  static const disappearChoices = [Duration.zero, Duration(hours: 24), Duration(days: 7), Duration(days: 90)];
+
   /// Pinned lines (11.19) with when each was pinned, at most [ThreadRules.maxPins]; shared by both people. Ordered by
   /// pin time (then id), so two people pinning at once end up with the same strip.
   final Map<String, int> _pinAt = {};
@@ -190,6 +204,8 @@ class Thread extends ChangeNotifier {
     draft = (j['d'] as String?) ?? '';
     readUpTo = j['ru'] as String?;
     readReceipts = (j['rr'] as bool?) ?? true;
+    disappearAfter = Duration(seconds: (j['dm'] as int?) ?? 0);
+    _disappearAt = (j['dma'] as int?) ?? 0;
     _pinAt
       ..clear()
       ..addAll(((j['pn'] as Map?) ?? const {}).cast<String, int>());
@@ -206,6 +222,8 @@ class Thread extends ChangeNotifier {
         'ru': readUpTo,
         'rr': readReceipts,
         'pn': _pinAt,
+        'dm': disappearAfter.inSeconds,
+        'dma': _disappearAt,
       });
 
   Future<void> save() => store.save(snapshot());
@@ -234,14 +252,15 @@ class Thread extends ChangeNotifier {
 
   Map<String, Object?> _tOp(Line l) => {'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': l.text, 'q': l.replyTo, 'f': l.forwarded,
         if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true,
-        if (l.preview != null) 'lp': l.preview!.toJson()};
+        if (l.preview != null) 'lp': l.preview!.toJson(), if (l.ttl > 0) 'tt': l.ttl};
 
   Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
     // Kept to the millisecond, as every other device will see it.
     final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
     final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty)
-      ..preview = preview;
+      ..preview = preview
+      ..ttl = disappearAfter.inSeconds;
     _add(l);
     _queue(_tOp(l), l.id);
     draft = '';
@@ -393,6 +412,52 @@ class Thread extends ChangeNotifier {
     return send(l.text, forwarded: true, att: l.att, preview: l.preview);
   }
 
+  /// Changes the disappearing default for both people and notes it in the timeline of each.
+  void setDisappearing(Duration d) {
+    if (d == disappearAfter) return;
+    final at = _now().millisecondsSinceEpoch;
+    _applyDisappear(d.inSeconds, at, mine: true);
+    _queue({'o': 'dm', 'v': d.inSeconds, 'at': at});
+    notifyListeners();
+    unawaited(save());
+  }
+
+  bool _applyDisappear(int secs, int at, {required bool mine}) {
+    if (at < _disappearAt) return false; // an older change that arrived late
+    _disappearAt = at;
+    if (secs == disappearAfter.inSeconds) return false;
+    disappearAfter = Duration(seconds: secs);
+    final l = Line(id: _newId(), mine: mine, at: DateTime.fromMillisecondsSinceEpoch(at), text: '', state: LineState.read)
+      ..call = {'k': 'dm', 's': secs};
+    _add(l);
+    return true;
+  }
+
+  /// When [l] disappears, or null if it doesn't (yet: theirs start when first seen here).
+  DateTime? expiresAt(Line l) {
+    if (l.ttl <= 0) return null;
+    final from = l.mine ? l.at : l.seenAt;
+    return from?.add(Duration(seconds: l.ttl));
+  }
+
+  /// Erases expired lines and their media (11.22). Run every minute and at every unlock.
+  int sweep() {
+    final now = _now();
+    final gone = [for (final l in _lines) if (expiresAt(l)?.isBefore(now) ?? false) l];
+    for (final l in gone) {
+      if (l.att.isNotEmpty) onGone?.call(l);
+      _lines.remove(l);
+      _byId.remove(l.id);
+      _pinAt.remove(l.id);
+      if (readUpTo == l.id) readUpTo = _lines.isEmpty ? null : _lines.lastWhere((x) => !x.mine, orElse: () => _lines.last).id;
+    }
+    if (gone.isNotEmpty) {
+      notifyListeners();
+      unawaited(save());
+    }
+    return gone.length;
+  }
+
   bool isPinned(String id) => _pinAt.containsKey(id);
 
   /// Pins or unpins for both people. A fourth pin pushes out the oldest.
@@ -525,6 +590,10 @@ class Thread extends ChangeNotifier {
   void seen(String id) {
     final l = _byId[id];
     if (l == null || l.mine || l.isNote) return;
+    if (l.ttl > 0 && l.seenAt == null) {
+      l.seenAt = _now();
+      unawaited(save());
+    }
     final i = _lines.indexOf(l);
     final cur = readUpTo == null ? -1 : _lines.indexWhere((x) => x.id == readUpTo);
     if (i > cur) {
@@ -556,7 +625,8 @@ class Thread extends ChangeNotifier {
           _add(Line(id: id!, mine: false, at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), text: op['x'] as String,
               state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
               att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
-            ..preview = LinkPreview.fromJson(op['lp']));
+            ..preview = LinkPreview.fromJson(op['lp'])
+            ..ttl = (op['tt'] as int?) ?? 0);
           delivered.add(id);
           changed = true;
         case 'e':
@@ -594,6 +664,8 @@ class Thread extends ChangeNotifier {
           }
         case 'pn':
           if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
+        case 'dm':
+          if (_applyDisappear(op['v'] as int, op['at'] as int, mine: false)) changed = true;
         case 'k':
           final s = LineState.values[op['s'] as int];
           if (s == LineState.read && !readReceipts) break; // reciprocal
@@ -639,7 +711,8 @@ class Thread extends ChangeNotifier {
           _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
               att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
             ..sentAt = at
-            ..preview = LinkPreview.fromJson(op['lp']));
+            ..preview = LinkPreview.fromJson(op['lp'])
+            ..ttl = (op['tt'] as int?) ?? 0);
           changed = true;
         case 'e':
           final l = _byId[id];
@@ -677,6 +750,8 @@ class Thread extends ChangeNotifier {
           }
         case 'pn':
           if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
+        case 'dm':
+          if (_applyDisappear(op['v'] as int, op['at'] as int, mine: true)) changed = true;
         case 'sr':
           final l = _byId[id];
           if (l != null && l.starred != (op['v'] == true)) {

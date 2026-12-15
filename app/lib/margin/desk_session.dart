@@ -437,6 +437,8 @@ class DeskSession extends ChangeNotifier {
     _startMedia(t, s);
     _startCalls(l, s);
     await t.restore();
+    t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
+    _sweeper = Timer.periodic(const Duration(minutes: 1), (_) => t.sweep());
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
     m.start();
@@ -469,6 +471,7 @@ class DeskSession extends ChangeNotifier {
   }
 
   String? _readMark;
+  Timer? _sweeper;
   Timer? _healthSave, _healthSend;
   DateTime? _healthSentAt;
 
@@ -667,6 +670,7 @@ class DeskSession extends ChangeNotifier {
   void dispose() {
     _closed = true;
     _poll?.cancel();
+    _sweeper?.cancel();
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
