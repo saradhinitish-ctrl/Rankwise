@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, Material, MaterialType, TextInputType;
 
 import '../../margin/desk_session.dart';
+import '../../margin/shield.dart';
 import '../../margin/thread.dart';
 import '../../margin/link_preview.dart';
 import '../../margin/words.g.dart';
@@ -17,6 +19,7 @@ import 'media_view.dart';
 import 'call_view.dart';
 import 'desk_art.dart';
 import 'thread_view.dart';
+import 'together_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
@@ -41,15 +44,22 @@ class DeskHost extends StatefulWidget {
 class _DeskHostState extends State<DeskHost> {
   DeskSession get s => widget.session;
 
+  StreamSubscription<String>? _attempts;
+
   @override
   void initState() {
     super.initState();
     s.addListener(_changed);
+    // Screenshot shield for as long as the private area is on screen; attempts are told to the other side.
+    unawaited(Shield.set(true));
+    if (Platform.isAndroid) _attempts = Shield.attempts.listen((k) => s.together?.captured(k));
   }
 
   @override
   void dispose() {
     s.removeListener(_changed);
+    unawaited(_attempts?.cancel());
+    unawaited(Shield.set(false));
     super.dispose();
   }
 
@@ -70,7 +80,9 @@ class _DeskHostState extends State<DeskHost> {
       );
       final kit = s.media;
       final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
-      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
+      final g = s.together;
+      final Widget withDesk = g == null ? withKit : TogetherLayer(together: g, kit: kit, locate: s.locate, child: withKit);
+      final Widget withMedia = s.call == null ? withDesk : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withDesk);
       if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [

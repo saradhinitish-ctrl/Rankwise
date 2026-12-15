@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../margin/thread.dart';
+import '../margin/together.dart';
 import 'messenger.dart';
 import 'store.dart';
 
@@ -71,6 +72,9 @@ class OpsLink implements Link {
         to: peers, ping: ping ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
+  /// The round-2 rituals (mood, good night, daily question, page, focus pulse, capture notices) ride beside the ops.
+  late final ExtraLink extra = _Extra(this);
+
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
 
@@ -91,6 +95,8 @@ class OpsLink implements Link {
         _handler?.call(list);
       }
     }
+    final rt = body['rt'];
+    if (rt is List) (extra as _Extra)._handler?.call([for (final o in rt) (o as Map).cast<String, Object?>()], own);
     final cl = body['cl'];
     if (cl is Map) onCall?.call(cl.cast<String, Object?>(), m.sender, DateTime.fromMillisecondsSinceEpoch(m.ts));
     if (body.containsKey('hs')) onHealth?.call(body['hs']);
@@ -101,4 +107,18 @@ class OpsLink implements Link {
       acceptTheirHistory = false;
     }
   }
+}
+
+class _Extra implements ExtraLink {
+  _Extra(this.l);
+  final OpsLink l;
+  void Function(List<Map<String, Object?>>, bool)? _handler;
+
+  @override
+  set onOps(void Function(List<Map<String, Object?>> ops, bool own) handler) => _handler = handler;
+
+  /// Every linked device. Only a good night or a daily answer may ping the other person's locked devices.
+  @override
+  Future<void> push(List<Map<String, Object?>> ops, {bool ping = false}) => l.messenger.send([jsonEncode({'rt': ops})],
+      ping: ping ? {for (final p in l.messenger.peers) if (!l.ownDevices.contains(p.deviceId)) p.deviceId} : const {});
 }

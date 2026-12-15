@@ -19,6 +19,7 @@ import '../sync/watch.dart';
 import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
+import 'together.dart';
 import 'media.dart';
 import 'media_kit.dart';
 import 'voice.dart';
@@ -84,7 +85,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
       this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
-      this.pickFiles, this.exportFile, this.callMedia});
+      this.pickFiles, this.exportFile, this.callMedia, this.onForecast, this.locate});
 
   final Directory dir;
   final Uint8List key;
@@ -129,6 +130,15 @@ class DeskSession extends ChangeNotifier {
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
   Thread? thread;
+
+  /// Round 2: mood weather, good night, daily question, shared page, focus pulse and capture notices.
+  Together? together;
+
+  /// The other person's mood as a weather index for the Practice screen (null clears it). Only the index leaves.
+  final void Function(int? weather)? onForecast;
+
+  /// Where this device is (place letters). Null where location is not offered.
+  final Future<(double, double)?> Function()? locate;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -433,10 +443,15 @@ class DeskSession extends ChangeNotifier {
     final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
+    final g = together = Together(link: l.extra, store: SealedThreadStore(_file('g.bin')), deviceId: s.deviceId, seed: s.pid);
+    g.onTheirMood = (m) => onForecast?.call(m?.index);
+    // A screenshot or recording was tried on their side: a note in my timeline, kept on this device.
+    g.onCapture = (n) => t.addLocalNote({'k': 'ss', 's': n.kind}, at: n.at);
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
     _startCalls(l, s);
     await t.restore();
+    await g.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
     t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
     _sweeper = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -683,6 +698,7 @@ class DeskSession extends ChangeNotifier {
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();
+    together?.dispose();
     _db?.close();
     _auth?.close();
     super.dispose();

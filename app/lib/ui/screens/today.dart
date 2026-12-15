@@ -1,3 +1,6 @@
+import '../../margin/together.dart' show Mood;
+import '../../practice/forecast.dart';
+import '../margin/together_view.dart' show weatherIcon;
 import 'package:flutter/widgets.dart';
 
 import '../../design/tokens.g.dart';
@@ -139,6 +142,15 @@ class _Head extends StatelessWidget {
             SizedBox(height: wide ? 6 : 12),
             Wrap(spacing: wide ? 0 : 12, runSpacing: 4, children: [
               Text(longDate(now), style: t.aside.copyWith(fontSize: 17)),
+              ValueListenableBuilder<int?>(
+                valueListenable: studyForecast,
+                builder: (context, i, _) => i == null || i < 0 || i >= Mood.values.length
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 2),
+                        child: Semantics(label: 'Forecast', child: Icon(weatherIcon(i), key: const ValueKey('forecast'), size: 18, color: rw.p.coralText)),
+                      ),
+              ),
               if (wide)
                 Text(streakLine, style: t.aside.copyWith(fontSize: 17))
               else if (streak > 0)

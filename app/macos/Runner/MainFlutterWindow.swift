@@ -18,6 +18,7 @@ class MainFlutterWindow: NSWindow {
     VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     InstallChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.register(messenger: flutterViewController.engine.binaryMessenger)
+    ShieldChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.start()
     // Closing hides the window; the app (and its connection) keeps running (14.4).
     self.isReleasedWhenClosed = false
@@ -222,6 +223,19 @@ enum InstallChannel {
       return true
     } catch {
       return false
+    }
+  }
+}
+
+/// Screenshot shield (round 2): while the private area is open, every window of the app is left out of screenshots,
+/// screen recordings and screen sharing (sharingType .none). The Mac has no screenshot notice, so nothing is reported.
+enum ShieldChannel {
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/shield", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "set" else { result(FlutterMethodNotImplemented); return }
+      let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+      for w in NSApp.windows { w.sharingType = on ? .none : .readOnly }
+      result(true)
     }
   }
 }

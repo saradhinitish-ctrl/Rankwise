@@ -15,6 +15,8 @@ import 'practice/reminders.dart';
 import 'practice/repo.dart';
 import 'practice/study_notices.dart';
 import 'practice/updates.dart';
+import 'practice/forecast.dart';
+import 'package:geolocator/geolocator.dart';
 import 'ui/widgets/move_sheet.dart';
 import 'ui/app.dart';
 import 'margin/desk_session.dart';
@@ -65,6 +67,11 @@ Future<void> main() async {
   final content = await Content.load();
   final repo = PracticeRepo(await PracticeDb.open(), content);
   final config = await _config();
+  studyForecast.value = int.tryParse(await repo.db.setting('forecast') ?? '');
+  void setForecast(int? i) {
+    studyForecast.value = i;
+    unawaited(repo.db.setSetting('forecast', i == null ? '' : '$i'));
+  }
   final secure = PlatformSecureStore();
   WatchRecord? record = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
   final net = config == null ? null : PairWipeNetwork(config, () => record);
@@ -75,6 +82,11 @@ Future<void> main() async {
     signWipeCommand: () async => record?.wipe ?? Uint8List(0),
     resetAllowed: net?.resetGranted,
   );
+  // After any wipe (wrong PINs, wipe PIN, another device) the weather mark goes with everything else.
+  if (studyForecast.value != null && (door.gate.pins == null || await door.gate.wipe.isClosed)) {
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
+  }
   door.keepQuickKey = !Platform.isAndroid; // Shift+Z on the Mac (Kira's request)
   // 17.3: an install that was told to remove itself keeps trying at every launch.
   if (await door.removalPending) unawaited(AppRemoval.request());
@@ -94,6 +106,7 @@ Future<void> main() async {
   }
 
   Future<void> eraseEverything() async {
+    setForecast(null);
     await door.eraseEverything();
     health.reset();
     record = null;
@@ -166,7 +179,12 @@ Future<void> main() async {
             config: config,
             platform: Platform.isAndroid ? 'android' : 'macos',
             deviceName: Platform.isAndroid ? 'Phone' : 'Mac',
-            onRemoved: door.eraseLocal,
+            onRemoved: () async {
+              setForecast(null);
+              await door.eraseLocal();
+            },
+            onForecast: setForecast,
+            locate: _locate,
             secure: secure,
             onWatch: background.watchChanged,
             cueChoices: [for (final c in pool.cues) c.term],
@@ -261,6 +279,8 @@ class Background {
     }
     health.reset();
     onRecord(null);
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
     await stopWatch();
     closePrivate.value++;
     await door.markRemoval();
@@ -333,4 +353,19 @@ Future<bool> _exportFile(String name, Uint8List bytes) async {
   if (at == null) return false;
   await File(at.path).writeAsBytes(bytes, flush: true);
   return true;
+}
+
+/// Where this device is, for place letters only; asked when a letter is tapped or a place is marked, never in the
+/// background. Null when location is off or refused.
+Future<(double, double)?> _locate() async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+    final at = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
+    return (at.latitude, at.longitude);
+  } catch (_) {
+    return null;
+  }
 }
