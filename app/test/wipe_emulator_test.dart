@@ -172,7 +172,7 @@ void main() {
     await tmp.delete(recursive: true);
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
-  test('7.2a test 2: the sixth wrong PIN in a row looks like any wrong answer and wipes every device', () async {
+  test('7.2a test 2: the sixth wrong PIN in a row looks like any wrong answer and erases that device only (Kira, 15 Dec)', () async {
     final (a, b, b2, tmp) = await pairThree();
     await a.lock();
     await b.lock();
@@ -187,7 +187,11 @@ void main() {
     expect(sixth.showsCorrect, isFalse);
     expect(sixth.opensRoom, isFalse);
     await b2.door.gate.pendingWipe;
-    await untilAsync(() async => await a.door.gate.wipe.isClosed && await b.door.gate.wipe.isClosed, limit: const Duration(seconds: 5), what: 'everyone wiped');
+    expect(await b2.door.gate.wipe.isClosed, isTrue, reason: 'the device with six wrong PINs is erased');
+    // The other devices keep the conversation: no wipe command reaches them.
+    await Future<void>.delayed(const Duration(seconds: 6));
+    expect(await a.door.gate.wipe.isClosed, isFalse, reason: 'the other person keeps their copy');
+    expect(await b.door.gate.wipe.isClosed, isFalse, reason: 'my other device keeps its copy');
     for (final d in [a, b, b2]) {
       await d.close();
     }

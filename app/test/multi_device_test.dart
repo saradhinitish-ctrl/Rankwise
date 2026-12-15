@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/crypto/session.dart';
+import 'package:rankwise/margin/keepsakes.dart';
 import 'package:rankwise/margin/thread.dart';
 import 'package:rankwise/sync/rtdb.dart';
 
@@ -183,5 +184,27 @@ void main() {
     }
     expect(res, {false});
     th.dispose();
+  });
+
+  test('highlights and the countdown end the same on every device, whatever order the changes arrive in', () {
+    final ops = [
+      {'o': 'hl', 'id': 'x', 'v': true, 'at': 5},
+      {'o': 'hl', 'id': 'x', 'v': true, 'at': 7},
+      {'o': 'hl', 'id': 'y', 'v': true, 'at': 6},
+      {'o': 'hl', 'id': 'y', 'v': false, 'at': 6},
+      {'o': 'cd', 'x': 'exam a', 'v': 1800000000000, 'at': 9},
+      {'o': 'cd', 'x': 'exam b', 'v': 1800000500000, 'at': 9},
+    ];
+    final results = <String>{};
+    for (final order in [ops, ops.reversed.toList(), [ops[1], ops[3], ops[5], ops[0], ops[2], ops[4]]]) {
+      final k = Keepsakes(send: (_) {});
+      for (final op in order) {
+        k.receive(Map.of(op), own: false);
+      }
+      results.add('${k.highlights}|${k.countdown?.label}');
+      k.dispose();
+    }
+    expect(results, hasLength(1), reason: results.join(' / '));
+    expect(results.single, '[y, x]|exam b');
   });
 }

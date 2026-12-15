@@ -10,7 +10,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rankwise/margin/keepsakes.dart';
+import 'package:rankwise/margin/shared_desk.dart';
 import 'package:rankwise/margin/thread.dart';
+import 'package:rankwise/margin/together.dart';
 import 'package:rankwise/sync/messenger.dart';
 import 'package:rankwise/sync/ops_link.dart';
 import 'package:rankwise/sync/store.dart';
@@ -36,7 +39,12 @@ class ChatDevice {
   late Messenger messenger;
   late OpsLink link;
   late Thread thread;
-  final store = MemoryThreadStore();
+  late Keepsakes keepsakes;
+  late SharedDesk desk;
+  late Together together;
+  final store = MemoryThreadStore(), deskStore = MemoryThreadStore(), togetherStore = MemoryThreadStore();
+  String? keepsakesFile;
+  final hlLog = <String>[];
   final calls = <Map<String, Object?>>[];
   final health = <Object?>[];
   int restarts = 0;
@@ -50,19 +58,40 @@ class ChatDevice {
     link = OpsLink(messenger, ownDevices: own);
     thread = Thread(link: link, store: store, deviceId: d.keys.deviceId.replaceAll('-', ''));
     link.thread = thread;
+    // The features that ride on the conversation's ops, wired as the app wires them (desk_session.dart).
+    keepsakes = Keepsakes(send: (op) {
+      if (op['o'] == 'hl') hlLog.add('SENT ${op['id']} ${op['v']} ${op['at']}');
+      thread.queueOp(op);
+    }, save: (j) async => keepsakesFile = j, deviceId: d.keys.deviceId);
+    link.keepsakes = keepsakes;
+    desk = SharedDesk(deviceId: d.keys.deviceId, send: thread.queueOp, store: deskStore);
+    link.desk = desk;
+    thread.onExtraOp = (op, {required own}) {
+      if (op['o'] == 'hl') hlLog.add('GOT ${op['id']} ${op['v']} ${op['at']} own=$own');
+      keepsakes.receive(op, own: own);
+      desk.receive(op, own: own);
+    };
+    together = Together(link: link.extra, store: togetherStore, deviceId: d.keys.deviceId, seed: f.pid);
     link.onCall = (s, from, at) => calls.add({...s, 'from': from});
     link.onHealth = health.add;
   }
 
   Future<void> start() async {
+    await keepsakes.restore(keepsakesFile);
+    await desk.restore();
     await thread.restore();
+    await together.restore();
     messenger.start();
   }
 
   /// Quits the app and opens it again: everything in memory is gone, the sealed thread file stays.
   Future<void> restart() async {
     await messenger.stop();
+    await thread.flush();
     thread.dispose();
+    keepsakes.dispose();
+    desk.dispose();
+    together.dispose();
     restarts++;
     _boot();
     await start();
@@ -71,6 +100,9 @@ class ChatDevice {
   Future<void> stop() async {
     await messenger.stop();
     thread.dispose();
+    keepsakes.dispose();
+    desk.dispose();
+    together.dispose();
   }
 }
 
@@ -93,6 +125,13 @@ String view(ChatDevice c) {
         '${l.id}|${who(l.mine)}|${l.gone ? '<gone>' : l.text}|ra=${(c.person == 'a') ? l.myReaction : l.theirReaction}|rb=${(c.person == 'a') ? l.theirReaction : l.myReaction}',
     'pins=${t.pins.join(',')}',
     'dm=${t.disappearAfter.inSeconds}',
+    'highlights=${c.keepsakes.highlights.join(',')}',
+    'countdown=${c.keepsakes.countdown?.label}@${c.keepsakes.countdown?.at.millisecondsSinceEpoch}',
+    'targets=${[for (final x in c.desk.targets) '${x.id}:${x.v['d'] == true}'].join(',')}',
+    'tracks=${[for (final x in c.desk.tracks) x.id].join(',')}',
+    'strokes=${c.desk.strokes.length}',
+    'moodA=${(c.person == 'a' ? c.together.myMood : c.together.theirMood)?.index}',
+    'moodB=${(c.person == 'a' ? c.together.theirMood : c.together.myMood)?.index}',
   ].join('\n');
 }
 
@@ -119,7 +158,17 @@ bool settled(List<ChatDevice> all) {
 }
 
 Future<void> converge(List<ChatDevice> all, {Duration limit = const Duration(seconds: 180), String what = 'every device to show the same conversation'}) async {
-  await until(() => settled(all), limit: limit, what: what, why: () => diff(all));
+  await until(() => settled(all), limit: limit, what: what, why: () {
+    final h = [for (final c in all) c.keepsakes.highlights.toSet()];
+    final odd = {...h[0], ...h[1], ...h[2], ...h[3]}.where((id) => h.any((x) => !x.contains(id)));
+    for (final id in odd.take(2)) {
+      for (final c in all) {
+        // ignore: avoid_print
+        print('HL $id ${c.d.name} has=${c.keepsakes.isHighlighted(id)} ${c.hlLog.where((l) => l.contains(id)).join(' | ')}');
+      }
+    }
+    return diff(all);
+  });
   // Stays the same once settled.
   await Future<void>.delayed(const Duration(seconds: 2));
   expect(settled(all), isTrue, reason: diff(all));
@@ -272,7 +321,7 @@ void main() {
     await converge(awake, limit: const Duration(minutes: 3), what: 'the three awake devices agree');
     await b2.restart(); // the app is opened again
     await converge(all, limit: const Duration(minutes: 3), what: 'the phone catches up');
-    expect(all.first.thread.lines.length, 1 + 450 + 1);
+    expect(all.first.thread.lines.length, 1 + 450 + 1 - 15, reason: '15 deleted for everyone leave no trace');
     for (final c in all) {
       expect(c.messenger.stats.decryptFailures, 0, reason: '${c.d.name} opened every bundle');
     }
@@ -349,4 +398,60 @@ void main() {
     }
     f.close();
   }, timeout: const Timeout(Duration(minutes: 4)), skip: emulator ? null : 'needs Firebase emulators');
+
+  test('stress 7: the desk, highlights, countdown and moods change from all four devices beside a busy chat: all agree', () async {
+    final (f, all) = await room('stress-extras-0000001', perPerson: 2);
+    final rnd = Random(11);
+    var dropping = true;
+    final chaos = Future(() async {
+      while (dropping) {
+        await Future<void>.delayed(Duration(milliseconds: 250 + rnd.nextInt(400)));
+        all[rnd.nextInt(all.length)].d.db.dropConnections();
+      }
+    });
+    final rounds = int.parse(Platform.environment['STRESS_ROUNDS'] ?? '40');
+    for (var r = 0; r < rounds; r++) {
+      for (final c in all) {
+        c.thread.send('${c.d.name} r$r');
+        final visible = [for (final l in c.thread.lines) if (!l.isNote) l];
+        if (visible.isNotEmpty) c.keepsakes.highlight(visible[rnd.nextInt(visible.length)].id, rnd.nextBool());
+        switch (rnd.nextInt(6)) {
+          case 0:
+            c.desk.addTarget('target ${c.d.name} $r');
+          case 1:
+            final t = c.desk.targets;
+            if (t.isNotEmpty) c.desk.tick(t[rnd.nextInt(t.length)].id, rnd.nextBool());
+          case 2:
+            final t = c.desk.targets;
+            if (t.isNotEmpty) c.desk.remove(t[rnd.nextInt(t.length)].id);
+          case 3:
+            c.desk.addStroke([for (var i = 0; i < 20; i++) Offset(rnd.nextDouble(), rnd.nextDouble())]);
+          case 4:
+            c.keepsakes.setCountdown('exam ${c.d.name}', DateTime(2027, 1, 1 + rnd.nextInt(28)));
+          case 5:
+            c.desk.addTrack('track ${c.d.name} $r');
+        }
+        if (rnd.nextInt(3) == 0) c.together.setMood(Mood.values[rnd.nextInt(Mood.values.length)]);
+      }
+      await Future<void>.delayed(Duration(milliseconds: rnd.nextInt(80)));
+    }
+    dropping = false;
+    await chaos;
+    await converge(all, limit: const Duration(minutes: 4));
+    expect(all.first.desk.targets, isNotEmpty);
+    for (final c in all) {
+      expect(c.messenger.stats.decryptFailures, 0);
+    }
+    // Restarting every app keeps the same state.
+    final before = [for (final c in all) view(c)];
+    for (final c in all) {
+      await c.restart();
+    }
+    await converge(all);
+    expect([for (final c in all) view(c)], before);
+    for (final c in all) {
+      await c.stop();
+    }
+    f.close();
+  }, timeout: const Timeout(Duration(minutes: 8)), skip: emulator ? null : 'needs Firebase emulators');
 }

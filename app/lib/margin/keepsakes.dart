@@ -134,10 +134,13 @@ class Keepsakes extends ChangeNotifier {
   bool isHighlighted(String lineId) => _hl.containsKey(lineId);
 
   /// Line ids kept as moments, oldest kept first.
-  List<String> get highlights => (_hl.entries.toList()..sort((a, b) => a.value.compareTo(b.value))).map((e) => e.key).toList();
+  List<String> get highlights =>
+      (_hl.entries.toList()..sort((a, b) => a.value != b.value ? a.value.compareTo(b.value) : a.key.compareTo(b.key))).map((e) => e.key).toList();
 
   void highlight(String lineId, bool on) {
-    final at = _now().millisecondsSinceEpoch;
+    // No change, no stamp: a newer stamp kept only here would make this device refuse a change the others accept.
+    if (on == isHighlighted(lineId)) return;
+    final at = max(_now().millisecondsSinceEpoch, (_hlAt[lineId] ?? -1) + 1);
     if (_applyHl(lineId, on, at)) {
       send({'o': 'hl', 'id': lineId, 'v': on, 'at': at});
       _changed();
@@ -145,15 +148,17 @@ class Keepsakes extends ChangeNotifier {
   }
 
   bool _applyHl(String id, bool on, int at) {
-    if ((_hlAt[id] ?? -1) > at) return false;
+    final cur = _hlAt[id];
+    // Two changes in the same millisecond (two devices at once): "on" wins everywhere, whatever order they arrive in.
+    if (cur != null && (cur > at || (cur == at && !on))) return false;
     _hlAt[id] = at;
-    if (on == _hl.containsKey(id)) return false;
+    // The winning "on" also sets the line's place in the list, so every device lists the moments in the same order.
     if (on) {
+      if (_hl[id] == at) return false;
       _hl[id] = at;
-    } else {
-      _hl.remove(id);
+      return true;
     }
-    return true;
+    return _hl.remove(id) != null;
   }
 
   /// A line was erased (disappearing, deleted for everyone): it can't stay a moment.
@@ -178,6 +183,9 @@ class Keepsakes extends ChangeNotifier {
 
   bool _applyCd(Countdown? c, int at) {
     if (at < _cdAt) return false;
+    // Same millisecond from two devices: the larger value wins on every device, so they never disagree.
+    String key(Countdown? x) => x == null ? '' : '${x.at.millisecondsSinceEpoch.toString().padLeft(15, '0')}|${x.label}';
+    if (at == _cdAt && countdown != null && key(c).compareTo(key(countdown)) <= 0) return false;
     _cdAt = at;
     countdown = c;
     return true;

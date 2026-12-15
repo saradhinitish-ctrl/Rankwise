@@ -657,6 +657,7 @@ class Thread extends ChangeNotifier {
   void pin(String id, bool on) {
     final l = _byId[id];
     if (l == null || l.isNote || (on && l.gone)) return;
+    if (on == _pinAt.containsKey(id)) return; // no change, no stamp (see _applyPin)
     final at = _now().millisecondsSinceEpoch, u = _newId();
     if (_applyPin(id, on, at, u)) {
       _queue({'o': 'pn', 'id': id, 'v': on, 'at': at, 'u': u});
@@ -676,13 +677,13 @@ class Thread extends ChangeNotifier {
     final st = u == null ? null : _stamp(at, u);
     if (!_newer(st, _pinStamp[id])) return false;
     if (st != null) _pinStamp[id] = st;
-    if (on == _pinAt.containsKey(id)) return false;
+    // The winning pin also sets its place in the strip, so the order is the same on every device.
     if (on) {
+      if (_pinAt[id] == at) return false;
       _pinAt[id] = at;
-    } else {
-      _pinAt.remove(id);
+      return true;
     }
-    return true;
+    return _pinAt.remove(id) != null;
   }
 
   /// Pinned lines that still exist, newest pin first.

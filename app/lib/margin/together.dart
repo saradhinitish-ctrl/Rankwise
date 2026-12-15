@@ -135,11 +135,11 @@ class Together extends ChangeNotifier {
   void _applyMood(Object? v, int at, {required bool own}) {
     final m = (v is int && v >= 0 && v < Mood.values.length) ? Mood.values[v] : null;
     if (own) {
-      if (at < _myMoodAt) return;
+      if (at < _myMoodAt || (at == _myMoodAt && (m?.index ?? -1) <= (myMood?.index ?? -1))) return; // a tie: same choice everywhere
       myMood = m;
       _myMoodAt = at;
     } else {
-      if (at < _theirMoodAt) return;
+      if (at < _theirMoodAt || (at == _theirMoodAt && (m?.index ?? -1) <= (theirMood?.index ?? -1))) return;
       theirMood = m;
       _theirMoodAt = at;
       onTheirMood?.call(m);
