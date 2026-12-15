@@ -1,0 +1,25 @@
+# Keeps the website current when Vercel's free plan has hit its daily deployment limit (15 Dec 2026): every
+# 15 minutes, if the live update feed is older than the one on main, ask Vercel to deploy main again. A deploy
+# refused by the limit doesn't count against it, so this goes out at the first free slot and does nothing otherwise.
+name: site-retry
+on:
+  schedule: [{ cron: '*/15 * * * *' }]
+  workflow_dispatch:
+concurrency: { group: site-retry, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, sparse-checkout: site/public/updates }
+      - name: Deploy if the live feed is behind main
+        env: { VERCEL_DEPLOY_HOOK: '${{ secrets.VERCEL_DEPLOY_HOOK }}' }
+        run: |
+          want=$(grep -o '<sparkle:version>[0-9]*' site/public/updates/mac.xml | head -1 | grep -o '[0-9]*$' || true)
+          live=$(curl -fsS "https://rankwiser.vercel.app/updates/mac.xml?t=$(date +%s)" | grep -o '<sparkle:version>[0-9]*' | head -1 | grep -o '[0-9]*$' || true)
+          echo "main feed build: ${want:-?}  live feed build: ${live:-?}"
+          if [ -n "$want" ] && [ "$want" = "$live" ]; then echo "website is current"; exit 0; fi
+          [ -n "$VERCEL_DEPLOY_HOOK" ] || { echo "no deploy hook secret"; exit 0; }
+          curl -fsS -X POST "$VERCEL_DEPLOY_HOOK" && echo && echo "asked Vercel to deploy main"
