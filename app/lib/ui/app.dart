@@ -1,3 +1,4 @@
+import 'panel_mode.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -246,7 +247,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
                     // Layouts inside read the panel's width, not the window's, so the narrow layouts apply.
                     child: MediaQuery(
                       data: MediaQuery.of(context).copyWith(size: Size(w, box.maxHeight)),
-                      child: ClipRect(child: area),
+                      child: ClipRect(child: PanelMode(side: side, child: area)),
                     ),
                   ),
                 ),

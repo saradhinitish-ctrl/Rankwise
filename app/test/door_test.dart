@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:rankwise/ui/panel_mode.dart';
 import 'package:rankwise/ui/margin/margin_area.dart';
 import 'package:rankwise/ui/theme.dart';
 import 'package:rankwise/vault/door.dart';
@@ -155,6 +156,31 @@ void main() {
       expect(closed, 0);
       await tester.pump(const Duration(seconds: 2));
       expect(closed, 1);
+    });
+
+    testWidgets('the quarter panel stays open when you click into another app or leave it idle; full screen still hides', (tester) async {
+      await loadGrain(tester);
+      var closed = 0;
+      final secure = MemSecure();
+      late Door door;
+      await tester.runAsync(() async => door = await Door.open(supportDir: dir, secure: secure, engine: fastEngine));
+      Widget area(bool side) => app(PanelMode(
+          side: side,
+          child: MarginArea(
+              door: door, outcome: EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: Uint8List.fromList(List.filled(32, 7))),
+              close: () => closed++, idle: const Duration(seconds: 120))));
+      await tester.pumpWidget(area(true));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(closed, 0, reason: 'switching apps leaves the panel open');
+      await tester.pump(const Duration(minutes: 10));
+      expect(closed, 0, reason: 'the panel does not time out');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(area(false));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(closed, 1, reason: 'full screen still hides when you switch apps (7.4)');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
   });
 }

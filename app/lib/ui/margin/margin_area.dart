@@ -9,6 +9,7 @@ import '../../design/tokens.g.dart';
 import '../../vault/door.dart';
 import '../../vault/entry_gate.dart';
 import '../../vault/pin_set.dart';
+import '../panel_mode.dart';
 import '../theme.dart';
 import '../widgets/card.dart';
 import '../widgets/illustrations.dart';
@@ -58,14 +59,28 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
     _touch();
   }
 
+  bool get _panel => mounted && PanelMode.of(context);
+
   void _maybeLockOnBlur() {
-    // "Hide when I switch apps" (default on, 7.4).
+    // "Hide when I switch apps" (default on, 7.4), except for the quarter panel, which stays put while you click
+    // into another app and closes only on Shift+Z (Kira's choice).
+    if (_panel) return;
     lock();
   }
 
   void _touch() {
     _idle?.cancel();
-    _idle = Timer(widget.idle, lock);
+    _idle = Timer(widget.idle, () {
+      if (_panel) return; // the panel doesn't time out either; the next key or switch back re-arms the timer
+      lock();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Back from the panel to full screen: the idle lock applies again from now.
+    if (!PanelMode.of(context)) _touch();
   }
 
   /// Quick hide and auto-lock: zero the key, remove everything, show Practice exactly as it was.
