@@ -97,7 +97,7 @@ class WatchRecord {
 /// Listens, without opening anything, to: this device's mailbox (a flagged bundle from the other person means a
 /// new line), the read cursors of my other devices (I read it elsewhere), and the wipe tombstone.
 class MailboxWatch {
-  MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, DateTime Function()? clock})
+  MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onFresh, DateTime Function()? clock})
       : _now = clock ?? DateTime.now;
 
   final Rtdb db;
@@ -105,6 +105,10 @@ class MailboxWatch {
   final void Function(DateTime at) onArrival;
   final void Function() onReadElsewhere;
   final void Function()? onTombstone;
+
+  /// The mailbox keys of the new flagged bundles from the other person (push ids, sortable by time). The desk card's
+  /// turn mark uses them to tell new lines from ones it already showed after a relaunch.
+  final void Function(List<String> keys)? onFresh;
   final DateTime Function() _now;
 
   final List<StreamSubscription<dynamic>> _subs = [];
@@ -139,7 +143,10 @@ class MailboxWatch {
       _seen.clear();
     }
     // A launch with lines already waiting announces them once, like a burst.
-    if (fresh.isNotEmpty) onArrival(_now());
+    if (fresh.isNotEmpty) {
+      onArrival(_now());
+      onFresh?.call(fresh);
+    }
     _first = false;
   }
 

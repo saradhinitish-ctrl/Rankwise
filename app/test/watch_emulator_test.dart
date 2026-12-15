@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/margin/desk_session.dart';
+import 'package:rankwise/practice/desk_card.dart';
 import 'package:rankwise/sync/auth.dart';
 import 'package:rankwise/sync/firebase_config.dart';
 import 'package:rankwise/sync/rtdb.dart';
@@ -80,12 +81,20 @@ void main() {
     final arrivals = <DateTime>[];
     var readElsewhere = 0;
     // b2's uid may only appear once members refresh; give the watch the current list from the record.
-    final w = MailboxWatch(db: db, record: rec.copyWith(ownUids: {b2.state!.uid}), onArrival: arrivals.add, onReadElsewhere: () => readElsewhere++)..start();
+    // The Mac desk card's full stop follows the same watch (persisted mark in a plain map, like Practice settings).
+    final settings = <String, String>{};
+    DeskTurn newTurn() => DeskTurn(load: () async => settings['deskMark'], save: (m) async => settings['deskMark'] = m);
+    final turn = newTurn();
+    final w = MailboxWatch(db: db, record: rec.copyWith(ownUids: {b2.state!.uid}), onArrival: arrivals.add, onFresh: turn.fresh, onReadElsewhere: () {
+      readElsewhere++;
+      turn.clear();
+    })..start();
     await until(() => w.started, what: 'watch connected');
     expect(arrivals, isEmpty);
 
     a.thread!.send('hello there');
     await until(() => arrivals.isNotEmpty, what: 'a ping for a new line');
+    await until(() => turn.lit.value, what: 'the desk card turns green');
     await until(() => b2.thread!.lines.length == 1, what: 'b2 receives');
 
     // A reaction is not a new line: no ping.
@@ -93,17 +102,31 @@ void main() {
     a.thread!.react(id, '👍');
     await Future<void>.delayed(const Duration(seconds: 2));
     expect(arrivals, hasLength(1));
+    expect(turn.lit.value, isTrue);
 
     // b reads on the phone: the read cursor moves and the Mac takes its ping back.
     b2.thread!.seen(b2.thread!.lines.single.id);
     await until(() => readElsewhere > 0, what: 'read on another device');
+    await until(() => !turn.lit.value, what: 'the desk card back to coral');
 
     // Lines from b's own phone never ping b's Mac.
     b2.thread!.send('from my phone');
     await Future<void>.delayed(const Duration(seconds: 2));
     expect(arrivals, hasLength(1));
 
+    expect(turn.lit.value, isFalse, reason: 'my own lines never light the desk card');
     await w.stop();
+
+    // Relaunch: the line read on the phone still waits in this Mac's mailbox, but the card stays coral; a new one lights it.
+    final arrivals2 = <DateTime>[];
+    final turn2 = newTurn();
+    final w2 = MailboxWatch(db: db, record: rec, onArrival: arrivals2.add, onFresh: turn2.fresh, onReadElsewhere: () {})..start();
+    await until(() => arrivals2.isNotEmpty, what: 'waiting lines announced at launch');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(turn2.lit.value, isFalse);
+    a.thread!.send('again');
+    await until(() => turn2.lit.value, what: 'a new line after relaunch turns it green');
+    await w2.stop();
     db.close();
     auth.close();
     a.dispose();
