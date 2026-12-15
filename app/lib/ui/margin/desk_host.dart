@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, Material, MaterialType, TextInputType;
 
 import '../../margin/desk_session.dart';
+import '../../margin/link_preview.dart';
 import '../../margin/words.g.dart';
 import '../../health/export.dart';
 import '../../health/health.dart';
@@ -61,6 +62,7 @@ class _DeskHostState extends State<DeskHost> {
         onDevices: () => showDevices(context, s),
         safetySeed: s.state?.pid ?? 'rankwise',
         onCall: s.call == null ? null : (video) => s.call!.start(video: video),
+        linkPreviews: fetchPreview,
       );
       final kit = s.media;
       final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'link_preview.dart';
 import 'media.dart' show Att;
 
 /// Delivery state of one of my lines (11.4). Ordered: a line only ever moves forward.
@@ -41,6 +42,9 @@ class Line {
   /// never sent, never unread, no ticks or menu.
   Map<String, Object?>? call;
   bool get isNote => call != null;
+
+  /// A link preview made by the sender (11.17).
+  LinkPreview? preview;
   DateTime? editedAt;
   bool gone = false; // deleted for everyone
   String? myReaction, theirReaction;
@@ -51,7 +55,7 @@ class Line {
         'e': editedAt?.millisecondsSinceEpoch, 'g': gone, 'r1': myReaction, 'r2': theirReaction,
         'ts': sentAt?.millisecondsSinceEpoch, 'td': deliveredAt?.millisecondsSinceEpoch, 'tr': readAt?.millisecondsSinceEpoch,
         if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
-        if (starred) 'sr': true, if (call != null) 'cn': call,
+        if (starred) 'sr': true, if (call != null) 'cn': call, if (preview != null) 'lp': preview!.toJson(),
       };
 
   static List<Att> attOf(Object? v) => [for (final a in (v as List?) ?? const []) Att.fromJson((a as Map).cast<String, dynamic>())];
@@ -66,6 +70,7 @@ class Line {
     ..played = (j['pl'] as bool?) ?? false
     ..starred = (j['sr'] as bool?) ?? false
     ..call = (j['cn'] as Map?)?.cast<String, Object?>()
+    ..preview = LinkPreview.fromJson(j['lp'])
     ..editedAt = _t(j['e'])
     ..gone = (j['g'] as bool?) ?? false
     ..myReaction = j['r1'] as String?
@@ -228,13 +233,15 @@ class Thread extends ChangeNotifier {
   }
 
   Map<String, Object?> _tOp(Line l) => {'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': l.text, 'q': l.replyTo, 'f': l.forwarded,
-        if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true};
+        if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true,
+        if (l.preview != null) 'lp': l.preview!.toJson()};
 
-  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false}) {
+  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
     // Kept to the millisecond, as every other device will see it.
     final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
-    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty);
+    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty)
+      ..preview = preview;
     _add(l);
     _queue(_tOp(l), l.id);
     draft = '';
@@ -383,7 +390,7 @@ class Thread extends ChangeNotifier {
   Line? forward(String id) {
     final l = _byId[id];
     if (l == null || l.gone || l.isNote || l.staged || l.once) return null;
-    return send(l.text, forwarded: true, att: l.att);
+    return send(l.text, forwarded: true, att: l.att, preview: l.preview);
   }
 
   bool isPinned(String id) => _pinAt.containsKey(id);
@@ -548,7 +555,8 @@ class Thread extends ChangeNotifier {
           if (_byId.containsKey(id)) break;
           _add(Line(id: id!, mine: false, at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), text: op['x'] as String,
               state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
-              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false));
+              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
+            ..preview = LinkPreview.fromJson(op['lp']));
           delivered.add(id);
           changed = true;
         case 'e':
@@ -630,7 +638,8 @@ class Thread extends ChangeNotifier {
           final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
           _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
               att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
-            ..sentAt = at);
+            ..sentAt = at
+            ..preview = LinkPreview.fromJson(op['lp']));
           changed = true;
         case 'e':
           final l = _byId[id];
@@ -719,6 +728,7 @@ class Thread extends ChangeNotifier {
 
   static Line _flipped(Line o) => Line(id: o.id, mine: !o.mine, at: o.at, text: o.text, state: LineState.read,
       replyTo: o.replyTo, forwarded: o.forwarded, att: o.att, once: o.once)
+    ..preview = o.preview
     ..opened = o.opened
     ..played = o.played
     ..editedAt = o.editedAt

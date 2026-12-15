@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/tokens.g.dart';
 import '../../margin/text_shape.dart';
 import '../../margin/media_kit.dart';
+import '../../margin/link_preview.dart';
 import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
@@ -31,6 +32,7 @@ class ThreadView extends StatefulWidget {
     this.clock,
     this.safetySeed = 'rankwise',
     this.onCall,
+    this.linkPreviews,
   });
   final Thread thread;
   final String name;
@@ -50,6 +52,9 @@ class ThreadView extends StatefulWidget {
   /// Starts a voice (false) or video (true) call (15); the call buttons are hidden when null.
   final void Function(bool video)? onCall;
 
+  /// Makes link previews on this device (11.17); null turns them off.
+  final Future<LinkPreview?> Function(String url)? linkPreviews;
+
   @override
   State<ThreadView> createState() => ThreadViewState();
 }
@@ -65,6 +70,53 @@ class ThreadViewState extends State<ThreadView> {
 
   /// Which pin the pinned strip shows (11.19); a tap jumps to it and moves on to the next.
   int pinIndex = 0;
+
+  /// Link preview for the composer (11.17): fetched by this device after typing pauses; a dismissed link stays off.
+  LinkPreview? draftPreview;
+  String? _previewFor, _previewOff;
+  bool previewLoading = false;
+  Timer? _previewTimer;
+
+  /// Fetches previews; replaceable in tests. Null turns previews off.
+  Future<LinkPreview?> Function(String url)? get previewFetcher => widget.linkPreviews;
+
+  void _watchLink(String text) {
+    final url = previewFetcher == null ? null : firstLink(text);
+    if (url == _previewFor || (url != null && url == _previewOff)) return;
+    _previewTimer?.cancel();
+    if (url == null) {
+      if (draftPreview != null || previewLoading) {
+        setState(() {
+          draftPreview = null;
+          previewLoading = false;
+          _previewFor = null;
+        });
+      }
+      return;
+    }
+    _previewTimer = Timer(const Duration(milliseconds: 600), () async {
+      setState(() {
+        _previewFor = url;
+        previewLoading = true;
+        draftPreview = null;
+      });
+      final pv = await previewFetcher!(url);
+      if (!mounted || _previewFor != url) return;
+      setState(() {
+        previewLoading = false;
+        draftPreview = pv;
+      });
+    });
+  }
+
+  void _dropPreview() {
+    setState(() {
+      _previewOff = _previewFor;
+      _previewFor = null;
+      draftPreview = null;
+      previewLoading = false;
+    });
+  }
 
   /// The line whose Info card is open (own lines: sent, delivered, read times).
   String? infoFor;
@@ -123,6 +175,7 @@ class ThreadViewState extends State<ThreadView> {
 
   @override
   void dispose() {
+    _previewTimer?.cancel();
     t.removeListener(_changed);
     widget.theirTyping?.removeListener(_rebuild);
     widget.subtitle?.removeListener(_rebuild);
@@ -277,7 +330,12 @@ class ThreadViewState extends State<ThreadView> {
       t.edit(editing!.id, text.trim());
       setState(() => editing = null);
     } else {
-      t.send(text.trimRight(), replyTo: replyTo?.id);
+      final pv = draftPreview != null && text.contains(draftPreview!.url.replaceFirst('https://', '')) ? draftPreview : null;
+      t.send(text.trimRight(), replyTo: replyTo?.id, preview: pv);
+      _previewTimer?.cancel();
+      draftPreview = null;
+      previewLoading = false;
+      _previewFor = null;
       HapticFeedback.lightImpact(); // the stamp coming down (5.11)
       setState(() => replyTo = null);
     }
@@ -938,6 +996,23 @@ class ThreadViewState extends State<ThreadView> {
                                   )
                                 : const SizedBox(width: double.infinity),
                           ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
+                            child: editing == null && (previewLoading || draftPreview != null)
+                                ? Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+                                    child: _PreviewCard(
+                                      key: const ValueKey('draft-preview'),
+                                      preview: draftPreview,
+                                      loading: previewLoading,
+                                      color: p.ink,
+                                      onClose: _dropPreview,
+                                    ),
+                                  )
+                                : const SizedBox(width: double.infinity),
+                          ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
                             child: Row(
@@ -970,6 +1045,7 @@ class ThreadViewState extends State<ThreadView> {
                                         ),
                                         onChanged: (v) {
                                           t.setDraft(v);
+                                          _watchLink(v);
                                           setState(() {});
                                         },
                                       ),
@@ -1395,6 +1471,11 @@ class _LineRow extends StatelessWidget {
                 child: Text('Forwarded', style: type.script.copyWith(fontSize: 18, color: fg.withValues(alpha: 0.7))),
               ),
             if (hasQuote) _Quote(line: quoted, otherName: otherName, color: fg, onTap: onQuoteTap),
+            if (l.preview != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: _PreviewCard(preview: l.preview, color: fg),
+              ),
             // The stamped time sits on the last line when it has room, else on its own line (11.2).
             Wrap(
               alignment: WrapAlignment.end,
@@ -1900,6 +1981,62 @@ class _CallNote extends StatelessWidget {
               ),
             ),
           ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// A link preview (11.17): a small clipped card with the site, title, two lines of description and the picture.
+/// In the composer it shows a pencil-grey skeleton while loading, with a close button.
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({super.key, required this.preview, required this.color, this.loading = false, this.onClose});
+  final LinkPreview? preview;
+  final Color color;
+  final bool loading;
+  final VoidCallback? onClose;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final pv = preview;
+    final Widget body = pv == null
+        ? Row(key: const ValueKey('skeleton'), children: [
+            for (final w in [120.0, 70.0])
+              Container(width: w, height: 9, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(4))),
+          ])
+        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (pv.image != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: Image.memory(pv.image!, width: 54, height: 54, fit: BoxFit.cover, gaplessPlayback: true),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Flexible(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                if (pv.site != null)
+                  Text(pv.site!.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: type.stampT.copyWith(fontSize: 10.5, color: color.withValues(alpha: 0.65))),
+                if (pv.title != null)
+                  Text(pv.title!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: type.small.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600, color: color)),
+                if (pv.desc != null)
+                  Text(pv.desc!, maxLines: 2, overflow: TextOverflow.ellipsis, style: type.small.copyWith(fontSize: 13, color: color.withValues(alpha: 0.75))),
+              ]),
+            ),
+          ]);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.06),
+          border: Border(left: BorderSide(color: p.rust.withValues(alpha: 0.7), width: 2.5)),
+        ),
+        child: Row(children: [
+          Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 200), child: body)),
+          if (onClose != null) _IconTap(key: const ValueKey('drop-preview'), icon: Icons.close_rounded, label: 'Remove preview', onTap: onClose),
         ]),
       ),
     );

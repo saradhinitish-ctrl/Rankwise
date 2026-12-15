@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/ui/margin/thread_view.dart';
 import 'package:rankwise/ui/theme.dart';
 import 'package:rankwise/margin/text_shape.dart';
+import 'package:rankwise/margin/link_preview.dart';
 import 'package:rankwise/margin/thread.dart';
 
 import 'thread_test.dart' show Pair;
@@ -152,6 +154,53 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('unpin')));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const ValueKey('pin-strip')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+    p.dispose();
+  });
+
+  test('firstLink finds the first web address', () {
+    expect(firstLink('see https://example.com/a?b=1, ok'), 'https://example.com/a?b=1');
+    expect(firstLink('www.ncert.nic.in.'), 'https://www.ncert.nic.in');
+    expect(firstLink('no link here'), isNull);
+  });
+
+  testWidgets('a link preview is made while typing, can be removed, and travels inside the line (11.17)', (tester) async {
+    tester.view.physicalSize = const Size(900, 700) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final p = Pair();
+    final asked = <String>[];
+    Future<LinkPreview?> fetch(String u) async {
+      asked.add(u);
+      return LinkPreview(url: u, title: 'Electrostatics notes', site: 'example.com', desc: 'Coulomb, fields and potential.');
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: (context, c) => RwScope(night: false, child: c!),
+      home: ThreadView(thread: p.me, name: 'Asha', clock: () => p.now, linkPreviews: fetch),
+    ));
+    await tester.pump();
+    await tester.enterText(find.byType(EditableText), 'read https://example.com/es');
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(asked, ['https://example.com/es']);
+    expect(find.byKey(const ValueKey('draft-preview')), findsOneWidget);
+    expect(find.text('Electrostatics notes'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(p.them.lines.single.preview?.title, 'Electrostatics notes');
+    expect(find.text('Electrostatics notes'), findsOneWidget, reason: 'now in the sent note, gone from the composer');
+
+    await tester.enterText(find.byType(EditableText), 'and https://example.com/x');
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('drop-preview')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('draft-preview')), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
