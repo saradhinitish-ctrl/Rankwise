@@ -79,6 +79,10 @@ class Door {
   bool keepQuickKey = false;
   static const quickKeyName = 'quickKey';
 
+  /// After a panic drop (Esc Esc, ⌘., volume-down twice, a shake, a shared screen) Shift+Z no longer opens the
+  /// area until the PIN is typed again: whoever caused the panic can't just press it.
+  Future<void> forgetQuickKey() => secure.delete(quickKeyName);
+
   /// The area opened without a PIN, or null when no PIN has opened it on this device yet (or after a wipe).
   Future<EntryOutcome?> quickOpen() async {
     if (!keepQuickKey || gate.pins == null) return null;
@@ -117,6 +121,25 @@ class Door {
     await secure.delete(EntryGate.pinsKey);
     gate.pins = null;
     await FolderAreaData(privateDir).deleteAll();
+  }
+
+  /// Adds, changes or removes the decoy PIN from inside the notes. [room] must be the real PIN (checked with one
+  /// stretch); the database key, the salt and any wipe PIN stay as they are. Returns false for a wrong PIN.
+  Future<bool> changeDecoy({required String room, String? decoy, PinEngine? engine}) async {
+    final set = gate.pins;
+    if (set == null) return false;
+    final e = engine ?? PinEngine();
+    final c = await e.check(room, set, deviceKey);
+    if (c.kind != PinKind.main || c.databaseKey == null) return false;
+    if (decoy != null) {
+      PinPolicy.checkFormat(decoy);
+      if (decoy == room) throw PinPolicyException('The decoy PIN must differ from your main PIN.');
+    }
+    final fresh = await e.create(room: room, decoy: decoy, deviceKey: deviceKey, databaseKey: c.databaseKey!, salt: set.salt, nonce: randomBytes(12));
+    final next = PinSet(salt: fresh.salt, roomBlob: fresh.roomBlob, decoyVerifier: fresh.decoyVerifier, wipeVerifier: set.wipeVerifier);
+    await secure.write(EntryGate.pinsKey, next.encode());
+    gate.pins = next;
+    return true;
   }
 
   /// Saves the PINs chosen on the first-run screen (and later in PIN settings) with a fresh database key.

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/margin/desk_session.dart';
+import 'package:rankwise/sync/signals.dart' show Presence;
 import 'package:rankwise/sync/firebase_config.dart';
 
 final emulator = Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST'] != null;
@@ -90,7 +91,30 @@ void main() {
     b.thread!.send('hello to both of your devices');
     await until(() => a.thread!.lines.length == 1, what: 'first device gets it');
     await until(() => c.thread!.lines.length == 1, what: 'second device gets it');
-    for (final d in [a, b, c]) {
+
+    // Keepsakes over the real relay and rules (Kira, 15 Dec): the lamp, a pulse, a highlight, a sealed note.
+    await b.presence!.look();
+    await until(() => b.presence!.theirs.value == Presence.inChat, what: 'the lamp lights for the other person');
+    await a.presence!.look();
+    await until(() => a.presence!.theirs.value == Presence.inChat, what: 'and the other way');
+    b.keepsakes!.pulse();
+    await until(() => a.keepsakes!.pulsesWaiting == 1 && c.keepsakes!.pulsesWaiting == 1, what: 'a pulse reaches both devices');
+    a.keepsakes!.highlight(a.thread!.lines.single.id, true);
+    await until(() => b.keepsakes!.highlights.length == 1 && c.keepsakes!.highlights.length == 1, what: 'a highlight reaches all');
+    final note = await a.keepsakes!.write(title: 'Open when', text: 'inside', openAt: DateTime.now().add(const Duration(days: 2)));
+    await until(() => b.keepsakes!.letter(note.id) != null && c.keepsakes!.letter(note.id)?.text == 'inside', what: 'sealed note lands; my device can read it');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(b.keepsakes!.letter(note.id)!.key, isNull, reason: 'the reader holds no key before the day');
+    expect(b.keepsakes!.letter(note.id)!.text, isNull);
+    c.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await b.presence!.look();
+    expect(b.presence!.theirs.value, Presence.inChat, reason: 'their other device is still open');
+    a.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await b.presence!.look();
+    expect(b.presence!.theirs.value, Presence.offline, reason: 'closing writes offline at once');
+    for (final d in [b]) {
       d.dispose();
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));

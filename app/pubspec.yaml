@@ -50,6 +50,7 @@ dependencies:
   desktop_drop: ^0.8.0
   flutter_webrtc: ^1.8.0
   geolocator: ^14.2.0
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   flutter_test:

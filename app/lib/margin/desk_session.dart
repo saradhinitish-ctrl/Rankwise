@@ -20,6 +20,9 @@ import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
 import 'together.dart';
+import 'keepsakes.dart';
+import '../sync/presence_beat.dart';
+import '../sync/signals.dart' show Presence;
 import 'media.dart';
 import 'media_kit.dart';
 import 'shared_desk.dart';
@@ -86,7 +89,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
       this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
-      this.pickFiles, this.exportFile, this.callMedia, this.onForecast, this.locate});
+      this.pickFiles, this.exportFile, this.callMedia, this.onForecast, this.locate, this.changeDecoy});
 
   final Directory dir;
   final Uint8List key;
@@ -113,6 +116,9 @@ class DeskSession extends ChangeNotifier {
   final Future<List<Picked>> Function()? pickFiles;
   final Future<bool> Function(String name, Uint8List bytes)? exportFile;
   MediaKit? media;
+
+  /// Decoy PIN from inside the notes: the real PIN to confirm, the new decoy (null removes it). False on a wrong PIN.
+  final Future<bool> Function(String room, String? decoy)? changeDecoy;
 
   /// Calls (15): how this platform makes a call's media. Null means calls are not offered.
   final CallMedia Function()? callMedia;
@@ -142,6 +148,11 @@ class DeskSession extends ChangeNotifier {
   final Future<(double, double)?> Function()? locate;
   /// The shared desk: rough-work board, study music and targets jar.
   SharedDesk? desk;
+  /// Pulse, highlights, meetup countdown and sealed letters (Kira, 15 Dec), kept sealed in `k.bin`.
+  Keepsakes? keepsakes;
+
+  /// The lamp: whether the other person has their notes open (no words, 11.13 states).
+  PresenceBeat? presence;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -450,12 +461,20 @@ class DeskSession extends ChangeNotifier {
     g.onTheirMood = (m) => onForecast?.call(m?.index);
     // A screenshot or recording was tried on their side: a note in my timeline, kept on this device.
     g.onCapture = (n) => t.addLocalNote({'k': 'ss', 's': n.kind}, at: n.at);
+    final ks = keepsakes = Keepsakes(send: t.queueOp, save: _file('k.bin').write, deviceId: s.deviceId);
+    l.keepsakes = ks;
+    await ks.restore(await _file('k.bin').read());
+    if (_closed) return;
+    _startPresence(s, mine);
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
     _startCalls(l, s);
-    final dk = desk = SharedDesk(deviceId: s.deviceId, send: t.queueOp, store: SealedThreadStore(_file('k.bin')));
+    // The shared desk has its own file (b.bin); k.bin belongs to the keepsakes.
+    final dk = desk = SharedDesk(deviceId: s.deviceId, send: t.queueOp, store: SealedThreadStore(_file('b.bin')));
     l.desk = dk;
+    // Ops the conversation doesn't know go to both: each takes only its own kinds.
     t.onExtraOp = (op, {required own}) {
+      ks.receive(op, own: own);
       dk.receive(op, own: own);
     };
     await dk.restore();
@@ -463,9 +482,11 @@ class DeskSession extends ChangeNotifier {
     await g.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
     t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
+    ks.releaseDue(); // and the keys of my letters whose day has come
     _sweeper = Timer.periodic(const Duration(seconds: 20), (_) {
       t.sweep();
       t.sendDue();
+      ks.releaseDue();
     });
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
@@ -475,6 +496,20 @@ class DeskSession extends ChangeNotifier {
     await _saveWatch(mine);
     notifyListeners();
   }
+
+  void _startPresence(PairState s, String mine) {
+    final db = _db!;
+    final b = presence = PresenceBeat(
+      myUid: s.uid,
+      isMine: (uid) => members.any((x) => x.uid == uid && x.rootId == mine),
+      write: (state) => db.put('p/${s.pid}/o/${s.uid}', {'s': state, 't': {'.sv': 'timestamp'}}),
+      read: () async => ((await db.get('p/${s.pid}/o')) as Map?)?.cast<String, Object?>(),
+    );
+    unawaited(b.start());
+  }
+
+  /// The notes window became active (true) or went to the background (false).
+  void foreground(bool on) => presence?.set(on ? Presence.inChat : Presence.online);
 
   void _startCalls(OpsLink l, PairState s) {
     final make = callMedia;
@@ -702,6 +737,10 @@ class DeskSession extends ChangeNotifier {
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
+    // The lamp goes out on their side at once; the connection closes once that write is done (or 2 s passed).
+    final pb = presence, db = _db, auth = _auth;
+    final out = pb == null ? Future<void>.value() : pb.stop().timeout(const Duration(seconds: 2), onTimeout: () {});
+    keepsakes?.dispose();
     call?.dispose(); // quick hide and lock end a call at once (15)
     media?.deck.dispose(); // lock and quick hide stop a playing voice note at once (11.16, leak row 24)
     unawaited(_messenger?.stop());
@@ -709,8 +748,11 @@ class DeskSession extends ChangeNotifier {
     thread?.dispose();
     together?.dispose();
     desk?.dispose();
-    _db?.close();
-    _auth?.close();
+    unawaited(out.whenComplete(() {
+      pb?.dispose();
+      db?.close();
+      auth?.close();
+    }));
     super.dispose();
   }
 }

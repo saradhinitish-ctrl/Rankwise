@@ -1,3 +1,4 @@
+import 'ui/margin/study_desk.dart';
 import 'margin/call_rtc.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -175,6 +176,7 @@ Future<void> main() async {
       outcome: outcome,
       close: close,
       checkPhrase: checkPhrase,
+      decoyBody: (context, lock) => StudyDesk(onLock: lock, store: FileThreadStore(File('${door.privateDir.parent.path}/n.json'))),
       body: (context, key, lock, {restore}) => DeskLoader(
         onLock: lock,
         restoreWords: restore,
@@ -208,6 +210,7 @@ Future<void> main() async {
             voiceRecorder: RecordVoiceRecorder.new,
             pickFiles: _pickFiles,
             exportFile: _exportFile,
+            changeDecoy: (room, decoy) => door.changeDecoy(room: room, decoy: decoy),
           );
         },
       ),

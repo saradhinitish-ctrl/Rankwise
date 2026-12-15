@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../margin/shared_desk.dart';
+import '../margin/keepsakes.dart';
 import '../margin/thread.dart';
 import '../margin/together.dart';
 import 'messenger.dart';
@@ -21,6 +22,7 @@ class OpsLink implements Link {
   final Set<String> _own;
   Thread? thread;
   SharedDesk? desk;
+  Keepsakes? keepsakes;
   void Function(List<Map<String, Object?>>)? _handler;
 
   /// My own devices' ids, this one included. Updated when the device list changes.
@@ -32,8 +34,8 @@ class OpsLink implements Link {
   @override
   Future<void> push(List<Map<String, Object?>> ops) async {
     // Stars are private (11.19): they go to my own devices only.
-    // So are scheduled lines until they are sent (11.27).
-    bool own(Map<String, Object?> o) => const {'sr', 'sc', 'scx'}.contains(o['o']);
+    // So are scheduled lines until they are sent (11.27), and the keys of my sealed letters.
+    bool own(Map<String, Object?> o) => const {'sr', 'sc', 'scx', ...Keepsakes.ownOnly}.contains(o['o']);
     final mineOnly = [for (final o in ops) if (own(o)) o];
     final shared = [for (final o in ops) if (!own(o)) o];
     if (mineOnly.isNotEmpty) {
@@ -53,7 +55,8 @@ class OpsLink implements Link {
     final t = thread;
     if (t == null) return;
     final theirs = !_own.contains(to.deviceId);
-    await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true})], to: [to]);
+    final ks = theirs ? null : keepsakes?.history(); // highlights, countdown and letters go to my own new devices
+    await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true, 'ks': ?ks})], to: [to]);
     final d = desk;
     if (d != null) await messenger.send([jsonEncode({'tbh': d.snapshot(), if (theirs) 'flip': true})], to: [to]);
   }
@@ -113,6 +116,8 @@ class OpsLink implements Link {
     }
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
+    final ks = body['ks'];
+    if (ks is String && own) unawaited(keepsakes?.merge(ks));
     if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {
       thread?.mergeSnapshot(hist, flip: true);
       acceptTheirHistory = false;

@@ -477,6 +477,16 @@ class Thread extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sends an op that isn't a line's through the same ordered, retried outbox (study pulse, highlights, letters…).
+  void queueOp(Map<String, Object?> op) {
+    _queue(op);
+    _saveSoon();
+  }
+
+  /// Ops this thread doesn't know, after the duplicate check: from the other person ([own] false) or from one of my
+  /// other devices ([own] true). Set by the session, which fans them out to the stores that own them.
+  void Function(Map<String, Object?> op, {required bool own})? onExtraOp;
+
   void _queue(Map<String, Object?> op, [String? lineId]) {
     op['u'] ??= _newId();
     _outbox.add(_Out(op, lineId));
@@ -794,11 +804,6 @@ class Thread extends ChangeNotifier {
   /// Whether [id] was deleted for everyone (its quote shows nothing).
   bool wasErased(String id) => _erased.contains(id);
 
-  /// Ops this thread doesn't know (shared desk, keepsakes): queued with the same order, retry and dedupe as lines.
-  void queueOp(Map<String, Object?> op) => _queue(op);
-
-  /// Called for ops this thread doesn't know, from the other person ([own] false) or my other devices.
-  void Function(Map<String, Object?> op, {required bool own})? onExtraOp;
 
   /// One reaction per person; the same emoji again removes it (11.11).
   void react(String id, String emoji) {
