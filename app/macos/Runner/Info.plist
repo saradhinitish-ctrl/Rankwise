@@ -28,6 +28,10 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Rankwise uses your location only when you ask it to, for example to open study notes saved for a place.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rankwise uses your location only when you ask it to, for example to open study notes saved for a place.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Rankwise records voice notes on questions.</string>
 	<key>NSCameraUsageDescription</key>

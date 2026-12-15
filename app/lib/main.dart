@@ -1,8 +1,13 @@
+import 'ui/margin/study_desk.dart';
 import 'margin/call_rtc.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'sync/lost_device.dart';
+import 'sync/beacon.dart';
+import 'ui/widgets/date_knock.dart' show TodaySignal;
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -10,11 +15,13 @@ import 'package:path_provider/path_provider.dart';
 
 import 'practice/content.dart';
 import 'practice/db.dart';
+import 'practice/desk_card.dart';
 import 'practice/os_notices.dart';
 import 'practice/reminders.dart';
 import 'practice/repo.dart';
 import 'practice/study_notices.dart';
 import 'practice/updates.dart';
+import 'practice/forecast.dart';
 import 'ui/widgets/move_sheet.dart';
 import 'ui/app.dart';
 import 'margin/desk_session.dart';
@@ -65,6 +72,11 @@ Future<void> main() async {
   final content = await Content.load();
   final repo = PracticeRepo(await PracticeDb.open(), content);
   final config = await _config();
+  studyForecast.value = int.tryParse(await repo.db.setting('forecast') ?? '');
+  void setForecast(int? i) {
+    studyForecast.value = i;
+    unawaited(repo.db.setSetting('forecast', i == null ? '' : '$i'));
+  }
   final secure = PlatformSecureStore();
   WatchRecord? record = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
   final net = config == null ? null : PairWipeNetwork(config, () => record);
@@ -75,6 +87,11 @@ Future<void> main() async {
     signWipeCommand: () async => record?.wipe ?? Uint8List(0),
     resetAllowed: net?.resetGranted,
   );
+  // After any wipe (wrong PINs, wipe PIN, another device) the weather mark goes with everything else.
+  if (studyForecast.value != null && (door.gate.pins == null || await door.gate.wipe.isClosed)) {
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
+  }
   door.keepQuickKey = !Platform.isAndroid; // Shift+Z on the Mac (Kira's request)
   // 17.3: an install that was told to remove itself keeps trying at every launch.
   if (await door.removalPending) unawaited(AppRemoval.request());
@@ -82,6 +99,14 @@ Future<void> main() async {
   final closePrivate = ValueNotifier<int>(0);
   final background = await Background.start(repo: repo, pool: pool, config: config, secure: secure, door: door, closePrivate: closePrivate,
       onRecord: (w) => record = w, health: health);
+  // Too many wrong PINs erased this device only: stop pinging for lines it can no longer read.
+  door.gate.onLocalWipe = () async {
+    record = null;
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
+    await background.stopWatch();
+    closePrivate.value++;
+  };
 
   Future<bool> checkPhrase(List<String> words) async {
     final mine = record?.rootId;
@@ -94,6 +119,7 @@ Future<void> main() async {
   }
 
   Future<void> eraseEverything() async {
+    setForecast(null);
     await door.eraseEverything();
     health.reset();
     record = null;
@@ -153,20 +179,30 @@ Future<void> main() async {
       outcome: outcome,
       close: close,
       checkPhrase: checkPhrase,
+      decoyBody: (context, lock) => StudyDesk(onLock: lock, store: FileThreadStore(File('${door.privateDir.parent.path}/n.json'))),
       body: (context, key, lock, {restore}) => DeskLoader(
         onLock: lock,
         restoreWords: restore,
         startInvite: outcome.startInvite && restore == null,
-        onClosed: () => background.notices.privateOpen = false,
+        onClosed: () {
+          background.notices.privateOpen = false;
+          background.deskTurn.privateOpen = false;
+        },
         create: () {
           background.notices.privateOpen = true;
+          background.deskTurn.privateOpen = true;
           return DeskSession(
             dir: door.privateDir,
             key: key,
             config: config,
             platform: Platform.isAndroid ? 'android' : 'macos',
             deviceName: Platform.isAndroid ? 'Phone' : 'Mac',
-            onRemoved: door.eraseLocal,
+            onRemoved: () async {
+              setForecast(null);
+              await door.eraseLocal();
+            },
+            onForecast: setForecast,
+            locate: _locate,
             secure: secure,
             onWatch: background.watchChanged,
             cueChoices: [for (final c in pool.cues) c.term],
@@ -177,6 +213,7 @@ Future<void> main() async {
             voiceRecorder: RecordVoiceRecorder.new,
             pickFiles: _pickFiles,
             exportFile: _exportFile,
+            changeDecoy: (room, decoy) => door.changeDecoy(room: room, decoy: decoy),
           );
         },
       ),
@@ -198,6 +235,23 @@ class Background {
   final void Function(WatchRecord?) onRecord;
   MailboxWatch? _watch;
   Rtdb? _db;
+
+  /// The desk card's turn mark (Mac). Fed by the same mailbox watch as pings, whatever the ping settings.
+  late final DeskTurn deskTurn = DeskTurn(load: () => repo.db.setting(DeskSettings.mark), save: (m) => repo.db.setSetting(DeskSettings.mark, m));
+  void _startDesk() {
+    if (!Platform.isMacOS) return;
+    DeskCard(
+      turn: deskTurn,
+      onOpen: () => notices.tapped('today'),
+      face: (turn) async => DeskFace.build(
+        on: await repo.db.setting(DeskSettings.on) != 'off',
+        exam: DeskSettings.examFrom(await repo.db.setting(DeskSettings.exam)),
+        now: DateTime.now(),
+        p: await repo.snapshot(),
+        turn: turn,
+      ),
+    ).start();
+  }
 
   static Future<Background> start({required PracticeRepo repo, required ReminderPool pool, required FirebaseConfig? config, required PlatformSecureStore secure,
       required Door door, required ValueNotifier<int> closePrivate, required void Function(WatchRecord?) onRecord, required Health health}) async {
@@ -236,6 +290,7 @@ class Background {
       saveLastDay: (d) => repo.db.setSetting('reminderDay', '$d'),
     ).start();
     await b._service();
+    b._startDesk();
     // 17.4: a wiped install never connects to the pair again.
     final w = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
     if (w != null && !await door.gate.wipe.isClosed) b.watchChanged(w);
@@ -243,12 +298,16 @@ class Background {
   }
 
   Future<void> stopWatch() async {
+    _beacon?.dispose();
+    _beacon = null;
+    TodaySignal.fire = null;
     final w = _watch;
     _watch = null;
     await w?.stop();
     _db?.close();
     _db = null;
     await notices.clearPings();
+    await deskTurn.clear();
   }
 
   /// 17.5: another device wiped. Shred here at once, silently, close the area, and remove the app (17.2 step 5).
@@ -261,10 +320,75 @@ class Background {
     }
     health.reset();
     onRecord(null);
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
     await stopWatch();
     closePrivate.value++;
     await door.markRemoval();
     await AppRemoval.request();
+  }
+
+  /// Lost device, erase: another of my devices unlinked this one. Erase the private area here at once, without a PIN,
+  /// and close it if it is open. Only this device's copy goes; Practice and every other device are untouched.
+  Future<void> _unlinked() async {
+    try {
+      await door.eraseLocal();
+      await door.settings.delete(HoldState.key);
+    } catch (_) {
+      return; // tried again on the next check or launch
+    }
+    health.reset();
+    onRecord(null);
+    await stopWatch();
+    closePrivate.value++;
+  }
+
+  /// Lost device, hold: a signed hold from one of my devices closes the private area here and the main PIN stops
+  /// opening it (the Mac quick key too) until a release arrives.
+  Future<void> _held(LostDeviceCheck lost, Object? box) async {
+    final now = await lost.apply(box).catchError((_) => null);
+    if (now != null && now.on) closePrivate.value++;
+  }
+
+  /// Silent SOS, receiving while locked: a new signal pings like a new line (nothing more shows outside the private
+  /// area); the first at once, then at most every 5 minutes while it stays on.
+  final Set<Object?> _beaconSeen = {};
+  DateTime? _beaconPingAt;
+  void _beaconPing(Object? box) {
+    if (box is! Map) return;
+    final fresh = [for (final e in box.entries) if (Beacon.isBeacon(e.value) && _beaconSeen.add(e.key)) e.key];
+    if (fresh.isEmpty) return;
+    final now = DateTime.now();
+    if (_beaconPingAt != null && now.difference(_beaconPingAt!) < const Duration(minutes: 5)) return;
+    _beaconPingAt = now;
+    unawaited(notices.arrival(now));
+  }
+
+  /// Silent SOS, sending: the Today gesture. Works with the private area locked.
+  BeaconSender? _beacon;
+  Future<bool?> _fireBeacon(Rtdb db) async {
+    final kit = BeaconKit.decode(await door.secure.read(BeaconKit.storeKey));
+    if (kit == null || kit.theirUids.isEmpty) return null;
+    final old = _beacon;
+    final b = (old != null && old.active) ? old : (_beacon = BeaconSender(db: db, kit: kit, place: _place));
+    return b.toggle();
+  }
+
+  static Future<Place?> _place() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+      final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)));
+      return (lat: p.latitude, lon: p.longitude, accuracy: p.accuracy);
+    } catch (_) {
+      try {
+        final p = await Geolocator.getLastKnownPosition();
+        return p == null ? null : (lat: p.latitude, lon: p.longitude, accuracy: p.accuracy);
+      } catch (_) {
+        return null;
+      }
+    }
   }
 
   /// Android keeps the connection alive in the background only when "Stay connected" is on (default off), because
@@ -299,9 +423,25 @@ class Background {
     _db?.close();
     final auth = FirebaseAuthClient(cfg)..restore(uid: w.uid, refreshToken: w.refreshToken);
     final db = _db = Rtdb(cfg, auth);
-    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()),
-        onTombstone: () => unawaited(_tombstone()))
+    final rid = w.rootId;
+    final lost = rid == null
+        ? null
+        : LostDeviceCheck(
+            db: db, pid: w.pid, uid: w.uid, rootId: rid,
+            read: () async => HoldState.decode(await door.settings.read(HoldState.key)),
+            write: (h) => door.settings.write(HoldState.key, h.encode()));
+    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () {
+      unawaited(notices.clearPings());
+      unawaited(deskTurn.clear());
+    }, onFresh: (keys) => unawaited(deskTurn.fresh(keys)),
+        onTombstone: () => unawaited(_tombstone()),
+        onUnlinked: () => unawaited(_unlinked()),
+        onSignals: (box) {
+          _beaconPing(box);
+          if (lost != null) unawaited(_held(lost, box));
+        })
       ..start();
+    TodaySignal.fire = () => _fireBeacon(db);
   }
 }
 
@@ -333,4 +473,19 @@ Future<bool> _exportFile(String name, Uint8List bytes) async {
   if (at == null) return false;
   await File(at.path).writeAsBytes(bytes, flush: true);
   return true;
+}
+
+/// Where this device is, for place letters only; asked when a letter is tapped or a place is marked, never in the
+/// background. Null when location is off or refused.
+Future<(double, double)?> _locate() async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+    final at = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
+    return (at.latitude, at.longitude);
+  } catch (_) {
+    return null;
+  }
 }

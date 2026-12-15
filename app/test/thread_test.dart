@@ -158,23 +158,67 @@ void main() {
       p.dispose();
     });
 
-    testWidgets('delete for everyone within 2 days, applied on their side even while they were away', (tester) async {
+    testWidgets('delete for everyone erases the line on both sides with no trace, even while they were away', (tester) async {
       final p = Pair();
-      final l = p.me.send('oops');
+      final keep = p.me.send('before');
+      final l = p.me.send('oops', replyTo: null);
+      await tester.pump();
+      final reply = p.them.send('what?', replyTo: l.id);
       await tester.pump();
       p.a.peerUp = false;
       expect(p.me.unsend(l.id), isTrue);
+      expect(p.me.lines.map((x) => x.text), ['before', 'what?'], reason: 'no placeholder on my side');
       await tester.pump();
-      expect(p.them.lines.single.text, 'oops');
+      expect(p.them.lines.map((x) => x.text), ['before', 'oops', 'what?']);
       p.a.peerUp = true;
       p.a.releaseHeld();
       await tester.pump();
-      expect(p.them.lines.single.gone, isTrue);
-      expect(p.them.lines.single.text, '');
-      final old = p.me.send('old');
+      expect(p.them.lines.map((x) => x.text), ['before', 'what?'], reason: 'no placeholder on their side');
+      expect(p.them.byId(l.id), isNull);
+      expect(p.them.wasErased(l.id), isTrue);
+      expect(p.me.byId(reply.id)!.replyTo, l.id);
+      expect(p.me.wasErased(l.id), isTrue, reason: 'the quote of it shows nothing');
+      expect(p.them.search('oops'), isEmpty);
+      // It stays gone after a restart, and its words are not kept.
+      final again = Thread(link: LoopLink(), store: MemoryThreadStore()..data = p.them.snapshot());
+      await again.restore();
+      expect(again.lines.map((x) => x.text), ['before', 'what?']);
+      expect(p.them.snapshot().contains('oops'), isFalse);
+      again.dispose();
+      // Any line of mine can be erased, however old.
+      p.now = p.now.add(const Duration(days: 40));
+      expect(p.me.unsend(keep.id), isTrue);
       await tester.pump();
-      p.now = p.now.add(const Duration(days: 2, minutes: 1));
-      expect(p.me.unsend(old.id), isFalse);
+      expect(p.them.lines.map((x) => x.text), ['what?']);
+      // Theirs can't be erased by me.
+      expect(p.me.unsend(reply.id), isFalse);
+      p.dispose();
+    });
+
+    testWidgets('a delete that overtakes its line, or a history from another device, never brings the line back', (tester) async {
+      final p = Pair();
+      final l = p.me.send('late');
+      final op = {'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': 'late', 'u': 'x1'};
+      await tester.pump();
+      final (x, y) = LoopLink.pair();
+      final fresh = Thread(link: y, store: MemoryThreadStore());
+      // The delete arrives first, then the line.
+      await x.push([
+        {'o': 'd', 'id': l.id, 'u': 'x0'},
+      ]);
+      await tester.pump();
+      await x.push([op]);
+      await tester.pump();
+      expect(fresh.lines, isEmpty);
+      // A history from one of my devices that still had it as a placeholder adds nothing.
+      p.me.unsend(l.id);
+      await tester.pump();
+      final mine = Thread(link: LoopLink(), store: MemoryThreadStore());
+      mine.mergeSnapshot(p.me.history());
+      expect(mine.lines, isEmpty);
+      expect(mine.wasErased(l.id), isTrue);
+      fresh.dispose();
+      mine.dispose();
       p.dispose();
     });
 

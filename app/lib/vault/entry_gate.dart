@@ -7,7 +7,8 @@ import 'wipe.dart';
 
 /// What the Practice screen shows after the entry gesture. Anything except [opensRoom] looks like an ordinary answer.
 class EntryOutcome {
-  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin, this.reset = false})
+  const EntryOutcome({required this.showsCorrect, this.opensRoom = false, this.databaseKey, this.previousWrongAttempts = 0, this.newPin, this.reset = false,
+      this.decoy = false})
       : startInvite = false;
 
   EntryOutcome.withInvite(EntryOutcome verified)
@@ -17,10 +18,15 @@ class EntryOutcome {
         previousWrongAttempts = verified.previousWrongAttempts,
         newPin = verified.newPin,
         reset = verified.reset,
+        decoy = verified.decoy,
         startInvite = true;
 
   final bool showsCorrect;
   final bool startInvite;
+
+  /// The decoy PIN (Kira, 15 Dec): opens a believable study notebook exactly the way the real PIN opens the notes,
+  /// so whoever is watching sees the same thing happen. No key, nothing real behind it.
+  final bool decoy;
 
   /// A forgotten-PIN reset was allowed from another device (17A.3): [newPin] becomes the PIN once the recovery
   /// phrase checks out; the old area on this device is erased first.
@@ -66,8 +72,20 @@ class EntryGate {
   final Future<bool> Function()? resetAllowed;
   PinSet? pins;
 
+  /// Lost device, hold (see `sync/lost_device.dart`).
+  Future<bool> held() async {
+    final b = await settings.read(holdKey);
+    return b != null && b.isNotEmpty && b[0] == 1;
+  }
+
+  /// Same key as `HoldState.key`; kept here so the vault does not depend on sync.
+  static const holdKey = 'syncPause';
+
   static const counterKey = 'wrongPinCounter';
   static const pinsKey = 'pins';
+
+  /// Told after too many wrong PINs erased this device (the app stops its background watch).
+  Future<void> Function()? onLocalWipe;
 
   /// Completes when a silent wipe triggered by the last attempt has finished (tests await it; the UI does not).
   Future<void> pendingWipe = Future.value();
@@ -115,7 +133,7 @@ class EntryGate {
     // A counter at or above the limit can only mean tampering (a bad MAC reads as the limit) or a wipe that was cut short
     // by a crash. Either way: finish the wipe, whatever was typed.
     if (before >= limit) {
-      _startWipe();
+      _startLocalWipe();
       return const EntryOutcome(showsCorrect: false);
     }
     final after = before + 1;
@@ -141,19 +159,34 @@ class EntryGate {
 
     switch (result.kind) {
       case PinKind.main:
+        // Held from another of my devices (lost device): the main PIN reads as a wrong one, without counting, until
+        // that device releases the hold.
+        if (await held()) {
+          await _store(before);
+          return const EntryOutcome(showsCorrect: false);
+        }
         await _store(0);
         return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: result.databaseKey, previousWrongAttempts: before);
       case PinKind.decoy:
         await _store(before); // neither counts as wrong nor resets the counter
-        return const EntryOutcome(showsCorrect: true);
+        return const EntryOutcome(showsCorrect: false, opensRoom: true, decoy: true);
       case PinKind.wipe:
         await _store(before);
         _startWipe();
         return const EntryOutcome(showsCorrect: true);
       case PinKind.none:
-        if (after >= limit) _startWipe(); // the sixth wrong attempt in a row; result still looks like any wrong answer
+        // The sixth wrong attempt in a row erases this device only (Kira, 15 Dec): the other devices keep the history.
+        // The result still looks like any wrong answer.
+        if (after >= limit) _startLocalWipe();
         return const EntryOutcome(showsCorrect: false);
     }
+  }
+
+  void _startLocalWipe() {
+    pendingWipe = () async {
+      await wipe.runLocal();
+      await onLocalWipe?.call();
+    }();
   }
 
   void _startWipe() {

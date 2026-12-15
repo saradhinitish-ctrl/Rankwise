@@ -9,6 +9,7 @@ import '../practice/repo.dart';
 import '../vault/entry_gate.dart';
 import '../design/tokens.g.dart';
 import '../practice/progress.dart';
+import '../practice/desk_card.dart';
 import 'screens/chapters.dart';
 import 'screens/design_sheet.dart';
 import 'screens/formula_sheets.dart';
@@ -22,6 +23,7 @@ import 'screens/today.dart';
 import '../practice/mock.dart';
 import 'theme.dart';
 import 'widgets/keycap.dart';
+import 'widgets/page_turn.dart';
 import 'widgets/paper.dart';
 import 'widgets/book.dart';
 import 'widgets/today_entry.dart';
@@ -106,6 +108,7 @@ class PracticeShellState extends State<PracticeShell> {
     super.initState();
     _refresh();
     _loadReminder();
+    _loadDeskCard();
     widget.routes?.addListener(_routed);
     if (widget.routes?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _routed());
   }
@@ -123,6 +126,17 @@ class PracticeShellState extends State<PracticeShell> {
 
   /// The minute of the day for the daily study reminder (null: off). Stored in Practice settings.
   int? reminderMinute; // off until turned on in Settings
+
+  /// Mac desk card: on, and the exam day it counts down to.
+  (bool, DateTime)? deskCard;
+
+  Future<void> _loadDeskCard() async {
+    final db = widget.repo?.db;
+    if (db == null || !Platform.isMacOS) return;
+    final on = await db.setting(DeskSettings.on) != 'off';
+    final exam = DeskSettings.examFrom(await db.setting(DeskSettings.exam));
+    if (mounted) setState(() => deskCard = (on, exam));
+  }
   String? formulaUnit;
 
   Future<void> _loadReminder() async {
@@ -299,6 +313,15 @@ class PracticeShellState extends State<PracticeShell> {
             ('Study reminder', reminderMinute == null ? 'Off' : 'On, ${SettingsScreen.clockText(reminderMinute!)}'),
             ('Version', '$appVersion · ${Platform.isAndroid ? 'Android' : 'macOS'} ${Platform.operatingSystemVersion}'),
           ],
+          deskCard: deskCard,
+          onDeskCard: (v) async {
+            setState(() => deskCard = v);
+            final db = widget.repo?.db;
+            if (db == null) return;
+            await db.setSetting(DeskSettings.on, v.$1 ? 'on' : 'off');
+            await db.setSetting(DeskSettings.exam, DeskSettings.examText(v.$2));
+            deskCardPoke.value++;
+          },
           onReminderMinute: (m) {
             setState(() => reminderMinute = m);
             widget.repo?.db.setSetting('reminderTime', m == null ? '' : '$m');
@@ -330,7 +353,14 @@ class PracticeShellState extends State<PracticeShell> {
         child: _android ? SafeArea(bottom: false, child: child) : child,
       );
       if (inMock) return page(_body());
-      final body = page(KeyedSubtree(key: ValueKey(designSheet ? 'sheet' : (session != null ? sessionKey : section.name)), child: _body()));
+      final pageKey = designSheet ? 'sheet' : (session != null ? sessionKey! : section.name);
+      final body = page(PageTurn(
+        pageKey: pageKey,
+        // Opening a set or a sheet lays a new leaf on top; changing section turns sideways, in the order of the contents.
+        depth: session != null ? 1 : 0,
+        order: Section.values.indexOf(section),
+        child: KeyedSubtree(key: ValueKey(pageKey), child: _body()),
+      ));
       if (wide) {
         return Stack(children: [
           Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -369,28 +399,49 @@ class _Sidebar extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => onSelect(s),
           child: Stack(clipBehavior: Clip.none, children: [
-            if (active) ...[
-              // A shallow recess pressed into the cloth, and a gold tab at the fore-edge.
-              Positioned.fill(
-                top: 2,
-                bottom: 2,
+            // A shallow recess pressed into the cloth, and a gold tab at the fore-edge. Both ease in and out, so the
+            // mark moves from one entry to the next instead of jumping.
+            Positioned.fill(
+              top: 2,
+              bottom: 2,
+              child: AnimatedOpacity(
+                opacity: active ? 1 : 0,
+                duration: _navFade,
+                curve: Curves.easeOutCubic,
                 child: DecoratedBox(decoration: BoxDecoration(
                   color: const Color(0x1F000000),
                   borderRadius: BorderRadius.circular(3),
                   boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 3, spreadRadius: -1, offset: Offset(0, 1))],
                 )),
               ),
-              Positioned(left: -16, top: 8, bottom: 8, child: Container(width: 4, decoration: BoxDecoration(
-                color: rw.p.foil, borderRadius: const BorderRadius.horizontal(right: Radius.circular(2))))),
-            ],
+            ),
+            Positioned(
+              left: -16,
+              top: 8,
+              bottom: 8,
+              child: AnimatedSlide(
+                offset: active ? Offset.zero : const Offset(-1, 0),
+                duration: _navFade,
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: active ? 1 : 0,
+                  duration: _navFade,
+                  child: Container(width: 4, decoration: BoxDecoration(
+                    color: rw.p.foil, borderRadius: const BorderRadius.horizontal(right: Radius.circular(2)))),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
               child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                SizedBox(width: 26, child: active ? FoilText(number, style: t.label) : DebossText(number, style: t.label)),
+                SizedBox(width: 26, child: _Ink(active: active, child: active ? FoilText(number, style: t.label) : DebossText(number, style: t.label))),
                 Flexible(
-                  child: active
-                      ? FoilText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 18))
-                      : DebossText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 17)),
+                  child: _Ink(
+                    active: active,
+                    child: active
+                        ? FoilText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 18))
+                        : DebossText(sectionLabels[s]!, style: t.title2.copyWith(fontSize: 17)),
+                  ),
                 ),
               ]),
             ),
@@ -452,15 +503,28 @@ class _BottomTabs extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onSelect(s),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(sectionIcons[s], size: 21, color: s == current ? rw.p.foil : rw.p.clothInk,
-                          shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
+                      // The chosen tab's icon turns to foil and rises a hair; the label inks over.
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: s == current ? 1 : 0),
+                        duration: _navFade,
+                        curve: Curves.easeOutCubic,
+                        builder: (context, v, _) => Transform.translate(
+                          // Rises a hair mid-change and settles back where it was.
+                          offset: Offset(0, context.rw.access.reduceMotion || v == 0 || v == 1 ? 0 : -3 * (1 - (2 * v - 1).abs())),
+                          child: Icon(sectionIcons[s], size: 21, color: Color.lerp(rw.p.clothInk, rw.p.foil, v),
+                              shadows: const [Shadow(color: Color(0x73000000), offset: Offset(0, -1))]),
+                        ),
+                      ),
                       const SizedBox(height: 4),
                       // Scales down rather than touching the screen edge on narrow phones.
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: s == current
-                            ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12))
-                            : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12)),
+                        child: _Ink(
+                          active: s == current,
+                          child: s == current
+                              ? FoilText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12))
+                              : DebossText(sectionLabels[s]!, style: rw.type.caption.copyWith(fontFamily: RwFonts.display, fontSize: 12)),
+                        ),
                       ),
                     ]),
                   ),
@@ -471,4 +535,19 @@ class _BottomTabs extends StatelessWidget {
       ),
     );
   }
+}
+
+const _navFade = Duration(milliseconds: 200);
+
+/// Crossfades a label between its debossed and foiled look when its entry is chosen.
+class _Ink extends StatelessWidget {
+  const _Ink({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: _navFade,
+        layoutBuilder: (cur, prev) => Stack(fit: StackFit.passthrough, alignment: Alignment.centerLeft, children: [...prev, ?cur]),
+        child: KeyedSubtree(key: ValueKey(active), child: child),
+      );
 }

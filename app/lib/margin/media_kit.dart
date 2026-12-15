@@ -71,9 +71,10 @@ class MediaKit {
     return thread.send('', att: [a]);
   }
 
-  Future<Line> sendVoice(Uint8List m4a, Duration length, List<double> dbfs) async {
+  /// [place] makes it a voice letter that opens only at that place on the receiver's side (round 2).
+  Future<Line> sendVoice(Uint8List m4a, Duration length, List<double> dbfs, {String? place}) async {
     final a = await store.add(AttKind.voice, m4a, ms: length.inMilliseconds, wave: waveOf(dbfs), mime: 'audio/mp4');
-    return thread.send('', att: [a]);
+    return thread.send('', att: [a], lock: place == null ? null : {'pl': place});
   }
 
   /// View once (11.15): shown once, then this device's copy goes and the sender sees "Opened".

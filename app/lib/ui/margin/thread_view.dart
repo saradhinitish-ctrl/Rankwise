@@ -14,10 +14,22 @@ import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
+import 'together_view.dart';
+import '../widgets/page_turn.dart' show SettleIn;
 import 'desk_art.dart';
+import 'doodle_pad.dart';
+import 'looks.dart';
 import 'media_view.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
+
+/// One extra entry in a line's menu.
+class LineAction {
+  const LineAction({required this.key, required this.icon, required this.label, required this.onTap});
+  final String key, label;
+  final IconData icon;
+  final VoidCallback onTap;
+}
 
 /// The two-person conversation (section 11, 12): header, list, composer. Lives inside the Practice window (12.4).
 class ThreadView extends StatefulWidget {
@@ -29,12 +41,21 @@ class ThreadView extends StatefulWidget {
     this.theirTyping,
     this.onLock,
     this.onDevices,
+    this.onDesk,
     this.clock,
     this.safetySeed = 'rankwise',
     this.onCall,
     this.linkPreviews,
+    this.headerExtras,
+    this.lineActions,
   });
   final Thread thread;
+
+  /// Small cues beside the title (the lamp, the study pulse, the countdown), and the keepsakes button.
+  final Widget? headerExtras;
+
+  /// More entries for a line's menu (Highlight), given the line.
+  final List<LineAction> Function(Line line)? lineActions;
   final String name;
 
   /// Presence line from the signals layer ("online", "last seen …", "Connecting…").
@@ -44,6 +65,9 @@ class ThreadView extends StatefulWidget {
 
   /// Opens the device list (10.2); hidden when null.
   final VoidCallback? onDevices;
+
+  /// Opens the shared desk: rough work, study music and targets.
+  final VoidCallback? onDesk;
   final DateTime Function()? clock;
 
   /// Picks the avatar gradient (12.1: chosen from the safety code).
@@ -187,6 +211,7 @@ class ThreadViewState extends State<ThreadView> {
     scroll.addListener(_scrolled);
     widget.theirTyping?.addListener(_rebuild);
     widget.subtitle?.addListener(_rebuild);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _settled = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (firstUnreadId != null) _scrollTo(firstUnreadId!, highlight: false, alignment: 0.3);
       _scheduleSeen();
@@ -410,6 +435,23 @@ class ThreadViewState extends State<ThreadView> {
     setState(() {
       menuFor = null;
       undo = (id: l.id, timer: Timer(const Duration(seconds: 5), () => setState(() => undo = null)));
+    });
+  }
+
+  /// Lines being erased for everyone: the note folds away, then it is gone on every device with no trace.
+  final Set<String> _erasing = {};
+  static const eraseTime = Duration(milliseconds: 340);
+
+  void eraseForAll(Line l) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      menuFor = null;
+      _erasing.add(l.id);
+    });
+    Timer(eraseTime, () {
+      _erasing.remove(l.id);
+      t.unsend(l.id);
+      if (mounted) setState(() {});
     });
   }
 
@@ -681,6 +723,8 @@ class ThreadViewState extends State<ThreadView> {
                 ],
               ),
               Positioned(left: 0, right: 0, top: 0, child: _header(context)),
+              // The look's lens: grain, vignette and the scene fading up on opening. Nothing on the paper desk.
+              const Positioned.fill(child: LookVeil()),
             ],
           ),
         ),
@@ -726,7 +770,7 @@ class ThreadViewState extends State<ThreadView> {
               Text(
                 hits.isEmpty ? (searchField.text.isEmpty && !starredOnly ? '' : (starredOnly ? 'None starred' : 'No results')) : '${hitIndex + 1} of ${hits.length}',
                 key: const ValueKey('search-count'),
-                style: type.script.copyWith(fontSize: 19),
+                style: type.script.copyWith(fontSize: type.penAt(19)),
               ),
               _IconTap(
                 key: const ValueKey('starred-only'),
@@ -757,15 +801,18 @@ class ThreadViewState extends State<ThreadView> {
                       duration: const Duration(milliseconds: 220),
                       transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
                       layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, ?cur]),
-                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: 20, color: typing ? p.pencil : p.script)),
+                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: type.penAt(20), color: typing ? p.pencil : p.script)),
                     ),
                   ],
                 ),
               ),
+              ?widget.headerExtras,
               if (widget.onCall != null) ...[
                 _IconTap(key: const ValueKey('voice-call'), icon: Icons.headphones_outlined, label: 'Voice session', onTap: () => widget.onCall!(false)),
                 _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
               ],
+              if (widget.onDesk != null) _IconTap(key: const ValueKey('desk'), icon: Icons.auto_stories_outlined, label: 'Desk', onTap: widget.onDesk),
+              _IconTap(key: const ValueKey('looks'), icon: Icons.auto_awesome_outlined, label: 'Looks', onTap: () => showLooks(context)),
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
@@ -776,10 +823,17 @@ class ThreadViewState extends State<ThreadView> {
     return TornStrip(
       child: SizedBox(
         height: 80,
-        child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 10, 12), child: content),
+        // Opening and closing search swaps the header's contents with a short settle, not a cut.
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 10, 12),
+          child: SettleIn(key: ValueKey('header-$searching'), play: _settled, from: Offset(0, searching ? -6 : 6), duration: const Duration(milliseconds: 220), child: content),
+        ),
       ),
     );
   }
+
+  /// True after the first frame: things that appear later settle in; what is there when the chat opens just shows.
+  bool _settled = false;
 
   Widget _row(BuildContext context, List<Line> ls, int i) {
     final l = ls[i];
@@ -787,7 +841,7 @@ class ThreadViewState extends State<ThreadView> {
       return Padding(
         key: ValueKey('row-${l.id}'),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(child: l.call!['k'] == 'dm' ? _TimerNote(line: l) : _CallNote(line: l, onCall: widget.onCall)),
+        child: Center(child: switch (l.call!['k']) { 'dm' => _TimerNote(line: l), 'ss' => CaptureNote(line: l), _ => _CallNote(line: l, onCall: widget.onCall) }),
       );
     }
     final key = _keys.putIfAbsent(l.id, () => GlobalKey());
@@ -799,7 +853,10 @@ class ThreadViewState extends State<ThreadView> {
     return Padding(
       key: ValueKey('row-${l.id}'),
       padding: EdgeInsets.only(top: starts ? 16 : 6),
-      child: _Arrive(
+      child: _Erase(
+        on: _erasing.contains(l.id),
+        mine: l.mine,
+        child: _Arrive(
         fresh: fresh,
         mine: l.mine,
         fromPencil: _fromPencil.remove(l.id),
@@ -812,7 +869,7 @@ class ThreadViewState extends State<ThreadView> {
             pos: pos,
             quoted: quoted,
             otherName: widget.name,
-            hasQuote: l.replyTo != null,
+            hasQuote: l.replyTo != null && !t.wasErased(l.replyTo!),
             newestMine: l.id == _newestMineId,
             highlight: highlightId == l.id,
             query: hlQuery,
@@ -843,10 +900,7 @@ class ThreadViewState extends State<ThreadView> {
                     },
                     onEdit: () => startEdit(l),
                     onDeleteForMe: () => deleteForMe(l),
-                    onUnsend: () {
-                      t.unsend(l.id);
-                      setState(() => menuFor = null);
-                    },
+                    onUnsend: () => eraseForAll(l),
                     pinned: t.isPinned(l.id),
                     onPin: () {
                       HapticFeedback.selectionClick();
@@ -870,10 +924,19 @@ class ThreadViewState extends State<ThreadView> {
                         infoFor = l.id;
                       });
                     },
+                    extra: [
+                      for (final a in widget.lineActions?.call(l) ?? const <LineAction>[])
+                        LineAction(key: a.key, icon: a.icon, label: a.label, onTap: () {
+                          HapticFeedback.selectionClick();
+                          a.onTap();
+                          setState(() => menuFor = null);
+                        }),
+                    ],
                   )
                 : null,
           ),
         ),
+      ),
       ),
     );
   }
@@ -940,7 +1003,11 @@ class ThreadViewState extends State<ThreadView> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: RecorderBar(
+          child: SettleIn(
+            key: const ValueKey('recorder-in'),
+            from: const Offset(0, 10),
+            duration: const Duration(milliseconds: 220),
+            child: RecorderBar(
             key: _recorder,
             kit: kit,
             held: held,
@@ -949,6 +1016,7 @@ class ThreadViewState extends State<ThreadView> {
               recording = false;
               held = false;
             }),
+          ),
           ),
         ),
       );
@@ -996,9 +1064,14 @@ class ThreadViewState extends State<ThreadView> {
                     padding: const EdgeInsets.only(bottom: 6, right: 4),
                     child: _IconTap(key: const ValueKey('attach'), icon: Icons.attach_file_rounded, label: 'Attach', onTap: () => attach(kit)),
                   ),
+                if (kit != null && editing == null && !hasText)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, right: 4),
+                    child: _IconTap(key: const ValueKey('doodle'), icon: Icons.gesture_rounded, label: 'Doodle', onTap: () => showDoodle(context, kit)),
+                  ),
                 Expanded(
                   child: Transform.rotate(
-                    angle: -0.5 * math.pi / 180,
+                    angle: p.paper ? -0.5 * math.pi / 180 : 0,
                     child: PaperSlip(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1180,6 +1253,37 @@ class _IconTap extends StatelessWidget {
       child: Padding(padding: const EdgeInsets.all(8), child: Icon(icon, size: 22, color: context.desk.icon)),
     ),
   );
+}
+
+/// Delete for everyone (5.8): the note folds up and fades as it lifts away, and the rows below close the gap.
+class _Erase extends StatelessWidget {
+  const _Erase({required this.on, required this.mine, required this.child});
+  final bool on, mine;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: ThreadViewState.eraseTime,
+      curve: Curves.easeInCubic,
+      child: child,
+      builder: (c, v, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1 - v,
+          child: Opacity(
+            opacity: (1 - v * 1.4).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset((mine ? 1 : -1) * 18 * v, -10 * v),
+              child: Transform.rotate(angle: (mine ? 1 : -1) * 0.08 * v, child: Transform.scale(scale: 1 - 0.18 * v, child: child)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A note that arrived while the view is open is laid on the page (5.8): hers drops from a little above, turned a
@@ -1408,7 +1512,7 @@ class _LineRow extends StatelessWidget {
     final seed = seedOf(look);
     final starts = pos == GroupPos.top || pos == GroupPos.single;
     final taped = starts && seed % 3 != 1 && !l.gone && jumbo == 0;
-    final tilt = l.gone ? 0.0 : tiltOf(look);
+    final tilt = l.gone || !p.paper ? 0.0 : tiltOf(look);
 
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1423,7 +1527,7 @@ class _LineRow extends StatelessWidget {
             padding: const EdgeInsets.only(right: 4),
             child: Icon(Icons.star_rounded, key: const ValueKey('starred'), size: 13, color: jumbo > 0 ? p.pencil : stamp, semanticLabel: 'Starred'),
           ),
-        if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: 17, color: (jumbo > 0 ? p.pencil : stamp))),
+        if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: type.penAt(17), color: (jumbo > 0 ? p.pencil : stamp))),
         StampText(clockLabel(l.at).toUpperCase(), color: jumbo > 0 || l.gone ? p.pencil : stamp, seed: seed),
         if (out && !l.gone) ...[
           const SizedBox(width: 5),
@@ -1438,7 +1542,7 @@ class _LineRow extends StatelessWidget {
                 _ => TickState.read,
               },
               color: (jumbo > 0 ? p.pencil : stamp).withValues(alpha: 0.75),
-              readColor: jumbo > 0 ? p.rust : const Color(0xFFF2D9A8),
+              readColor: jumbo > 0 ? p.rust : p.readTick,
               shimmer: newestMine,
             ),
         ],
@@ -1468,7 +1572,7 @@ class _LineRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            MediaBlock(line: l, fg: fg),
+            if (l.place != null) PlaceSeal(line: l, child: MediaBlock(line: l, fg: fg)) else MediaBlock(line: l, fg: fg),
             if (l.text.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 6, 4, 0),
@@ -1498,10 +1602,10 @@ class _LineRow extends StatelessWidget {
       final spans = styledSpans(
         l.text,
         type.text.copyWith(color: fg),
-        link: dark ? const Color(0xFFE9C98F) : const Color(0xFF8A3B22),
+        link: dark ? p.linkOnMine : p.link,
         mono: rw.type.mono.copyWith(color: fg, fontSize: 14),
         highlight: query,
-        mark: const Color(0xA6F2CF63),
+        mark: p.mark,
       );
       content = Padding(
         key: const ValueKey('text'),
@@ -1513,7 +1617,7 @@ class _LineRow extends StatelessWidget {
             if (l.forwarded)
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: Text('Forwarded', style: type.script.copyWith(fontSize: 18, color: fg.withValues(alpha: 0.7))),
+                child: Text('Forwarded', style: type.script.copyWith(fontSize: type.penAt(18), color: fg.withValues(alpha: 0.7))),
               ),
             if (hasQuote) _Quote(line: quoted, otherName: otherName, color: fg, onTap: onQuoteTap),
             if (l.preview != null)
@@ -1572,7 +1676,7 @@ class _LineRow extends StatelessWidget {
       duration: const Duration(milliseconds: 450),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        color: highlight ? const Color(0x8CF2CF63) : const Color(0x00F2CF63),
+        color: highlight ? p.mark : p.mark.withValues(alpha: 0),
         borderRadius: BorderRadius.circular(4),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
@@ -1633,7 +1737,7 @@ class _LineRow extends StatelessWidget {
                 if (failed)
                   Padding(
                     padding: const EdgeInsets.only(top: 3, right: 6),
-                    child: Text('Not sent · tap to retry', style: type.script.copyWith(fontSize: 18, color: p.rust)),
+                    child: Text('Not sent · tap to retry', style: type.script.copyWith(fontSize: type.penAt(18), color: p.rust)),
                   ),
               ],
             ),
@@ -1673,7 +1777,7 @@ class _Quote extends StatelessWidget {
             ]),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: type.script.copyWith(fontSize: 19 * context.rw.textScale, height: 1.05, color: color),
+            style: type.script.copyWith(fontSize: type.penAt(19) * context.rw.textScale, height: 1.05, color: color),
           ),
         ),
       ),
@@ -1862,8 +1966,10 @@ class _Menu extends StatelessWidget {
     this.onStar,
     this.onForward,
     this.onInfo,
+    this.extra = const [],
   });
   final Line line;
+  final List<LineAction> extra;
   final bool canEdit, canUnsend, pinned;
   final ValueChanged<String> onReact;
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
@@ -1957,6 +2063,8 @@ class _Menu extends StatelessWidget {
                       if (line.mine && !line.gone && onInfo != null) item('info', Icons.info_outline_rounded, 'Info', onInfo!),
                       if (!line.gone && onStar != null)
                         item('star', line.starred ? Icons.star_rounded : Icons.star_outline_rounded, line.starred ? 'Unstar' : 'Star', onStar!),
+                      if (!line.gone)
+                        for (final a in extra) item(a.key, a.icon, a.label, a.onTap),
                       if (!line.gone)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -2173,7 +2281,7 @@ class _SendLaterSheetState extends State<_SendLaterSheet> {
                 ]),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   step('hour-back', Icons.remove_rounded, const Duration(minutes: -30)),
-                  Text('time', style: type.script.copyWith(fontSize: 18)),
+                  Text('time', style: type.script.copyWith(fontSize: type.penAt(18))),
                   step('hour-on', Icons.add_rounded, const Duration(minutes: 30)),
                 ]),
                 const SizedBox(height: 4),
@@ -2495,7 +2603,7 @@ class _ReplyBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: type.script.copyWith(fontSize: 19, color: p.rust, height: 1.05)),
+                  Text(title, style: type.script.copyWith(fontSize: type.penAt(19), color: p.rust, height: 1.05)),
                   Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(color: ink.withValues(alpha: 0.75))),
                 ],
               ),
@@ -2526,7 +2634,7 @@ class _DateTape extends StatelessWidget {
           color: p.dateTape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 3, 18, 1),
-            child: Text(label, style: type.script.copyWith(fontSize: 21, color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
+            child: Text(label, style: type.script.copyWith(fontSize: type.penAt(21), color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
           ),
         ),
       ),
@@ -2588,7 +2696,7 @@ class _UnreadDivider extends StatelessWidget {
         children: [
           Expanded(child: PencilRule(color: rule, seed: 41)),
           const SizedBox(width: 10),
-          Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: type.script.copyWith(fontSize: 20, color: p.rust)),
+          Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: type.script.copyWith(fontSize: type.penAt(20), color: p.rust)),
           const SizedBox(width: 10),
           Expanded(child: PencilRule(color: rule, seed: 43)),
         ],

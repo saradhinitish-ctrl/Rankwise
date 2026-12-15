@@ -499,7 +499,7 @@ Added later through updates (section 19): 2023–2024 shifts, questions with fig
 
 ### 7.2 PINs
 - **Room PIN**: 6 to 10 digits, one per person, the same on all of that person's devices.
-- **Decoy PIN**: opens nothing, marks the answer correct. Neither counts as a wrong attempt nor resets the counter.
+- **Decoy PIN**: (changed 15 Dec, Kira) opens a believable study notebook ("Doubt notes" with a log of study doubts and answers, no connection, no key) exactly the way the real PIN opens the notes, so whoever watches sees the same thing happen. Neither counts as a wrong attempt nor resets the counter. It can be added or changed from inside the notes (box > PIN) with the real PIN to confirm.
 - **Wipe PIN** (also called the duress PIN): an optional third PIN that either person can set for themselves in Room settings > PINs. It must differ from that person's Room PIN and decoy PIN in at least 2 digits (so a typo of the real PIN can't trigger it). Typed through the entry gesture on any of that person's devices, it marks the answer correct with the normal animation, stays in Practice with no visible change, and silently runs the full panic wipe on all 12 devices (17). The PIN settings are synced to that person's own devices inside the encrypted Room data.
 - Forgotten PIN: section 17A.3. Don't guess: the wrong-PIN limit applies.
 
@@ -525,6 +525,7 @@ Added later through updates (section 19): 2023–2024 shifts, questions with fig
 - Mac: Esc twice within 0.4 s, or ⌘. (period), or clicking the small "timer" icon in the Room header. Android: volume-down twice within 0.5 s while the Room is open, or leaving the app.
 - Under 100 ms (measured): Room view removed and replaced by the Practice question it was entered from, with the timer running, as if you were mid-question. Room is locked at the same time.
 - Mac: also on window losing focus when "Hide when I switch apps" is on (default on).
+- Panic switch (15 Dec, Kira): Esc Esc, ⌘., Android volume-down twice or a shake (three hard jolts within 0.7 s), and on the Mac the moment the screen is shared (macOS Screen Sharing, a mirrored display, Zoom's share helper, or a "sharing your screen" window title) all drop to Practice and lock. After a panic drop, Shift+Z needs the PIN again.
 - **Test**: UI test measures time from key event to first frame without Room content: under 100 ms on the MacBook Neo.
 
 ### 7.5 Room settings live only inside the Room
@@ -1392,6 +1393,9 @@ Tiers: **Today** = in the one-day build. **Next update** = the next Claude Code 
 
 ### 25.13 On this day memories
 - Room header > Memories: messages, photos and voice notes from this date in earlier months and years, starred ones first. A small "1 year ago today" card appears at the top of the Room once on anniversaries of the first message. Built from the local history only.
+
+### 25.13a Keepsakes (built 15 Dec, Kira)
+- Study pulse: the flame in the notes header sends a wordless "thinking of you"; theirs glows with a count. Highlights: hold a note > Highlight; the box's Highlights page is a shared timeline of highlights and every voice note. Next revision: a countdown to the next meetup shown as a revision date. Presence lamp: a dot beside the title, ring when their app is open, filled when they are in the notes; no words. Ops: pu, hl, cd, lt, ltk, ltx, and own-only lko.
 
 ### 25.14 Open-when letters
 - Write a message that stays sealed until a date or until the partner opens it ("Open when you're stressed before a mock"). Shows as a sealed envelope; the content is encrypted with a key released by the sender's devices at the unlock date (sent like a scheduled message), so even the receiver's device can't read it early.

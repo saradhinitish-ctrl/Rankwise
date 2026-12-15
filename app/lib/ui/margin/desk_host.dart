@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, Material, MaterialType, TextInputType;
 
 import '../../margin/desk_session.dart';
+import '../../margin/shield.dart';
 import '../../margin/thread.dart';
 import '../../margin/link_preview.dart';
 import '../../margin/words.g.dart';
@@ -15,8 +17,14 @@ import '../../health/report.dart';
 import '../../sync/pairing.dart';
 import 'media_view.dart';
 import 'call_view.dart';
+import '../widgets/page_turn.dart' show SettleIn;
 import 'desk_art.dart';
+import 'shared_desk_view.dart';
+import 'beacon_strip.dart';
+import 'looks.dart' show LookChoice;
 import 'thread_view.dart';
+import 'together_view.dart';
+import 'keepsakes_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
@@ -41,36 +49,69 @@ class DeskHost extends StatefulWidget {
 class _DeskHostState extends State<DeskHost> {
   DeskSession get s => widget.session;
 
+  StreamSubscription<String>? _attempts;
+
   @override
   void initState() {
     super.initState();
     s.addListener(_changed);
+    // Screenshot shield for as long as the private area is on screen; attempts are told to the other side.
+    unawaited(Shield.set(true));
+    if (Platform.isAndroid) _attempts = Shield.attempts.listen((k) => s.together?.captured(k));
+    WidgetsBinding.instance.addObserver(_life);
+    // The look is kept per device, beside the notes.
+    LookChoice.load(s.dir);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _stepShown = true);
   }
 
   @override
   void dispose() {
     s.removeListener(_changed);
+    unawaited(_attempts?.cancel());
+    unawaited(Shield.set(false));
+    WidgetsBinding.instance.removeObserver(_life);
+    _box.dispose();
     super.dispose();
   }
 
   void _changed() => setState(() {});
 
+  /// The keepsakes box over the notes.
+  final _box = ValueNotifier(false);
+
+  /// The lamp on their side: in the notes (window active) or open in the background.
+  late final _life = _Life((on) => s.foreground(on));
+
   @override
   Widget build(BuildContext context) {
     if (s.step == DeskStep.ready && s.thread != null) {
+      final ks = s.keepsakes;
       final view = ThreadView(
         thread: s.thread!,
+        headerExtras: ks == null ? null : KeepsakeCues(keepsakes: ks, presence: s.presence?.theirs, onOpen: () => _box.value = true),
+        lineActions: ks == null ? null : (l) => keepsakeActions(ks, l),
         // Never a person's name (Kira): the notes are titled like a study notebook.
         name: widget.name.isNotEmpty ? widget.name : DeskHost.title,
         onLock: widget.onLock,
         onDevices: () => showDevices(context, s),
+        onDesk: s.desk == null ? null : () => showSharedDesk(context, s.desk!, kit: s.media),
         safetySeed: s.state?.pid ?? 'rankwise',
         onCall: s.call == null ? null : (video) => s.call!.start(video: video),
         linkPreviews: fetchPreview,
       );
       final kit = s.media;
-      final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
-      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
+      final Widget boxed = ks == null ? view : KeepsakesLayer(keepsakes: ks, thread: s.thread!, open: _box, changeDecoy: s.changeDecoy, child: view);
+      final Widget withKit = kit == null ? boxed : MediaScope(kit: kit, child: DropIn(kit: kit, child: boxed));
+      final g = s.together;
+      final Widget withDesk = g == null ? withKit : TogetherLayer(together: g, kit: kit, locate: s.locate, child: withKit);
+      final Widget withCall = s.call == null ? withDesk : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withDesk);
+      final inbox = s.beacons;
+      final Widget withMedia = inbox == null
+          ? withCall
+          : Stack(children: [
+              Positioned.fill(child: withCall),
+              Positioned(top: 56, left: 0, right: 0, child: SafeArea(bottom: false, child: BeaconStrip(inbox: inbox))),
+            ]);
       if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [
@@ -100,15 +141,21 @@ class _DeskHostState extends State<DeskHost> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: widget.openingStatus == null
-                ? _step(context)
-                : _Note(seed: 5, children: [_Pen(widget.openingStatus!)]),
+            // Each step of linking settles onto the board in place of the last one, rather than cutting over.
+            child: SettleIn(
+              key: ValueKey(widget.openingStatus == null ? s.step : 'opening'),
+              play: _stepShown,
+              child: widget.openingStatus == null ? _step(context) : _Note(seed: 5, children: [_Pen(widget.openingStatus!)]),
+            ),
           ),
         ),
       ),
       Positioned(top: 8, right: 8, child: _Tap(icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock)),
     ]);
   }
+
+  /// True after the first frame, so the step shown when the room opens just shows and later steps settle in.
+  bool _stepShown = false;
 
   Widget _step(BuildContext context) => switch (s.step) {
         DeskStep.notConfigured => _Note(seed: 1, children: [
@@ -385,39 +432,43 @@ class _DevicesState extends State<_Devices> {
     final s = widget.session;
     final mine = s.myRootId;
     final t = context.deskType;
-    Widget row(Member m) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(children: [
-            Icon(m.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_mac_rounded, size: 20, color: context.desk.icon),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}', style: t.small),
-                if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
-              ]),
-            ),
-            if (m.uid != s.state?.uid) ...[
-              GestureDetector(
-                key: ValueKey('reset-${m.uid}'),
-                onTap: () async {
-                  await s.resetPin(m);
-                  if (mounted) setState(() => granted.add(m.uid));
-                },
-                child: Text(granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', style: t.script.copyWith(fontSize: 18, color: context.desk.icon)),
-              ),
-              const SizedBox(width: 12),
-            ],
-            if (m.uid != s.state?.uid)
-              GestureDetector(
-                key: ValueKey('unlink-${m.uid}'),
-                onTap: () async {
-                  await s.unlink(m.uid);
-                  if (mounted) setState(() {});
-                },
-                child: Text('Remove and erase', style: t.script.copyWith(fontSize: 18, color: context.desk.rust)),
-              ),
-          ]),
+    Widget action(String key, String label, Color color, Future<void> Function() onTap) => GestureDetector(
+          key: ValueKey(key),
+          onTap: () async {
+            await onTap();
+            if (mounted) setState(() {});
+          },
+          child: Text(label, style: t.script.copyWith(fontSize: t.penAt(18), color: color)),
         );
+    Widget row(Member m) {
+      final other = m.uid != s.state?.uid;
+      final myOther = other && m.rootId == mine;
+      final isHeld = s.held.contains(m.uid);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(m.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_mac_rounded, size: 20, color: context.desk.icon),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}${isHeld ? '  (on hold)' : ''}', style: t.small),
+              if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: t.penAt(17))),
+              if (other)
+                Wrap(spacing: 14, runSpacing: 2, children: [
+                  action('reset-${m.uid}', granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', context.desk.icon, () async {
+                    await s.resetPin(m);
+                    granted.add(m.uid);
+                  }),
+                  // Lost device (kill switch): hold keeps this device's notes shut even to the right PIN until released.
+                  if (myOther)
+                    action('hold-${m.uid}', isHeld ? 'Release hold' : 'Lost? Hold it', context.desk.icon, () => s.hold(m, !isHeld)),
+                  action('unlink-${m.uid}', myOther ? 'Lost? Remove and erase' : 'Remove and erase', context.desk.rust, () => s.unlink(m.uid)),
+                ]),
+            ]),
+          ),
+        ]),
+      );
+    }
     final own = s.members.where((m) => m.rootId == mine).toList();
     final theirs = s.members.where((m) => m.rootId != mine).toList();
     return GestureDetector(
@@ -613,7 +664,7 @@ class _Error extends StatelessWidget {
             'pending' => 'A request from this device is already waiting for a yes.',
             _ => 'Something went wrong ($code).',
           },
-          style: context.deskType.script.copyWith(fontSize: 19, color: context.desk.rust),
+          style: context.deskType.script.copyWith(fontSize: context.deskType.penAt(19), color: context.desk.rust),
         ),
       );
 }
@@ -1013,7 +1064,7 @@ class HealthPageState extends State<HealthPage> {
                     TableRow(children: [
                       const SizedBox(),
                       for (final x in ds)
-                        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(x.label, style: t.script.copyWith(fontSize: 16))),
+                        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(x.label, style: t.script.copyWith(fontSize: t.penAt(16)))),
                     ]),
                     for (final part in Part.values)
                       TableRow(children: [
@@ -1051,7 +1102,7 @@ class HealthPageState extends State<HealthPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${pick.part.label} · ${cell.d.label}', style: t.script.copyWith(fontSize: 19)),
+                      Text('${pick.part.label} · ${cell.d.label}', style: t.script.copyWith(fontSize: t.penAt(19))),
                       const SizedBox(height: 4),
                       Text(
                         cell.s == null
@@ -1088,7 +1139,7 @@ class HealthPageState extends State<HealthPage> {
                   if (mounted) setState(() => note = 'Copied. It clears from the clipboard in a minute.');
                 })),
               ]),
-              if (note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(note!, style: t.script.copyWith(fontSize: 17))),
+              if (note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(note!, style: t.script.copyWith(fontSize: t.penAt(17)))),
             ])),
           ),
         ),
@@ -1128,4 +1179,11 @@ class _InkDot extends CustomPainter {
 
   @override
   bool shouldRepaint(_InkDot old) => old.color != color || old.filled != filled;
+}
+
+class _Life with WidgetsBindingObserver {
+  _Life(this.onForeground);
+  final void Function(bool) onForeground;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => onForeground(state == AppLifecycleState.resumed);
 }

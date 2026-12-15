@@ -319,6 +319,24 @@ class MediaStore extends ChangeNotifier {
     }
   }
 
+  /// Time capsule: fetches and keeps the encrypted bytes now, without the key (which arrives on the day), so the relay's
+  /// 7-day sweep can't take them first. Retries like a normal download while the sender's upload finishes.
+  Future<bool> prefetch(String blob) async {
+    if (blob.isEmpty || await _local(blob) != null) return true;
+    final r = relay;
+    if (r == null) return false;
+    List<Uint8List>? chunks;
+    for (var i = 0; chunks == null && i < retries.length + 1; i++) {
+      if (i > 0) await Future<void>.delayed(retries[i - 1]);
+      try {
+        chunks = await r.download(blob);
+      } catch (_) {}
+    }
+    if (chunks == null) return false;
+    await _keep(blob, chunks);
+    return true;
+  }
+
   /// View once after viewing, or delete for everyone: the encrypted copy and the memory copy both go.
   Future<void> forget(String blob) async {
     final m = _mem.remove(blob);

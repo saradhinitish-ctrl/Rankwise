@@ -3,7 +3,11 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'dart:math' as math;
+import 'package:rankwise/margin/shared_desk.dart';
 import 'package:rankwise/margin/thread.dart';
+import 'package:rankwise/ui/margin/desk_art.dart' show DeskBoard;
+import 'package:rankwise/ui/margin/shared_desk_view.dart';
 import 'package:rankwise/ui/margin/thread_view.dart';
 import 'package:rankwise/ui/margin/desk_host.dart';
 import 'package:rankwise/margin/desk_session.dart';
@@ -80,6 +84,7 @@ void main() {
     // The question itself, mid-answer, inside the shell.
     final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
     shell.startSession('Rotational Motion', [q, ...c.forUnit(q.unit).where((x) => x.id != q.id)], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const ValueKey('option-1')));
     await tester.pump(const Duration(milliseconds: 300));
@@ -91,6 +96,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-thermodynamics-03');
     await mount(tester, const Size(1280, 860), RankwiseApp(content: c, appearance: Appearance.night, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Thermodynamics', [q], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(find.byKey(const ValueKey('answer-field')), '1500');
     await tester.pump();
@@ -147,6 +153,7 @@ void main() {
         i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer! * (i % 3 == 0 ? 2 : 1)) : '${(paper.questions[i].options!.correct + (i % 4 == 3 ? 1 : 0)) % 4}')
     ];
     shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 60000 + (i * 7919) % 120000]));
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/mock_result_night.png'));
   });
@@ -361,6 +368,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-rotational-motion-03');
     await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.day, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Rotational Motion', [q, ...c.forUnit(q.unit).where((x) => x.id != q.id)], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const ValueKey('option-1')));
     await tester.pump(const Duration(milliseconds: 300));
@@ -372,6 +380,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-thermodynamics-03');
     await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.night, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Thermodynamics', [q], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(find.byKey(const ValueKey('answer-field')), '1500');
     await tester.pump();
@@ -403,6 +412,7 @@ void main() {
     final paper = shell.mocks.papers.first;
     final answers = [for (var i = 0; i < paper.questions.length; i++) i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer!) : '${paper.questions[i].options!.correct}')];
     shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 90000]));
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_mock_result_day.png'));
   });
@@ -420,4 +430,55 @@ void main() {
     await settle(tester);
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_bookmarks_day.png'));
   });
+
+  // Shared desk: rough work, study music and targets, and the doodle sheet.
+  SharedDesk sampleDesk() {
+    var t = DateTime(2026, 12, 15, 20);
+    final d = SharedDesk(deviceId: 'me', send: (_) {}, clock: () => t = t.add(const Duration(seconds: 1)));
+    List<Offset> heart(double cx, double cy, double r) => [
+          for (var i = 0; i <= 60; i++)
+            () {
+              final a = i / 60 * 2 * math.pi;
+              final x = 16 * math.pow(math.sin(a), 3);
+              final y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a);
+              return Offset(cx + x * r, cy - y * r);
+            }()
+        ];
+    d.addStroke(heart(0.5, 0.42, 0.012), color: 1, width: 5);
+    d.addStroke([for (var i = 0; i <= 40; i++) Offset(0.15 + i * 0.0175, 0.78 + 0.03 * math.sin(i / 3))], color: 2);
+    d.addStroke([for (var i = 0; i <= 30; i++) Offset(0.2 + i * 0.01, 0.2 + 0.05 * math.cos(i / 2))], color: 0);
+    d.addStroke([for (var i = 0; i <= 10; i++) Offset(0.62 + i * 0.025, 0.16)], color: 4, width: 10);
+    d.addTrack('Interstellar main theme', link: 'https://music.example.com/interstellar');
+    d.addTrack('Lo-fi beats to revise to');
+    d.addTrack('Rain on a tin roof, 3 hours', link: 'https://www.example.com/watch?v=rain');
+    final a = d.addTarget('Sunrise at the lake')!;
+    d.addTarget('Cook pasta from scratch');
+    d.addTarget('Finish the organic chemistry deck together');
+    final c = d.addTarget('Night walk after results')!;
+    d.tick(a.id, true);
+    d.tick(c.id, true);
+    return d;
+  }
+
+  for (final (tab, night, size, name) in [
+    (0, false, const Size(412, 915), 'desk_board_android_day'),
+    (1, false, const Size(1100, 760), 'desk_music_day'),
+    (2, true, const Size(412, 915), 'desk_targets_android_night'),
+  ]) {
+    testWidgets(name, (tester) async {
+      final d = sampleDesk();
+      await shot(
+        tester,
+        size,
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          builder: (context, c) => RwScope(night: night, child: c!),
+          home: Stack(children: [const Positioned.fill(child: DeskBoard()), SharedDeskSheet(desk: d, tab: tab)]),
+        ),
+        name,
+      );
+      await tester.pumpWidget(const SizedBox());
+      d.dispose();
+    });
+  }
 }

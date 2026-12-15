@@ -49,6 +49,9 @@ dependencies:
   record: ^7.2.0
   desktop_drop: ^0.8.0
   flutter_webrtc: ^1.8.0
+  geolocator: ^14.2.0
+  url_launcher: ^6.3.3
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   flutter_test:
@@ -119,3 +122,29 @@ flutter:
       fonts:
         - asset: assets/fonts/CourierPrime-Bold.ttf
           weight: 700
+    - family: CormorantGaramond
+      fonts:
+        - asset: assets/fonts/CormorantGaramond.ttf
+    - family: PinyonScript
+      fonts:
+        - asset: assets/fonts/PinyonScript-Regular.ttf
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel.ttf
+    - family: SpaceGrotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk.ttf
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
+    - family: InstrumentSerif
+      fonts:
+        - asset: assets/fonts/InstrumentSerif-Regular.ttf
+        - asset: assets/fonts/InstrumentSerif-Italic.ttf
+          style: italic
+    - family: Jost
+      fonts:
+        - asset: assets/fonts/Jost.ttf

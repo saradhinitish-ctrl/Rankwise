@@ -11,6 +11,8 @@ import '../sync/auth.dart';
 import '../sync/firebase_config.dart';
 import '../sync/messenger.dart';
 import '../sync/ops_link.dart';
+import '../sync/lost_device.dart' show sendHold;
+import '../sync/beacon.dart';
 import '../sync/pairing.dart';
 import '../crypto/identity.dart' show DeviceCert;
 import '../sync/rtdb.dart';
@@ -19,8 +21,13 @@ import '../sync/watch.dart';
 import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
+import 'together.dart';
+import 'keepsakes.dart';
+import '../sync/presence_beat.dart';
+import '../sync/signals.dart' show Presence;
 import 'media.dart';
 import 'media_kit.dart';
+import 'shared_desk.dart';
 import 'voice.dart';
 import '../sync/blobs.dart';
 import 'call.dart';
@@ -84,7 +91,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
       this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
-      this.pickFiles, this.exportFile, this.callMedia});
+      this.pickFiles, this.exportFile, this.callMedia, this.onForecast, this.locate, this.changeDecoy});
 
   final Directory dir;
   final Uint8List key;
@@ -112,6 +119,9 @@ class DeskSession extends ChangeNotifier {
   final Future<bool> Function(String name, Uint8List bytes)? exportFile;
   MediaKit? media;
 
+  /// Decoy PIN from inside the notes: the real PIN to confirm, the new decoy (null removes it). False on a wrong PIN.
+  final Future<bool> Function(String room, String? decoy)? changeDecoy;
+
   /// Calls (15): how this platform makes a call's media. Null means calls are not offered.
   final CallMedia Function()? callMedia;
   CallSession? call;
@@ -129,6 +139,22 @@ class DeskSession extends ChangeNotifier {
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
   Thread? thread;
+
+  /// Round 2: mood weather, good night, daily question, shared page, focus pulse and capture notices.
+  Together? together;
+
+  /// The other person's mood as a weather index for the Practice screen (null clears it). Only the index leaves.
+  final void Function(int? weather)? onForecast;
+
+  /// Where this device is (place letters). Null where location is not offered.
+  final Future<(double, double)?> Function()? locate;
+  /// The shared desk: rough-work board, study music and targets jar.
+  SharedDesk? desk;
+  /// Pulse, highlights, meetup countdown and sealed letters (Kira, 15 Dec), kept sealed in `k.bin`.
+  Keepsakes? keepsakes;
+
+  /// The lamp: whether the other person has their notes open (no words, 11.13 states).
+  PresenceBeat? presence;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -376,8 +402,29 @@ class DeskSession extends ChangeNotifier {
 
   Future<void> unlink(String uid) => _guard(() async {
         await _pairing!.unlink(state!, uid);
+        held.remove(uid);
+        await _file('lost.bin').write(jsonEncode(held.toList()));
         await _refresh();
       });
+
+  /// My devices I put on hold from this one (lost device). Remembered here only.
+  final Set<String> held = {};
+
+  /// Lost device, hold or release (Kira's kill switch): only for my own other devices. Nothing else changes: the
+  /// device stays linked, and no device's history is touched.
+  Future<void> hold(Member m, bool on) => _guard(() async {
+        final s = state!;
+        if (m.uid == s.uid || m.rootId != myRootId) return;
+        await sendHold(_db!, await s.keys(), pid: s.pid, myUid: s.uid, targetUid: m.uid, on: on);
+        on ? held.add(m.uid) : held.remove(m.uid);
+        await _file('lost.bin').write(jsonEncode(held.toList()));
+        notifyListeners();
+      });
+
+  Future<void> _loadHeld() async {
+    final j = await _file('lost.bin').read();
+    if (j != null) held.addAll((jsonDecode(j) as List).cast<String>());
+  }
 
   void _startPolling() {
     _poll?.cancel();
@@ -428,29 +475,76 @@ class DeskSession extends ChangeNotifier {
     final pr = await _signedIn();
     final mine = await pr.rootId(s);
     members = await pr.members(s);
+    await _loadHeld();
     final m = _messenger = Messenger(db: _db!, pid: s.pid, selfUid: s.uid, keys: await s.keys(), store: RecentIdStore(),
         peers: [for (final x in members) if (x.uid != s.uid) x.peer]);
     final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
+    final g = together = Together(link: l.extra, store: SealedThreadStore(_file('g.bin')), deviceId: s.deviceId, seed: s.pid);
+    g.onTheirMood = (m) => onForecast?.call(m?.index);
+    // A screenshot or recording was tried on their side: a note in my timeline, kept on this device.
+    g.onCapture = (n) => t.addLocalNote({'k': 'ss', 's': n.kind}, at: n.at);
+    final ks = keepsakes = Keepsakes(send: t.queueOp, save: _file('k.bin').write, deviceId: s.deviceId);
+    l.keepsakes = ks;
+    await ks.restore(await _file('k.bin').read());
+    if (_closed) return;
+    _startPresence(s, mine);
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
+    ks.onBlobs = (blobs) {
+      final store = media?.store;
+      if (store == null) return;
+      for (final b in blobs) {
+        unawaited(store.prefetch(b).catchError((_) => false));
+      }
+    };
+    for (final x in ks.letters) {
+      if (x.capsule) ks.onBlobs!(x.blobs); // anything an earlier unlock couldn't fetch (a no-op once kept here)
+    }
     _startCalls(l, s);
+    // The shared desk has its own file (b.bin); k.bin belongs to the keepsakes.
+    final dk = desk = SharedDesk(deviceId: s.deviceId, send: t.queueOp, store: SealedThreadStore(_file('b.bin')));
+    l.desk = dk;
+    // Ops the conversation doesn't know go to both: each takes only its own kinds.
+    t.onExtraOp = (op, {required own}) {
+      ks.receive(op, own: own);
+      dk.receive(op, own: own);
+    };
+    await dk.restore();
     await t.restore();
+    await g.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
     t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
+    ks.releaseDue(); // and the keys of my letters whose day has come
     _sweeper = Timer.periodic(const Duration(seconds: 20), (_) {
       t.sweep();
       t.sendDue();
+      ks.releaseDue();
     });
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
     m.start();
+    await _startBeacons(l, s, mine);
     await pr.publishProfile(s);
     await pr.publishIndex(s);
     await _saveWatch(mine);
     notifyListeners();
   }
+
+  void _startPresence(PairState s, String mine) {
+    final db = _db!;
+    final b = presence = PresenceBeat(
+      myUid: s.uid,
+      isMine: (uid) => members.any((x) => x.uid == uid && x.rootId == mine),
+      write: (state) => db.put('p/${s.pid}/o/${s.uid}', {'s': state, 't': {'.sv': 'timestamp'}}),
+      read: () async => ((await db.get('p/${s.pid}/o')) as Map?)?.cast<String, Object?>(),
+    );
+    unawaited(b.start());
+  }
+
+  /// The notes window became active (true) or went to the background (false).
+  void foreground(bool on) => presence?.set(on ? Presence.inChat : Presence.online);
 
   void _startCalls(OpsLink l, PairState s) {
     final make = callMedia;
@@ -472,6 +566,41 @@ class DeskSession extends ChangeNotifier {
       thread?.addCallNote(video: x.video, mine: x.mine, how: how, length: x.length, at: c.startedAt);
     };
     l.onCall = (signal, from, at) => unawaited(c.receive(signal, from: from, sentAt: at).catchError((_) {}));
+  }
+
+  /// Silent SOS: signals from the other person, newest first (shown as a strip over the notes).
+  BeaconInbox? beacons;
+  StreamSubscription<dynamic>? _beaconSub;
+
+  Future<void> _startBeacons(OpsLink l, PairState s, String mine) async {
+    final saved = await _file('bk.bin').read();
+    final keys = <String, Uint8List>{
+      if (saved != null)
+        for (final e in (jsonDecode(saved) as Map<String, dynamic>).entries) e.key: base64.decode(e.value as String),
+    };
+    final inbox = beacons = BeaconInbox(pid: s.pid, keys: keys);
+    l.onBeaconKey = (device, k) {
+      if (!members.any((x) => x.cert.deviceId == device && x.rootId != myRootId)) return;
+      final b = base64.decode(k);
+      if (b.length != 32 || listEquals(keys[device], b)) return;
+      keys[device] = b;
+      unawaited(_file('bk.bin').write(jsonEncode({for (final e in keys.entries) e.key: base64.encode(e.value)})));
+    };
+    await _shareBeaconKey(mine);
+    _beaconSub = _db!.stream('p/${s.pid}/s/${s.uid}').listen((box) async {
+      for (final k in await inbox.take(box)) {
+        unawaited(_db?.delete('p/${s.pid}/s/${s.uid}/$k').catchError((_) {}));
+      }
+    }, onError: (_) {});
+  }
+
+  /// Keeps my signal key (made once per device) and the other person's device list in the Keychain / Keystore, so
+  /// the signal can go out from Practice while this area is locked; and gives the key to their devices.
+  Future<void> _shareBeaconKey(String mine) async {
+    final st = secure, s = state, l = _link;
+    if (st == null || s == null || l == null) return;
+    final kit = await BeaconKit.ensure(st, pid: s.pid, uid: s.uid, deviceId: s.deviceId, theirUids: [for (final x in members) if (x.rootId != mine) x.uid]);
+    await l.sendBeaconKey(s.deviceId, base64.encode(kit.key)).catchError((_) {});
   }
 
   String? _readMark;
@@ -660,6 +789,7 @@ class DeskSession extends ChangeNotifier {
       } catch (_) {}
     }
     requests = [for (final r in waiting) if (!grants.containsKey(r.rootId)) r];
+    if (now.any((x) => !before.contains(x.uid) && x.rootId != mine)) await _shareBeaconKey(mine);
     await pr.publishProfile(s);
     await _saveWatch(mine);
     notifyListeners();
@@ -675,16 +805,26 @@ class DeskSession extends ChangeNotifier {
     _closed = true;
     _poll?.cancel();
     _sweeper?.cancel();
+    unawaited(_beaconSub?.cancel());
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
+    // The lamp goes out on their side at once; the connection closes once that write is done (or 2 s passed).
+    final pb = presence, db = _db, auth = _auth;
+    final out = pb == null ? Future<void>.value() : pb.stop().timeout(const Duration(seconds: 2), onTimeout: () {});
+    keepsakes?.dispose();
     call?.dispose(); // quick hide and lock end a call at once (15)
     media?.deck.dispose(); // lock and quick hide stop a playing voice note at once (11.16, leak row 24)
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();
-    _db?.close();
-    _auth?.close();
+    together?.dispose();
+    desk?.dispose();
+    unawaited(out.whenComplete(() {
+      pb?.dispose();
+      db?.close();
+      auth?.close();
+    }));
     super.dispose();
   }
 }

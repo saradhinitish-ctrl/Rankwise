@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!-- Spec 3: App Sandbox off (Sparkle updates and self-removal, 17.3); hardened runtime on in the build settings. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
 	<!-- No Developer ID yet: the app and its frameworks are ad hoc signed, so library validation must not apply. -->

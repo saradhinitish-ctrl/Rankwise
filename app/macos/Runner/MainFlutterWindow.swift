@@ -2,6 +2,7 @@ import AVFoundation
 import Cocoa
 import CoreAudio
 import FlutterMacOS
+import SwiftUI
 #if canImport(Sparkle)
 import Sparkle
 #endif
@@ -17,8 +18,11 @@ class MainFlutterWindow: NSWindow {
     SystemChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     InstallChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    ShareWatch.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.register(messenger: flutterViewController.engine.binaryMessenger)
+    ShieldChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.start()
+    DeskCard.register(messenger: flutterViewController.engine.binaryMessenger)
     // Closing hides the window; the app (and its connection) keeps running (14.4).
     self.isReleasedWhenClosed = false
 
@@ -43,6 +47,16 @@ enum SystemChannel {
         pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         result(true)
+        return
+      }
+      if call.method == "openLink" {
+        // Study music links open in the browser or music app; only web links are opened.
+        let s = (call.arguments as? [String: Any])?["url"] as? String ?? ""
+        if let u = URL(string: s), u.scheme == "https" || u.scheme == "http" {
+          result(NSWorkspace.shared.open(u))
+        } else {
+          result(false)
+        }
         return
       }
       guard call.method == "remove" else { result(FlutterMethodNotImplemented); return }
@@ -223,5 +237,276 @@ enum InstallChannel {
     } catch {
       return false
     }
+  }
+}
+
+/// The desk card (Kira, 15 Dec): a small JEE countdown in the Rankwise book style that floats in front of every window
+/// and every Space. Dart (practice/desk_card.dart) sends what to draw; the card never receives anything but study
+/// figures and one flag, `turn`, which only changes the colour of the full stop after the count (coral, or green).
+/// A click (not a drag) brings Rankwise forward on Today.
+enum DeskCard {
+  static var panel: NSPanel?
+  static let model = DeskModel()
+  static var channel: FlutterMethodChannel?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: "in.rankwise/desk", binaryMessenger: messenger)
+    channel = ch
+    ch.setMethodCallHandler { call, result in
+      guard call.method == "show" else { result(FlutterMethodNotImplemented); return }
+      let a = call.arguments as? [String: Any] ?? [:]
+      guard a["on"] as? Bool == true else {
+        panel?.orderOut(nil)
+        result(nil)
+        return
+      }
+      model.label = a["label"] as? String ?? ""
+      model.figure = a["figure"] as? String ?? ""
+      model.unit = a["unit"] as? String ?? ""
+      model.done = a["done"] as? Int ?? 0
+      model.goal = a["goal"] as? Int ?? 0
+      model.streak = a["streak"] as? Int ?? 0
+      model.turn = a["turn"] as? Bool ?? false
+      show()
+      result(nil)
+    }
+  }
+
+  static func show() {
+    if panel == nil {
+      DeskFonts.register()
+      let size = NSSize(width: 304, height: 164)
+      let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+      p.isFloatingPanel = true
+      p.level = .floating
+      p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+      p.hidesOnDeactivate = false
+      p.isReleasedWhenClosed = false
+      p.backgroundColor = .clear
+      p.isOpaque = false
+      p.hasShadow = true
+      p.isMovableByWindowBackground = false
+      p.contentView = DeskHost(rootView: DeskCardView(model: model))
+      if !p.setFrameUsingName("RankwiseDeskCard"), let screen = NSScreen.main {
+        let v = screen.visibleFrame
+        p.setFrameOrigin(NSPoint(x: v.maxX - size.width - 28, y: v.maxY - size.height - 28))
+      }
+      p.setFrameAutosaveName("RankwiseDeskCard")
+      panel = p
+    }
+    panel?.orderFrontRegardless()
+    DispatchQueue.main.async { panel?.invalidateShadow() }
+  }
+
+  static func open() {
+    NSApp.activate(ignoringOtherApps: true)
+    for w in NSApp.windows where w is MainFlutterWindow {
+      w.makeKeyAndOrderFront(nil)
+    }
+    channel?.invokeMethod("open", arguments: nil)
+  }
+}
+
+final class DeskModel: ObservableObject {
+  @Published var label = ""
+  @Published var figure = ""
+  @Published var unit = ""
+  @Published var done = 0
+  @Published var goal = 0
+  @Published var streak = 0
+  @Published var turn = false
+}
+
+/// Drag anywhere to move the card; a click that doesn't move opens Rankwise.
+final class DeskHost: NSHostingView<DeskCardView> {
+  private var moved = false
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) { moved = false }
+  override func mouseDragged(with event: NSEvent) {
+    moved = true
+    window?.performDrag(with: event)
+  }
+  override func mouseUp(with event: NSEvent) {
+    if !moved { DeskCard.open() }
+    moved = false
+  }
+}
+
+/// The app's own fonts, straight from the Flutter assets inside the bundle.
+enum DeskFonts {
+  static var done = false
+  static func register() {
+    guard !done else { return }
+    done = true
+    let fw = Bundle.main.privateFrameworksURL ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks")
+    for name in ["IMFellEnglish-Regular.ttf", "IMFellEnglishSC-Regular.ttf", "LibreCaslonText.ttf", "LibreCaslonText-Italic.ttf"] {
+      for base in ["App.framework/Resources", "App.framework/Versions/A/Resources"] {
+        let url = fw.appendingPathComponent("\(base)/flutter_assets/assets/fonts/\(name)")
+        if FileManager.default.fileExists(atPath: url.path) {
+          CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+          break
+        }
+      }
+    }
+  }
+
+  static func fell(_ size: CGFloat) -> Font { pick("IM_FELL_English_Roman", size, .serif) }
+  static func fellSC(_ size: CGFloat) -> Font { pick("IM_FELL_English_SC", size, .serif) }
+  static func caslonItalic(_ size: CGFloat) -> Font { pick("LibreCaslonText-Italic", size, .serif).italic() }
+
+  private static func pick(_ ps: String, _ size: CGFloat, _ design: Font.Design) -> Font {
+    NSFont(name: ps, size: size) != nil ? .custom(ps, fixedSize: size) : .system(size: size, design: design)
+  }
+}
+
+/// Colours from shared/design/tokens.json (day / night).
+struct DeskInk {
+  let paper, paperHi, ink, inkSoft, inkFaint, rule, coral, green, ribbon, ribbonLo, pencil: Color
+  static func of(_ scheme: ColorScheme) -> DeskInk {
+    func c(_ hex: UInt32) -> Color { Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255) }
+    return scheme == .dark
+      ? DeskInk(paper: c(0x1C1A16), paperHi: c(0x25221C), ink: c(0xEDE3CF), inkSoft: c(0xB3A78E), inkFaint: c(0x867B66), rule: c(0x3A352C),
+                coral: c(0xE69480), green: c(0x93C2A2), ribbon: c(0xA4382A), ribbonLo: c(0x6E2219), pencil: c(0xEDE3CF))
+      : DeskInk(paper: c(0xF2EAD9), paperHi: c(0xF7F1E4), ink: c(0x1F1B16), inkSoft: c(0x5E5444), inkFaint: c(0x8B7C64), rule: c(0xD6C8AC),
+                coral: c(0x9C2F1F), green: c(0x2F5A3E), ribbon: c(0xB23A2A), ribbonLo: c(0x7A2418), pencil: c(0x2A241C))
+  }
+}
+
+struct DeskCardView: View {
+  @ObservedObject var model: DeskModel
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let k = DeskInk.of(scheme)
+    let frac = model.goal <= 0 ? 0 : min(1, Double(model.done) / Double(model.goal))
+    ZStack(alignment: .topLeading) {
+      // Paper: a soft wash and a fixed grain, framed by the book's double rule.
+      RoundedRectangle(cornerRadius: 7, style: .continuous)
+        .fill(LinearGradient(colors: [k.paperHi, k.paper], startPoint: .top, endPoint: .bottom))
+      DeskGrain(ink: k.ink).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+      RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(k.rule, lineWidth: 1)
+      RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(k.rule.opacity(0.55), lineWidth: 0.75).padding(4)
+      DeskRibbon(face: k.ribbon, low: k.ribbonLo).frame(width: 14, height: 38).padding(.leading, 304 - 14 - 26)
+
+      VStack(alignment: .leading, spacing: 0) {
+        Text(model.label).font(DeskFonts.fellSC(11)).kerning(1.4).foregroundColor(k.coral).lineLimit(1)
+        Spacer(minLength: 2)
+        (Text(model.figure).font(DeskFonts.fell(model.unit.isEmpty ? 40 : 58)).foregroundColor(k.ink)
+          + Text(model.unit).font(DeskFonts.fell(28)).foregroundColor(k.ink)
+          + Text(".").font(DeskFonts.fell(model.unit.isEmpty ? 40 : 58)).foregroundColor(model.turn ? k.green : k.coral))
+          .kerning(-0.6)
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
+        Spacer(minLength: 4)
+        VStack(spacing: 2) {
+          Rectangle().fill(k.ink).frame(height: 1.4)
+          Rectangle().fill(k.ink).frame(height: 0.7)
+        }
+        Spacer(minLength: 8)
+        ZStack(alignment: .leading) {
+          Capsule().fill(k.inkFaint.opacity(0.22))
+          Capsule().fill(k.pencil).frame(width: max(0, 256 * frac))
+        }
+        .frame(width: 256, height: 3)
+        Spacer(minLength: 7)
+        HStack(alignment: .firstTextBaseline) {
+          Text("\(model.done) of \(model.goal) today").font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
+          Spacer()
+          Text(model.streak > 0 ? "\(model.streak)-day streak" : "No streak yet").font(DeskFonts.caslonItalic(12))
+            .foregroundColor(model.streak > 0 ? k.coral : k.inkFaint)
+        }
+      }
+      .padding(.horizontal, 24)
+      .padding(.top, 18)
+      .padding(.bottom, 16)
+    }
+    .frame(width: 304, height: 164)
+  }
+}
+
+/// The red bookmark ribbon from the book's spine, with a notched tail.
+struct DeskRibbon: View {
+  let face: Color, low: Color
+  var body: some View {
+    GeometryReader { g in
+      let w = g.size.width, h = g.size.height
+      Path { p in
+        p.move(to: .zero)
+        p.addLine(to: CGPoint(x: w, y: 0))
+        p.addLine(to: CGPoint(x: w, y: h))
+        p.addLine(to: CGPoint(x: w / 2, y: h - 6))
+        p.addLine(to: CGPoint(x: 0, y: h))
+        p.closeSubpath()
+      }
+      .fill(LinearGradient(colors: [low, face, face], startPoint: .top, endPoint: .bottom))
+      .shadow(color: .black.opacity(0.18), radius: 1, x: 0, y: 1)
+    }
+  }
+}
+
+/// A fixed, faint paper grain (same speckles every launch).
+struct DeskGrain: View {
+  let ink: Color
+  var body: some View {
+    Canvas { ctx, size in
+      var seed: UInt64 = 0x5EED_CA5E
+      func next() -> Double {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return Double(seed >> 33) / Double(1 << 31)
+      }
+      for _ in 0..<1400 {
+        let r = CGRect(x: next() * size.width, y: next() * size.height, width: 0.6 + next() * 0.9, height: 0.6 + next() * 0.9)
+        ctx.fill(Path(ellipseIn: r), with: .color(ink.opacity(0.025 + next() * 0.035)))
+      }
+    }
+    .allowsHitTesting(false)
+  }
+}
+
+/// Screenshot shield (round 2): while the private area is open, every window of the app is left out of screenshots,
+/// screen recordings and screen sharing (sharingType .none). The Mac has no screenshot notice, so nothing is reported.
+enum ShieldChannel {
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/shield", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "set" else { result(FlutterMethodNotImplemented); return }
+      let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+      for w in NSApp.windows { w.sharingType = on ? .none : .readOnly }
+      result(true)
+    }
+  }
+}
+
+/// Panic switch (Kira, 15 Dec): the notes close the moment the screen is shared. Asked about once a second, only
+/// while the notes are open. Signals that need no permission: macOS Screen Sharing / Remote Management, a mirrored
+/// or AirPlayed display, Zoom's share helper (it only runs while sharing), and, when the app may read window titles,
+/// a browser or meeting app's "sharing your screen" bar.
+enum ShareWatch {
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/share", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "shared" else { result(FlutterMethodNotImplemented); return }
+      result(isShared())
+    }
+  }
+
+  static let shareHelpers: Set<String> = ["CptHost", "caphost", "aomhost"]
+  static let sharingTitles = ["sharing your screen", "is sharing a window", "is sharing your screen", "you are screen sharing",
+                              "you're sharing", "you are sharing", "stop sharing"]
+
+  static func isShared() -> Bool {
+    if let dict = CGSessionCopyCurrentDictionary() as? [String: Any], (dict["CGSSessionScreenIsShared"] as? Bool) == true { return true }
+    if CGDisplayIsInMirrorSet(CGMainDisplayID()) != 0 { return true }
+    for app in NSWorkspace.shared.runningApplications {
+      if let name = app.localizedName, shareHelpers.contains(name) { return true }
+      if let url = app.executableURL, shareHelpers.contains(url.lastPathComponent) { return true }
+    }
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+    let me = ProcessInfo.processInfo.processIdentifier
+    for w in windows {
+      if (w[kCGWindowOwnerPID as String] as? Int32) == me { continue }
+      if let owner = w[kCGWindowOwnerName as String] as? String, shareHelpers.contains(owner) { return true }
+      guard let title = (w[kCGWindowName as String] as? String)?.lowercased(), !title.isEmpty else { continue }
+      if sharingTitles.contains(where: { title.contains($0) }) { return true }
+    }
+    return false
   }
 }

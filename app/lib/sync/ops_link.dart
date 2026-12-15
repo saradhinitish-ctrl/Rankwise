@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../margin/shared_desk.dart';
+import '../margin/keepsakes.dart';
 import '../margin/thread.dart';
+import '../margin/together.dart';
 import 'messenger.dart';
 import 'store.dart';
 
@@ -18,6 +21,8 @@ class OpsLink implements Link {
   final Messenger messenger;
   final Set<String> _own;
   Thread? thread;
+  SharedDesk? desk;
+  Keepsakes? keepsakes;
   void Function(List<Map<String, Object?>>)? _handler;
 
   /// My own devices' ids, this one included. Updated when the device list changes.
@@ -29,8 +34,8 @@ class OpsLink implements Link {
   @override
   Future<void> push(List<Map<String, Object?>> ops) async {
     // Stars are private (11.19): they go to my own devices only.
-    // So are scheduled lines until they are sent (11.27).
-    bool own(Map<String, Object?> o) => const {'sr', 'sc', 'scx'}.contains(o['o']);
+    // So are scheduled lines until they are sent (11.27), and the keys of my sealed letters.
+    bool own(Map<String, Object?> o) => const {'sr', 'sc', 'scx', ...Keepsakes.ownOnly}.contains(o['o']);
     final mineOnly = [for (final o in ops) if (own(o)) o];
     final shared = [for (final o in ops) if (!own(o)) o];
     if (mineOnly.isNotEmpty) {
@@ -50,7 +55,10 @@ class OpsLink implements Link {
     final t = thread;
     if (t == null) return;
     final theirs = !_own.contains(to.deviceId);
-    await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true})], to: [to]);
+    final ks = theirs ? null : keepsakes?.history(); // highlights, countdown and letters go to my own new devices
+    await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true, 'ks': ?ks})], to: [to]);
+    final d = desk;
+    if (d != null) await messenger.send([jsonEncode({'tbh': d.snapshot(), if (theirs) 'flip': true})], to: [to]);
   }
 
   /// Health summaries from the other devices (24.4).
@@ -71,8 +79,21 @@ class OpsLink implements Link {
         to: peers, ping: ping ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
+  /// The round-2 rituals (mood, good night, daily question, page, focus pulse, capture notices) ride beside the ops.
+  late final ExtraLink extra = _Extra(this);
+  /// Silent SOS: the other person's signal keys, as they arrive (device id, key).
+  void Function(String deviceId, String key)? onBeaconKey;
+
+  /// Gives my signal key to the other person's devices only (never to my own: they never receive my signals).
+  Future<void> sendBeaconKey(String deviceId, String key) async {
+    final theirs = [for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p];
+    if (theirs.isEmpty) return;
+    await messenger.send([jsonEncode({'bk': {'d': deviceId, 'k': key}})], to: theirs);
+  }
+
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
+  bool _takeTheirDesk = false;
 
   void _arrived(Msg m) {
     final Map<String, dynamic> body;
@@ -91,14 +112,41 @@ class OpsLink implements Link {
         _handler?.call(list);
       }
     }
+    final rt = body['rt'];
+    if (rt is List) (extra as _Extra)._handler?.call([for (final o in rt) (o as Map).cast<String, Object?>()], own);
     final cl = body['cl'];
     if (cl is Map) onCall?.call(cl.cast<String, Object?>(), m.sender, DateTime.fromMillisecondsSinceEpoch(m.ts));
     if (body.containsKey('hs')) onHealth?.call(body['hs']);
+    final tbh = body['tbh'];
+    if (tbh is String && own) desk?.mergeSnapshot(tbh);
+    if (tbh is String && !own && body['flip'] == true && (acceptTheirHistory || _takeTheirDesk)) {
+      desk?.mergeSnapshot(tbh, flip: true);
+      _takeTheirDesk = false;
+    }
+    final bk = body['bk'];
+    if (bk is Map && !own && bk['d'] == m.sender && bk['k'] is String) onBeaconKey?.call(m.sender, bk['k'] as String);
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
+    final ks = body['ks'];
+    if (ks is String && own) unawaited(keepsakes?.merge(ks));
     if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {
       thread?.mergeSnapshot(hist, flip: true);
       acceptTheirHistory = false;
+      _takeTheirDesk = true; // the desk follows the history in its own bundle
     }
   }
+}
+
+class _Extra implements ExtraLink {
+  _Extra(this.l);
+  final OpsLink l;
+  void Function(List<Map<String, Object?>>, bool)? _handler;
+
+  @override
+  set onOps(void Function(List<Map<String, Object?>> ops, bool own) handler) => _handler = handler;
+
+  /// Every linked device. Only a good night or a daily answer may ping the other person's locked devices.
+  @override
+  Future<void> push(List<Map<String, Object?>> ops, {bool ping = false}) => l.messenger.send([jsonEncode({'rt': ops})],
+      ping: ping ? {for (final p in l.messenger.peers) if (!l.ownDevices.contains(p.deviceId)) p.deviceId} : const {});
 }

@@ -1,0 +1,112 @@
+// The Mac desk card: a JEE countdown whose full stop turns green when it's my turn (Kira's request, 15 Dec).
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rankwise/practice/desk_card.dart';
+import 'package:rankwise/practice/progress.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  DeskTurn turnWith(Map<String, String> s) => DeskTurn(load: () async => s['m'], save: (m) async => s['m'] = m);
+
+  group('turn mark', () {
+    test('a new line lights it; opening here clears it; lines seen while open never light it', () async {
+      final s = <String, String>{};
+      final t = turnWith(s);
+      expect(t.lit.value, isFalse);
+      await t.fresh(['-Na1']);
+      expect(t.lit.value, isTrue);
+      t.privateOpen = true;
+      await Future<void>.delayed(Duration.zero);
+      expect(t.lit.value, isFalse);
+      expect(s['m'], '-Na1');
+      await t.fresh(['-Na2']); // arrives while I'm reading
+      expect(t.lit.value, isFalse);
+      expect(s['m'], '-Na2');
+      t.privateOpen = false;
+      await t.fresh(['-Na3', '-Na4']);
+      expect(t.lit.value, isTrue);
+    });
+
+    test('read on another device clears it and remembers how far', () async {
+      final s = <String, String>{};
+      final t = turnWith(s);
+      await t.fresh(['-Nb1', '-Nb2']);
+      await t.clear();
+      expect(t.lit.value, isFalse);
+      expect(s['m'], '-Nb2');
+    });
+
+    test('after a relaunch, lines still waiting in the mailbox stay dark; newer ones light it', () async {
+      final s = <String, String>{'m': '-Nc5'};
+      final t = turnWith(s);
+      await t.fresh(['-Nc3', '-Nc5']);
+      expect(t.lit.value, isFalse);
+      await t.fresh(['-Nc6']);
+      expect(t.lit.value, isTrue);
+    });
+
+    test('a fresh install with lines waiting lights it', () async {
+      final t = turnWith({});
+      await t.fresh(['-Nd1']);
+      expect(t.lit.value, isTrue);
+    });
+  });
+
+  group('face', () {
+    const p = ProgressSnapshot(streak: 21, solvedToday: 12, dailyGoal: 20);
+    test('counts calendar days to the exam and labels the session', () {
+      final exam = DateTime(2027, 1, 22);
+      expect(DeskFace.daysTo(exam, DateTime(2026, 12, 15, 23, 59)), 38);
+      expect(DeskFace.daysTo(exam, DateTime(2026, 12, 16, 0, 1)), 37);
+      final f = DeskFace.build(on: true, exam: exam, now: DateTime(2026, 12, 15, 14), p: p, turn: false);
+      expect(f.label, 'JEE MAIN 2027 · SESSION 1');
+      expect((f.figure, f.unit), ('38', ' days'));
+      expect((f.done, f.goal, f.streak), (12, 20, 21));
+      expect(DeskFace.labelFor(DateTime(2027, 4, 2)), 'JEE MAIN 2027 · SESSION 2');
+      expect(DeskFace.labelFor(DateTime(2027, 9, 2)), 'JEE MAIN 2027');
+      expect(DeskFace.build(on: true, exam: exam, now: DateTime(2027, 1, 21), p: p, turn: false).unit, ' day');
+      expect(DeskFace.build(on: true, exam: exam, now: DateTime(2027, 1, 22), p: p, turn: false).figure, 'Exam day');
+    });
+
+    test('carries nothing but study figures and the turn flag', () {
+      final m = DeskFace.build(on: true, exam: DateTime(2027, 1, 22), now: DateTime(2026, 12, 15), p: p, turn: true).toMap();
+      expect(m.keys.toSet(), {'on', 'label', 'figure', 'unit', 'done', 'goal', 'streak', 'turn'});
+      expect(m['turn'], isTrue);
+    });
+
+    test('exam date setting round-trips and defaults to 22 January 2027', () {
+      expect(DeskSettings.examFrom(null), DateTime(2027, 1, 22));
+      expect(DeskSettings.examFrom('garbage'), DateTime(2027, 1, 22));
+      expect(DeskSettings.examFrom(DeskSettings.examText(DateTime(2027, 4, 2))), DateTime(2027, 4, 2));
+    });
+  });
+
+  test('the card is redrawn when the turn changes, and only when something changed', () async {
+    const ch = MethodChannel('test/desk');
+    final sent = <Map>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+      if (call.method == 'show') sent.add(call.arguments as Map);
+      return null;
+    });
+    final t = turnWith({});
+    final card = DeskCard(
+        turn: t,
+        channel: ch,
+        face: (turn) async => DeskFace.build(on: true, exam: DateTime(2027, 1, 22), now: DateTime(2026, 12, 15), p: const ProgressSnapshot(), turn: turn));
+    card.start();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(sent, hasLength(1));
+    expect(sent.last['turn'], isFalse);
+    await card.push();
+    expect(sent, hasLength(1), reason: 'nothing changed');
+    await t.fresh(['-Ne1']);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(sent, hasLength(2));
+    expect(sent.last['turn'], isTrue);
+    await t.clear();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(sent.last['turn'], isFalse);
+    card.stop();
+  });
+}

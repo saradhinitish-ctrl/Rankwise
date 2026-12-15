@@ -25,6 +25,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         Voice(this).register(flutterEngine)
         Updates(this).register(flutterEngine)
+        Shield(this).register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "in.rankwise/system").setMethodCallHandler { call, result ->
             when (call.method) {
                 // 17.3: an app can't uninstall itself; it opens the system dialog and the person taps Uninstall.
@@ -51,6 +52,22 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 // 15: the call's foreground service (microphone, plus screen capture while sharing).
+                // Study music links open in the browser or music app; only web links are opened.
+                "openLink" -> {
+                    try {
+                        val u = Uri.parse(call.argument<String>("url") ?: "")
+                        if (u.scheme == "https" || u.scheme == "http") {
+                            val i = Intent(Intent.ACTION_VIEW, u)
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(i)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "callService" -> {
                     CallService.set(this, call.argument<Boolean>("on") ?: false, call.argument<Boolean>("screen") ?: false)
                     result.success(true)
@@ -62,6 +79,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         CallService.set(this, false, false)
+        Shield.current?.off()
         super.onDestroy()
     }
 }
@@ -214,4 +232,72 @@ class UpdateStatus : BroadcastReceiver() {
             else -> { Updates.pending?.success(false); Updates.pending = null }
         }
     }
+}
+
+/**
+ * Screenshot shield (round 2): FLAG_SECURE while the private area is open, so screenshots and recordings come out
+ * black and the app switcher card is blank. On Android 14+ a screenshot attempt is reported, and on Android 15+ a
+ * recording that can see the window; Dart tells the other side. Practice is never shielded.
+ */
+class Shield(private val activity: android.app.Activity) : EventChannel.StreamHandler {
+    companion object { var current: Shield? = null }
+    private var sink: EventChannel.EventSink? = null
+    private var on = false
+    private var shotCb: Any? = null
+    private var recCb: Any? = null
+
+    fun register(engine: FlutterEngine) {
+        current = this
+        MethodChannel(engine.dartExecutor.binaryMessenger, "in.rankwise/shield").setMethodCallHandler { call, result ->
+            if (call.method == "set") {
+                if (call.argument<Boolean>("on") == true) on() else off()
+                result.success(true)
+            } else result.notImplemented()
+        }
+        EventChannel(engine.dartExecutor.binaryMessenger, "in.rankwise/shield/events").setStreamHandler(this)
+    }
+
+    private fun on() {
+        if (on) return
+        on = true
+        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val cb = android.app.Activity.ScreenCaptureCallback { sink?.success("shot") }
+                activity.registerScreenCaptureCallback(activity.mainExecutor, cb)
+                shotCb = cb
+            }
+            if (Build.VERSION.SDK_INT >= 35) {
+                val wm = activity.getSystemService(android.view.WindowManager::class.java)
+                val cb = java.util.function.Consumer<Int> { state ->
+                    if (state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE) main.post { sink?.success("rec") }
+                }
+                val initial = wm.addScreenRecordingCallback(activity.mainExecutor, cb)
+                recCb = cb
+                if (initial == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE) sink?.success("rec")
+            }
+        } catch (e: Exception) {
+            // Permission missing or an OEM quirk: the flag alone still blocks the capture.
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    fun off() {
+        if (!on) return
+        on = false
+        activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) (shotCb as? android.app.Activity.ScreenCaptureCallback)?.let { activity.unregisterScreenCaptureCallback(it) }
+            if (Build.VERSION.SDK_INT >= 35) {
+                @Suppress("UNCHECKED_CAST")
+                (recCb as? java.util.function.Consumer<Int>)?.let { activity.getSystemService(android.view.WindowManager::class.java).removeScreenRecordingCallback(it) }
+            }
+        } catch (e: Exception) {}
+        shotCb = null
+        recCb = null
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { sink = events }
+    override fun onCancel(arguments: Any?) { sink = null }
 }
