@@ -35,7 +35,10 @@ jobs:
           [ -x "$HOME/flutter/bin/flutter" ] || git clone --depth 1 --branch $FLUTTER_VERSION https://github.com/flutter/flutter.git "$HOME/flutter"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
       - name: Build APK (release, throwaway key)
-        run: cd app && flutter pub get && flutter build apk --release
+        run: |
+          cd app && flutter pub get && flutter build apk --release --target-platform android-arm,android-arm64
+          SIZE=$(stat -c %s build/app/outputs/flutter-apk/app-release.apk); echo "apk $SIZE bytes"
+          [ "$SIZE" -lt 95000000 ] || { echo "APK over 95 MB: the website copy would be refused by GitHub"; exit 1; }
 
   mac:
     if: contains(github.event.pull_request.title, '[mac]')

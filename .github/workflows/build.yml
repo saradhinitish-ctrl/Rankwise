@@ -75,8 +75,11 @@ jobs:
           cd app
           flutter pub get 2>&1 | tee -a ../build-android.log
           PUB=""; [ -f "$RUNNER_TEMP/update.key" ] && PUB=$(dart run tool/update_key.dart public "$RUNNER_TEMP/update.key" | tail -1)
-          flutter build apk --release --build-number=$GITHUB_RUN_NUMBER --dart-define=RW_SITE=$RW_SITE \
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=$GITHUB_RUN_NUMBER --dart-define=RW_SITE=$RW_SITE \
             --dart-define=RW_UPDATE_PUB=$PUB --dart-define=RW_BUILD=$GITHUB_RUN_NUMBER 2>&1 | tee -a ../build-android.log
+          # GitHub refuses files over 100 MB; the website copy lives in git. x86_64 (emulators only) is left out for this.
+          SIZE=$(stat -c %s build/app/outputs/flutter-apk/app-release.apk); echo "apk $SIZE bytes" | tee -a ../build-android.log
+          [ "$SIZE" -lt 95000000 ] || { echo "APK over 95 MB: GitHub would refuse it" | tee -a ../build-android.log; exit 1; }
       - name: Signed update feed
         run: |
           set -o pipefail

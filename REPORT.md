@@ -297,3 +297,11 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - **TURN not set up.** STUN only (15). A TURN relay can be added at build time with `--dart-define=RW_TURN_URL/RW_TURN_USER/RW_TURN_PASS`; until then a strict network shows "Couldn't connect on this network…" and records CAL-010.
 - **Ringing is silent.** Sounds are off in this area by default (11.20); the phone gives a soft repeating haptic and the screen shows the call. Locked phones get the normal disguised ping, not a call screen.
 - **Not built yet:** call summaries in the timeline ("Video call · 12 min", "Missed voice call", 11.25), the shared-screen blur when other sharing apps run (16 item 1).
+
+## Conversation features, 15 December
+
+- **Words.** "Disappearing messages" would fail 7.1, so the app says "disappearing notes".
+- **Stars and schedules stay with me.** `sr`, `sc` and `scx` ops go only to my own devices (`OpsLink.push`).
+- **Scheduled lines** keep their schedule id as the line id, so when two of my devices both send one, every device shows it once. A device that was asleep at the time sends late, at its next unlock; there is no compare-and-set claim (11.27) because the id makes a double send harmless.
+- **Call notes and timer notices** are local lines (`Line.call`), never sent, never unread, not pinned or forwarded; history sent to the other person's restored device leaves them out.
+- **Link previews** are fetched with `dart:io` HttpClient (5 s, 768 KB page cap, picture shrunk to 240 px). There is no setting to turn them off yet; each preview can be removed before sending.

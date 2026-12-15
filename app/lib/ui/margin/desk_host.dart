@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecoration, InputBorder, Material, MaterialType, TextInputType;
 
 import '../../margin/desk_session.dart';
+import '../../margin/thread.dart';
 import '../../margin/link_preview.dart';
 import '../../margin/words.g.dart';
 import '../../health/export.dart';
@@ -460,6 +461,22 @@ class _DevicesState extends State<_Devices> {
               else
                 const _Body('You have 3 devices linked, the most allowed. Remove one to add another.'),
               if (s.error != null) _Error(s.error!),
+              if (s.thread != null) ...[
+                const SizedBox(height: 18),
+                const _Pen('disappearing'),
+                const SizedBox(height: 4),
+                const _Body('New lines disappear this long after they are sent, or after they are read on the other side. Applies to both of you.'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final d in Thread.disappearChoices)
+                    _Chip(
+                      key: ValueKey('disappear-${d.inHours}'),
+                      label: switch (d.inHours) { 0 => 'Off', 24 => '24 hours', 168 => '7 days', _ => '90 days' },
+                      on: s.thread!.disappearAfter == d,
+                      onTap: () => setState(() => s.thread!.setDisappearing(d)),
+                    ),
+                ]),
+              ],
               if (s.watch != null && s.cueChoices.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 const _Pen('pings'),
