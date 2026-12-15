@@ -126,6 +126,20 @@ class Updater extends ChangeNotifier {
     }
   }
 
+  /// Opening the app, and every [soon] while it runs (Kira, 15 Dec): ask the feed now, unless an update is already
+  /// waiting or a check is running.
+  static const soon = Duration(minutes: 2);
+  bool _polling = false;
+  Future<void> poll() async {
+    if (ready != null || _polling) return;
+    _polling = true;
+    try {
+      await run(force: true);
+    } finally {
+      _polling = false;
+    }
+  }
+
   /// Settings > Check for updates: checks now whatever the clock says, and says in plain words what it found.
   Future<String> checkNow() async {
     final r = ready;

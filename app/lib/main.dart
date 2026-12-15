@@ -145,7 +145,7 @@ Future<void> main() async {
     );
     updater = u;
     unawaited(u.tidy().then((_) => u.run()));
-    Timer.periodic(Updater.every, (_) => u.run()); // an update shows within minutes of being published
+    Timer.periodic(Updater.soon, (_) => u.poll()); // an update shows within two minutes of being published
   }
 
   // Settings > Check for updates. Android asks the feed; the Mac asks Sparkle (which shows its own window).

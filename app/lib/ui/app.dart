@@ -230,6 +230,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
             ]);
           }),
           if (widget.updater != null && opened == null) UpdateBanner(updater: widget.updater!),
+          if (widget.updater != null && opened == null) UpdatePrompt(updater: widget.updater!),
           if (showMove && opened == null) MoveSheet(move: widget.moveToApplications!, dismiss: () => setState(() => showMove = false)),
           if (opened != null && widget.privateBuilder != null)
             LayoutBuilder(builder: (context, box) {

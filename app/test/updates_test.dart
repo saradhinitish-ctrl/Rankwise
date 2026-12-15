@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState, Stack;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankwise/crypto/primitives.dart';
 import 'package:rankwise/health/health.dart';
@@ -232,6 +233,49 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
     expect(taps, 1);
+  });
+
+  testWidgets('a ready update pops up on its own: Install installs, Later hides it until the app is opened again (Kira, 15 Dec)', (tester) async {
+    late Updater u;
+    var taps = 0;
+    final r = await tester.runAsync(Release.make);
+    final apk = Uint8List.fromList(List.generate(64, (i) => i));
+    final (feed, _) = (await tester.runAsync(() => r!.publish('1.4.3', apk)))!;
+    await tester.runAsync(() async {
+      u = make(r!, {feedUri.toString(): utf8.encode(feed), 'https://github.com/rankwise-app/downloads/releases/download/v/Rankwise.apk': apk},
+          inst: (_) async => ++taps > 0);
+    });
+    await tester.pumpWidget(MaterialApp(builder: (c, w) => RwScope(night: false, child: w!), home: Scaffold(body: Stack(children: [UpdatePrompt(updater: u)]))));
+    expect(find.byKey(const ValueKey('update-prompt')), findsNothing);
+    await tester.runAsync(() => u.poll());
+    await tester.pump();
+    expect(find.text('The update is ready for you to install'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('update-later')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('update-prompt')), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('update-prompt')), findsOneWidget, reason: 'opening the app again shows it again');
+    await tester.tap(find.byKey(const ValueKey('update-install')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+  });
+
+  test('poll asks the feed every time, but not while an update is already waiting', () async {
+    final r = await Release.make();
+    var fetches = 0;
+    final (feed, _) = await r.publish('1.4.2', Uint8List(1));
+    final now = DateTime(2026, 12, 13, 9);
+    final u = Updater(feed: feedUri, publicKey: r.pub, dir: Directory('${dir.path}/u3'), current: '1.4.2', clock: () => now,
+        get: (_) async {
+      fetches++;
+      return utf8.encode(feed);
+    });
+    await u.poll();
+    await u.poll();
+    expect(fetches, 2, reason: 'opening the app does not wait for the 10-minute clock');
   });
 
   testWidgets('the Mac move sheet moves once, explains a failure, and can be put off', (tester) async {
