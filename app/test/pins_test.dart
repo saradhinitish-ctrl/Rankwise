@@ -51,6 +51,22 @@ void main() {
     p.dispose();
   });
 
+  testWidgets('forward re-sends within the conversation with a Forwarded label and the same media (11.26)', (tester) async {
+    final p = Pair();
+    p.them.send('their note');
+    await tester.pump();
+    p.now = p.now.add(const Duration(minutes: 1));
+    final f = p.me.forward(p.me.lines.single.id)!;
+    await tester.pump();
+    expect(f.forwarded, isTrue);
+    expect(f.mine, isTrue);
+    expect(p.them.lines.last.text, 'their note');
+    expect(p.them.lines.last.forwarded, isTrue);
+    p.me.addCallNote(video: false, mine: true, how: 'done');
+    expect(p.me.forward(p.me.lines.last.id), isNull, reason: 'call notes are not forwarded');
+    p.dispose();
+  });
+
   testWidgets('stars are private: the other person never sees them', (tester) async {
     final p = Pair();
     final l = p.me.send('remember this');
@@ -118,6 +134,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('menu-star')));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const ValueKey('starred')), findsOneWidget);
+
+    p.now = p.now.add(const Duration(minutes: 1));
+    p.me.send('my own words');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.longPress(find.textContaining('my own words', findRichText: true).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('menu-info')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('info-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('info-Delivered')), findsOneWidget);
+    await tester.tapAt(const Offset(30, 300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('info-card')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('unpin')));
     await tester.pump(const Duration(milliseconds: 400));

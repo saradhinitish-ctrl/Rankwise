@@ -66,6 +66,9 @@ class ThreadViewState extends State<ThreadView> {
   /// Which pin the pinned strip shows (11.19); a tap jumps to it and moves on to the next.
   int pinIndex = 0;
 
+  /// The line whose Info card is open (own lines: sent, delivered, read times).
+  String? infoFor;
+
   /// Search shows only starred lines (11.19: the starred list).
   bool starredOnly = false;
   String? highlightId, firstUnreadId, menuFor;
@@ -311,6 +314,7 @@ class ThreadViewState extends State<ThreadView> {
       replyTo = null;
       editing = null;
       menuFor = null;
+      infoFor = null;
       if (searching) {
         searching = false;
         starredOnly = false;
@@ -582,6 +586,14 @@ class ThreadViewState extends State<ThreadView> {
                         ),
                         if (undo != null)
                           Positioned(left: 0, right: 0, bottom: 10, child: Center(child: _UndoBar(onUndo: undoDelete))),
+                        if (infoFor != null && t.byId(infoFor!) != null)
+                          Positioned.fill(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => infoFor = null),
+                              child: Center(child: _InfoCard(line: t.byId(infoFor!)!, onClose: () => setState(() => infoFor = null))),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -766,6 +778,18 @@ class ThreadViewState extends State<ThreadView> {
                       HapticFeedback.selectionClick();
                       t.star(l.id, !l.starred);
                       setState(() => menuFor = null);
+                    },
+                    onForward: () {
+                      HapticFeedback.lightImpact();
+                      t.forward(l.id);
+                      setState(() => menuFor = null);
+                      jumpToLatest();
+                    },
+                    onInfo: () {
+                      setState(() {
+                        menuFor = null;
+                        infoFor = l.id;
+                      });
                     },
                   )
                 : null,
@@ -1710,12 +1734,14 @@ class _Menu extends StatelessWidget {
     this.pinned = false,
     this.onPin,
     this.onStar,
+    this.onForward,
+    this.onInfo,
   });
   final Line line;
   final bool canEdit, canUnsend, pinned;
   final ValueChanged<String> onReact;
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
-  final VoidCallback? onPin, onStar;
+  final VoidCallback? onPin, onStar, onForward, onInfo;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
@@ -1801,6 +1827,8 @@ class _Menu extends StatelessWidget {
                       if (!line.gone) item('copy', Icons.copy_rounded, 'Copy', onCopy),
                       if (canEdit) item('edit', Icons.edit_outlined, 'Edit', onEdit),
                       if (!line.gone && onPin != null) item('pin', pinned ? Icons.push_pin : Icons.push_pin_outlined, pinned ? 'Unpin' : 'Pin', onPin!),
+                      if (!line.gone && !line.once && onForward != null) item('forward', Icons.shortcut_rounded, 'Forward', onForward!),
+                      if (line.mine && !line.gone && onInfo != null) item('info', Icons.info_outline_rounded, 'Info', onInfo!),
                       if (!line.gone && onStar != null)
                         item('star', line.starred ? Icons.star_rounded : Icons.star_outline_rounded, line.starred ? 'Unstar' : 'Star', onStar!),
                       if (!line.gone)
@@ -1873,6 +1901,68 @@ class _CallNote extends StatelessWidget {
             ),
           ],
         ]),
+      ),
+    );
+  }
+}
+
+/// Info for one of my lines (11.23): when it was sent, delivered and read.
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.line, required this.onClose});
+  final Line line;
+  final VoidCallback onClose;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    String when(DateTime? t) {
+      if (t == null) return '—';
+      final now = DateTime.now();
+      final day = dayLabel(t, now);
+      return '$day, ${clockLabel(t)}';
+    }
+
+    Widget row(String label, DateTime? t, IconData icon) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: t == null ? p.pencil : p.ink),
+            const SizedBox(width: 10),
+            SizedBox(width: 82, child: Text(label, style: type.small.copyWith(fontWeight: FontWeight.w600))),
+            Text(when(t), key: ValueKey('info-$label'), style: type.small.copyWith(color: t == null ? p.pencil : p.ink)),
+          ]),
+        );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1),
+      duration: const Duration(milliseconds: 320),
+      curve: SpringCurve(Motion.sheet),
+      builder: (c, v, child) => Transform.scale(scale: v, child: Opacity(opacity: ((v - 0.9) * 10).clamp(0.0, 1.0), child: child)),
+      child: GestureDetector(
+        onTap: () {},
+        child: Transform.rotate(
+          angle: -0.8 * math.pi / 180,
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+            CustomPaint(
+              key: const ValueKey('info-card'),
+              painter: NotePainter(face: p.strip, seed: seedOf(line.id), p: p, lift: 2.4),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 14, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Info', style: type.name.copyWith(fontSize: 22)),
+                    const SizedBox(width: 60),
+                    _IconTap(icon: Icons.close_rounded, label: 'Close', onTap: onClose),
+                  ]),
+                  const SizedBox(height: 6),
+                  row('Sent', line.sentAt, Icons.done_rounded),
+                  row('Delivered', line.deliveredAt, Icons.done_all_rounded),
+                  row('Read', line.readAt, Icons.visibility_outlined),
+                  if (line.editedAt != null) row('Edited', line.editedAt, Icons.edit_outlined),
+                ]),
+              ),
+            ),
+            const Positioned(top: -8, child: Tape(width: 52, height: 14, angle: 0.04, seed: 21)),
+          ]),
+        ),
       ),
     );
   }

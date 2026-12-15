@@ -378,6 +378,14 @@ class Thread extends ChangeNotifier {
 
   // ---------------------------------------------------------------- pins, stars, call notes (11.19, 11.25)
 
+  /// Forward within the conversation (11.26): a new line of mine with the same text and media (the encrypted blobs
+  /// are reused, nothing is uploaded again) and a "Forwarded" label.
+  Line? forward(String id) {
+    final l = _byId[id];
+    if (l == null || l.gone || l.isNote || l.staged || l.once) return null;
+    return send(l.text, forwarded: true, att: l.att);
+  }
+
   bool isPinned(String id) => _pinAt.containsKey(id);
 
   /// Pins or unpins for both people. A fourth pin pushes out the oldest.
