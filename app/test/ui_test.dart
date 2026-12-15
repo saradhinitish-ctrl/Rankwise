@@ -11,6 +11,7 @@ import 'package:rankwise/ui/app.dart';
 import 'package:rankwise/ui/screens/design_sheet.dart';
 import 'package:rankwise/ui/shell.dart';
 import 'package:rankwise/ui/theme.dart';
+import 'package:rankwise/ui/screens/chapters.dart';
 import 'package:rankwise/ui/widgets/keycap.dart';
 import 'package:rankwise/ui/widgets/sticker.dart';
 
@@ -125,6 +126,27 @@ void main() {
   });
 
   group('practice shell', () {
+    testWidgets('changing section settles the new page in (a short drift and fade), never a hard cut', (tester) async {
+      tester.view.physicalSize = const Size(1280, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await loadGrain(tester);
+      await tester.pumpWidget(RankwiseApp(content: loadContent(), appearance: Appearance.day, now: DateTime(2026, 12, 13, 9, 30)));
+      await tester.pumpAndSettle();
+      final x0 = tester.getTopLeft(find.byType(PracticeShell)).dx;
+      await tester.tap(find.byKey(const ValueKey('nav-chapters')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      double faded() => tester.widgetList<Opacity>(find.ancestor(of: find.byType(ChaptersScreen), matching: find.byType(Opacity))).fold(1.0, (a, o) => a * o.opacity);
+      expect(faded(), lessThan(1), reason: 'still settling in');
+      expect(faded(), greaterThan(0.25), reason: 'never blank');
+      final mid = tester.getTopLeft(find.byType(ChaptersScreen)).dx;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(faded(), 1);
+      expect(tester.getTopLeft(find.byType(ChaptersScreen)).dx, lessThan(mid), reason: 'drifted in from the right (Chapters comes after Today)');
+      expect(tester.getTopLeft(find.byType(PracticeShell)).dx, x0);
+    });
+
     setUpAll(loadAppFonts);
 
     testWidgets('a fresh install shows no made-up progress and offers the diagnostic (6.5)', (tester) async {

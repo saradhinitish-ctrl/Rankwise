@@ -84,6 +84,7 @@ void main() {
     // The question itself, mid-answer, inside the shell.
     final shell = tester.state<PracticeShellState>(find.byType(PracticeShell));
     shell.startSession('Rotational Motion', [q, ...c.forUnit(q.unit).where((x) => x.id != q.id)], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const ValueKey('option-1')));
     await tester.pump(const Duration(milliseconds: 300));
@@ -95,6 +96,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-thermodynamics-03');
     await mount(tester, const Size(1280, 860), RankwiseApp(content: c, appearance: Appearance.night, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Thermodynamics', [q], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(find.byKey(const ValueKey('answer-field')), '1500');
     await tester.pump();
@@ -151,6 +153,7 @@ void main() {
         i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer! * (i % 3 == 0 ? 2 : 1)) : '${(paper.questions[i].options!.correct + (i % 4 == 3 ? 1 : 0)) % 4}')
     ];
     shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 60000 + (i * 7919) % 120000]));
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/mock_result_night.png'));
   });
@@ -365,6 +368,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-rotational-motion-03');
     await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.day, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Rotational Motion', [q, ...c.forUnit(q.unit).where((x) => x.id != q.id)], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const ValueKey('option-1')));
     await tester.pump(const Duration(milliseconds: 300));
@@ -376,6 +380,7 @@ void main() {
     final q = c.questions.firstWhere((q) => q.id == 'phy-thermodynamics-03');
     await mount(tester, phone, RankwiseApp(content: c, appearance: Appearance.night, now: now));
     tester.state<PracticeShellState>(find.byType(PracticeShell)).startSession('Thermodynamics', [q], 'practice');
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await tester.enterText(find.byKey(const ValueKey('answer-field')), '1500');
     await tester.pump();
@@ -407,6 +412,7 @@ void main() {
     final paper = shell.mocks.papers.first;
     final answers = [for (var i = 0; i < paper.questions.length; i++) i % 5 == 4 ? null : (paper.questions[i].isNumerical ? formatAnswer(paper.questions[i].answer!) : '${paper.questions[i].options!.correct}')];
     shell.showResult(paper, MockResult.of(paper, answers, [for (var i = 0; i < paper.questions.length; i++) 90000]));
+    await tester.pump(); // the new page starts settling in (PageTurn); the next pump lets it finish
     await tester.pump(const Duration(milliseconds: 600));
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/phone_mock_result_day.png'));
   });
