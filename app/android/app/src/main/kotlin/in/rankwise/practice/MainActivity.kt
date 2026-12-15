@@ -51,6 +51,22 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 // 15: the call's foreground service (microphone, plus screen capture while sharing).
+                // Study music links open in the browser or music app; only web links are opened.
+                "openLink" -> {
+                    try {
+                        val u = Uri.parse(call.argument<String>("url") ?: "")
+                        if (u.scheme == "https" || u.scheme == "http") {
+                            val i = Intent(Intent.ACTION_VIEW, u)
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(i)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "callService" -> {
                     CallService.set(this, call.argument<Boolean>("on") ?: false, call.argument<Boolean>("screen") ?: false)
                     result.success(true)

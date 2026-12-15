@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../margin/shared_desk.dart';
 import '../margin/thread.dart';
 import 'messenger.dart';
 import 'store.dart';
@@ -18,6 +19,7 @@ class OpsLink implements Link {
   final Messenger messenger;
   final Set<String> _own;
   Thread? thread;
+  SharedDesk? desk;
   void Function(List<Map<String, Object?>>)? _handler;
 
   /// My own devices' ids, this one included. Updated when the device list changes.
@@ -51,6 +53,8 @@ class OpsLink implements Link {
     if (t == null) return;
     final theirs = !_own.contains(to.deviceId);
     await messenger.send([jsonEncode({'hist': t.history(), if (theirs) 'flip': true})], to: [to]);
+    final d = desk;
+    if (d != null) await messenger.send([jsonEncode({'tbh': d.snapshot(), if (theirs) 'flip': true})], to: [to]);
   }
 
   /// Health summaries from the other devices (24.4).
@@ -73,6 +77,7 @@ class OpsLink implements Link {
 
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
+  bool _takeTheirDesk = false;
 
   void _arrived(Msg m) {
     final Map<String, dynamic> body;
@@ -94,11 +99,18 @@ class OpsLink implements Link {
     final cl = body['cl'];
     if (cl is Map) onCall?.call(cl.cast<String, Object?>(), m.sender, DateTime.fromMillisecondsSinceEpoch(m.ts));
     if (body.containsKey('hs')) onHealth?.call(body['hs']);
+    final tbh = body['tbh'];
+    if (tbh is String && own) desk?.mergeSnapshot(tbh);
+    if (tbh is String && !own && body['flip'] == true && (acceptTheirHistory || _takeTheirDesk)) {
+      desk?.mergeSnapshot(tbh, flip: true);
+      _takeTheirDesk = false;
+    }
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
     if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {
       thread?.mergeSnapshot(hist, flip: true);
       acceptTheirHistory = false;
+      _takeTheirDesk = true; // the desk follows the history in its own bundle
     }
   }
 }

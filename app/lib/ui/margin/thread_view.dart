@@ -15,6 +15,7 @@ import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
 import 'desk_art.dart';
+import 'doodle_pad.dart';
 import 'media_view.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
@@ -29,6 +30,7 @@ class ThreadView extends StatefulWidget {
     this.theirTyping,
     this.onLock,
     this.onDevices,
+    this.onDesk,
     this.clock,
     this.safetySeed = 'rankwise',
     this.onCall,
@@ -44,6 +46,9 @@ class ThreadView extends StatefulWidget {
 
   /// Opens the device list (10.2); hidden when null.
   final VoidCallback? onDevices;
+
+  /// Opens the shared desk: rough work, study music and targets.
+  final VoidCallback? onDesk;
   final DateTime Function()? clock;
 
   /// Picks the avatar gradient (12.1: chosen from the safety code).
@@ -783,6 +788,7 @@ class ThreadViewState extends State<ThreadView> {
                 _IconTap(key: const ValueKey('voice-call'), icon: Icons.headphones_outlined, label: 'Voice session', onTap: () => widget.onCall!(false)),
                 _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
               ],
+              if (widget.onDesk != null) _IconTap(key: const ValueKey('desk'), icon: Icons.auto_stories_outlined, label: 'Desk', onTap: widget.onDesk),
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
@@ -1014,6 +1020,11 @@ class ThreadViewState extends State<ThreadView> {
                     padding: const EdgeInsets.only(bottom: 6, right: 4),
                     child: _IconTap(key: const ValueKey('attach'), icon: Icons.attach_file_rounded, label: 'Attach', onTap: () => attach(kit)),
                   ),
+                if (kit != null && editing == null && !hasText)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6, right: 4),
+                    child: _IconTap(key: const ValueKey('doodle'), icon: Icons.gesture_rounded, label: 'Doodle', onTap: () => showDoodle(context, kit)),
+                  ),
                 Expanded(
                   child: Transform.rotate(
                     angle: -0.5 * math.pi / 180,
@@ -1200,9 +1211,6 @@ class _IconTap extends StatelessWidget {
   );
 }
 
-/// A note that arrived while the view is open is laid on the page (5.8): hers drops from a little above, turned a
-/// few degrees more, and settles on `receive`; mine slides up out of the slip on `send` and settles to its tilt.
-/// Under Reduce Motion both only fade.
 /// Delete for everyone (5.8): the note folds up and fades as it lifts away, and the rows below close the gap.
 class _Erase extends StatelessWidget {
   const _Erase({required this.on, required this.mine, required this.child});
@@ -1234,6 +1242,9 @@ class _Erase extends StatelessWidget {
   }
 }
 
+/// A note that arrived while the view is open is laid on the page (5.8): hers drops from a little above, turned a
+/// few degrees more, and settles on `receive`; mine slides up out of the slip on `send` and settles to its tilt.
+/// Under Reduce Motion both only fade.
 class _Arrive extends StatefulWidget {
   const _Arrive({required this.fresh, required this.mine, required this.child, this.fromPencil = false});
   final bool fresh, mine, fromPencil;

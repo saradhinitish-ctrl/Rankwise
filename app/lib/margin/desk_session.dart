@@ -21,6 +21,7 @@ import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
 import 'media.dart';
 import 'media_kit.dart';
+import 'shared_desk.dart';
 import 'voice.dart';
 import '../sync/blobs.dart';
 import 'call.dart';
@@ -129,6 +130,9 @@ class DeskSession extends ChangeNotifier {
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
   Thread? thread;
+
+  /// The shared desk: rough-work board, study music and targets jar.
+  SharedDesk? desk;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -436,6 +440,12 @@ class DeskSession extends ChangeNotifier {
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
     _startCalls(l, s);
+    final dk = desk = SharedDesk(deviceId: s.deviceId, send: t.queueOp, store: SealedThreadStore(_file('k.bin')));
+    l.desk = dk;
+    t.onExtraOp = (op, {required own}) {
+      dk.receive(op, own: own);
+    };
+    await dk.restore();
     await t.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
     t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
@@ -683,6 +693,7 @@ class DeskSession extends ChangeNotifier {
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();
+    desk?.dispose();
     _db?.close();
     _auth?.close();
     super.dispose();
