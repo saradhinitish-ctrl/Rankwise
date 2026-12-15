@@ -85,6 +85,8 @@ void main() {
       await tester.pumpWidget(host(KeepsakesLayer(keepsakes: ks, thread: thread, open: open, clock: () => now, child: const SizedBox.expand()), night: night));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('ks-letters')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
       await tester.pump(const Duration(milliseconds: 800));
       expect(find.text('Our first year'), findsOneWidget);
       expect(find.textContaining('4 sealed in'), findsOneWidget);

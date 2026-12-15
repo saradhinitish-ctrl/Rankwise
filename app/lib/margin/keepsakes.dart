@@ -300,6 +300,9 @@ class Keepsakes extends ChangeNotifier {
     final kind = op['o'];
     if (!kinds.contains(kind)) return false;
     final id = op['id'] as String?;
+    // My letter keys only ever come from my own devices; one arriving from the other side is ignored, so a relay
+    // slip can never open a letter early.
+    if (ownOnly.contains(kind) && !own) return true;
     switch (kind) {
       case 'pu':
         final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);

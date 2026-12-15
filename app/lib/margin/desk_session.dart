@@ -89,7 +89,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
       this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
-      this.pickFiles, this.exportFile, this.callMedia});
+      this.pickFiles, this.exportFile, this.callMedia, this.changeDecoy});
 
   final Directory dir;
   final Uint8List key;
@@ -116,6 +116,9 @@ class DeskSession extends ChangeNotifier {
   final Future<List<Picked>> Function()? pickFiles;
   final Future<bool> Function(String name, Uint8List bytes)? exportFile;
   MediaKit? media;
+
+  /// Decoy PIN from inside the notes: the real PIN to confirm, the new decoy (null removes it). False on a wrong PIN.
+  final Future<bool> Function(String room, String? decoy)? changeDecoy;
 
   /// Calls (15): how this platform makes a call's media. Null means calls are not offered.
   final CallMedia Function()? callMedia;

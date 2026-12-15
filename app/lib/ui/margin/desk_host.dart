@@ -83,7 +83,7 @@ class _DeskHostState extends State<DeskHost> {
         linkPreviews: fetchPreview,
       );
       final kit = s.media;
-      final Widget boxed = ks == null ? view : KeepsakesLayer(keepsakes: ks, thread: s.thread!, open: _box, child: view);
+      final Widget boxed = ks == null ? view : KeepsakesLayer(keepsakes: ks, thread: s.thread!, open: _box, changeDecoy: s.changeDecoy, child: view);
       final Widget withKit = kit == null ? boxed : MediaScope(kit: kit, child: DropIn(kit: kit, child: boxed));
       final Widget withCall = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
       final inbox = s.beacons;
