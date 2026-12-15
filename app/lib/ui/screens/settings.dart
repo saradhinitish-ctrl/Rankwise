@@ -29,7 +29,7 @@ class SettingsScreen extends StatefulWidget {
   /// About > Check for updates: asks now and returns a plain sentence to show (empty: the system shows its own window).
   final Future<String> Function()? onCheckUpdates;
 
-  /// Mac: the countdown card that stays in front of every window, and its exam date. Null hides the rows.
+  /// Mac: the countdown card on the desktop, and its exam date. Null hides the rows.
   final (bool, DateTime)? deskCard;
   final ValueChanged<(bool, DateTime)>? onDeskCard;
 
@@ -96,7 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final (on, exam) = widget.deskCard!;
     final set = widget.onDeskCard!;
     return [
-      row('Desk card', on ? 'Exam countdown, in front of every window' : 'Off', Keycap(
+      row('Desk card', on ? 'Exam countdown on your desktop' : 'Off', Keycap(
           key: const ValueKey('desk-card-toggle'), label: on ? 'Off' : 'Turn on', size: Keycaps.s,
           tone: on ? KeycapTone.secondary : KeycapTone.primary, onPressed: () => set((!on, exam)))),
       if (on)

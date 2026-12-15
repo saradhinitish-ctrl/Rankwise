@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'progress.dart';
 
-/// The desk card (Mac): a small JEE countdown that stays in front of every window. It shows the days to the exam,
+/// The desk card (Mac): a small JEE countdown that sits on the desktop, behind app windows. It shows the days to the exam,
 /// today's questions against the daily goal and the streak, and nothing else.
 ///
 /// Its full stop is the turn mark: coral normally, bottle green once a new line from the other person has reached
