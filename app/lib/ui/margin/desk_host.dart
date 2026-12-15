@@ -20,6 +20,7 @@ import 'call_view.dart';
 import 'desk_art.dart';
 import 'shared_desk_view.dart';
 import 'beacon_strip.dart';
+import 'looks.dart' show LookChoice;
 import 'thread_view.dart';
 import 'together_view.dart';
 import 'keepsakes_view.dart';
@@ -57,6 +58,8 @@ class _DeskHostState extends State<DeskHost> {
     unawaited(Shield.set(true));
     if (Platform.isAndroid) _attempts = Shield.attempts.listen((k) => s.together?.captured(k));
     WidgetsBinding.instance.addObserver(_life);
+    // The look is kept per device, beside the notes.
+    LookChoice.load(s.dir);
   }
 
   @override
@@ -427,7 +430,7 @@ class _DevicesState extends State<_Devices> {
             await onTap();
             if (mounted) setState(() {});
           },
-          child: Text(label, style: t.script.copyWith(fontSize: 18, color: color)),
+          child: Text(label, style: t.script.copyWith(fontSize: t.penAt(18), color: color)),
         );
     Widget row(Member m) {
       final other = m.uid != s.state?.uid;
@@ -441,7 +444,7 @@ class _DevicesState extends State<_Devices> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}${isHeld ? '  (on hold)' : ''}', style: t.small),
-              if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
+              if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: t.penAt(17))),
               if (other)
                 Wrap(spacing: 14, runSpacing: 2, children: [
                   action('reset-${m.uid}', granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', context.desk.icon, () async {
@@ -653,7 +656,7 @@ class _Error extends StatelessWidget {
             'pending' => 'A request from this device is already waiting for a yes.',
             _ => 'Something went wrong ($code).',
           },
-          style: context.deskType.script.copyWith(fontSize: 19, color: context.desk.rust),
+          style: context.deskType.script.copyWith(fontSize: context.deskType.penAt(19), color: context.desk.rust),
         ),
       );
 }
@@ -1053,7 +1056,7 @@ class HealthPageState extends State<HealthPage> {
                     TableRow(children: [
                       const SizedBox(),
                       for (final x in ds)
-                        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(x.label, style: t.script.copyWith(fontSize: 16))),
+                        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(x.label, style: t.script.copyWith(fontSize: t.penAt(16)))),
                     ]),
                     for (final part in Part.values)
                       TableRow(children: [
@@ -1091,7 +1094,7 @@ class HealthPageState extends State<HealthPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${pick.part.label} · ${cell.d.label}', style: t.script.copyWith(fontSize: 19)),
+                      Text('${pick.part.label} · ${cell.d.label}', style: t.script.copyWith(fontSize: t.penAt(19))),
                       const SizedBox(height: 4),
                       Text(
                         cell.s == null
@@ -1128,7 +1131,7 @@ class HealthPageState extends State<HealthPage> {
                   if (mounted) setState(() => note = 'Copied. It clears from the clipboard in a minute.');
                 })),
               ]),
-              if (note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(note!, style: t.script.copyWith(fontSize: 17))),
+              if (note != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(note!, style: t.script.copyWith(fontSize: t.penAt(17)))),
             ])),
           ),
         ),

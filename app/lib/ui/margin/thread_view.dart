@@ -17,6 +17,7 @@ import '../widgets/bubble.dart' show Ticks, TickState;
 import 'together_view.dart';
 import 'desk_art.dart';
 import 'doodle_pad.dart';
+import 'looks.dart';
 import 'media_view.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
@@ -720,6 +721,8 @@ class ThreadViewState extends State<ThreadView> {
                 ],
               ),
               Positioned(left: 0, right: 0, top: 0, child: _header(context)),
+              // The look's lens: grain, vignette and the scene fading up on opening. Nothing on the paper desk.
+              const Positioned.fill(child: LookVeil()),
             ],
           ),
         ),
@@ -765,7 +768,7 @@ class ThreadViewState extends State<ThreadView> {
               Text(
                 hits.isEmpty ? (searchField.text.isEmpty && !starredOnly ? '' : (starredOnly ? 'None starred' : 'No results')) : '${hitIndex + 1} of ${hits.length}',
                 key: const ValueKey('search-count'),
-                style: type.script.copyWith(fontSize: 19),
+                style: type.script.copyWith(fontSize: type.penAt(19)),
               ),
               _IconTap(
                 key: const ValueKey('starred-only'),
@@ -796,7 +799,7 @@ class ThreadViewState extends State<ThreadView> {
                       duration: const Duration(milliseconds: 220),
                       transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
                       layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, ?cur]),
-                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: 20, color: typing ? p.pencil : p.script)),
+                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: type.penAt(20), color: typing ? p.pencil : p.script)),
                     ),
                   ],
                 ),
@@ -807,6 +810,7 @@ class ThreadViewState extends State<ThreadView> {
                 _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
               ],
               if (widget.onDesk != null) _IconTap(key: const ValueKey('desk'), icon: Icons.auto_stories_outlined, label: 'Desk', onTap: widget.onDesk),
+              _IconTap(key: const ValueKey('looks'), icon: Icons.auto_awesome_outlined, label: 'Looks', onTap: () => showLooks(context)),
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
@@ -1053,7 +1057,7 @@ class ThreadViewState extends State<ThreadView> {
                   ),
                 Expanded(
                   child: Transform.rotate(
-                    angle: -0.5 * math.pi / 180,
+                    angle: p.paper ? -0.5 * math.pi / 180 : 0,
                     child: PaperSlip(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1494,7 +1498,7 @@ class _LineRow extends StatelessWidget {
     final seed = seedOf(look);
     final starts = pos == GroupPos.top || pos == GroupPos.single;
     final taped = starts && seed % 3 != 1 && !l.gone && jumbo == 0;
-    final tilt = l.gone ? 0.0 : tiltOf(look);
+    final tilt = l.gone || !p.paper ? 0.0 : tiltOf(look);
 
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1509,7 +1513,7 @@ class _LineRow extends StatelessWidget {
             padding: const EdgeInsets.only(right: 4),
             child: Icon(Icons.star_rounded, key: const ValueKey('starred'), size: 13, color: jumbo > 0 ? p.pencil : stamp, semanticLabel: 'Starred'),
           ),
-        if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: 17, color: (jumbo > 0 ? p.pencil : stamp))),
+        if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: type.penAt(17), color: (jumbo > 0 ? p.pencil : stamp))),
         StampText(clockLabel(l.at).toUpperCase(), color: jumbo > 0 || l.gone ? p.pencil : stamp, seed: seed),
         if (out && !l.gone) ...[
           const SizedBox(width: 5),
@@ -1524,7 +1528,7 @@ class _LineRow extends StatelessWidget {
                 _ => TickState.read,
               },
               color: (jumbo > 0 ? p.pencil : stamp).withValues(alpha: 0.75),
-              readColor: jumbo > 0 ? p.rust : const Color(0xFFF2D9A8),
+              readColor: jumbo > 0 ? p.rust : p.readTick,
               shimmer: newestMine,
             ),
         ],
@@ -1584,10 +1588,10 @@ class _LineRow extends StatelessWidget {
       final spans = styledSpans(
         l.text,
         type.text.copyWith(color: fg),
-        link: dark ? const Color(0xFFE9C98F) : const Color(0xFF8A3B22),
+        link: dark ? p.linkOnMine : p.link,
         mono: rw.type.mono.copyWith(color: fg, fontSize: 14),
         highlight: query,
-        mark: const Color(0xA6F2CF63),
+        mark: p.mark,
       );
       content = Padding(
         key: const ValueKey('text'),
@@ -1599,7 +1603,7 @@ class _LineRow extends StatelessWidget {
             if (l.forwarded)
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: Text('Forwarded', style: type.script.copyWith(fontSize: 18, color: fg.withValues(alpha: 0.7))),
+                child: Text('Forwarded', style: type.script.copyWith(fontSize: type.penAt(18), color: fg.withValues(alpha: 0.7))),
               ),
             if (hasQuote) _Quote(line: quoted, otherName: otherName, color: fg, onTap: onQuoteTap),
             if (l.preview != null)
@@ -1658,7 +1662,7 @@ class _LineRow extends StatelessWidget {
       duration: const Duration(milliseconds: 450),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        color: highlight ? const Color(0x8CF2CF63) : const Color(0x00F2CF63),
+        color: highlight ? p.mark : p.mark.withValues(alpha: 0),
         borderRadius: BorderRadius.circular(4),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 5),
@@ -1719,7 +1723,7 @@ class _LineRow extends StatelessWidget {
                 if (failed)
                   Padding(
                     padding: const EdgeInsets.only(top: 3, right: 6),
-                    child: Text('Not sent · tap to retry', style: type.script.copyWith(fontSize: 18, color: p.rust)),
+                    child: Text('Not sent · tap to retry', style: type.script.copyWith(fontSize: type.penAt(18), color: p.rust)),
                   ),
               ],
             ),
@@ -1759,7 +1763,7 @@ class _Quote extends StatelessWidget {
             ]),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: type.script.copyWith(fontSize: 19 * context.rw.textScale, height: 1.05, color: color),
+            style: type.script.copyWith(fontSize: type.penAt(19) * context.rw.textScale, height: 1.05, color: color),
           ),
         ),
       ),
@@ -2263,7 +2267,7 @@ class _SendLaterSheetState extends State<_SendLaterSheet> {
                 ]),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   step('hour-back', Icons.remove_rounded, const Duration(minutes: -30)),
-                  Text('time', style: type.script.copyWith(fontSize: 18)),
+                  Text('time', style: type.script.copyWith(fontSize: type.penAt(18))),
                   step('hour-on', Icons.add_rounded, const Duration(minutes: 30)),
                 ]),
                 const SizedBox(height: 4),
@@ -2585,7 +2589,7 @@ class _ReplyBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(title, style: type.script.copyWith(fontSize: 19, color: p.rust, height: 1.05)),
+                  Text(title, style: type.script.copyWith(fontSize: type.penAt(19), color: p.rust, height: 1.05)),
                   Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(color: ink.withValues(alpha: 0.75))),
                 ],
               ),
@@ -2616,7 +2620,7 @@ class _DateTape extends StatelessWidget {
           color: p.dateTape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 3, 18, 1),
-            child: Text(label, style: type.script.copyWith(fontSize: 21, color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
+            child: Text(label, style: type.script.copyWith(fontSize: type.penAt(21), color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
           ),
         ),
       ),
@@ -2678,7 +2682,7 @@ class _UnreadDivider extends StatelessWidget {
         children: [
           Expanded(child: PencilRule(color: rule, seed: 41)),
           const SizedBox(width: 10),
-          Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: type.script.copyWith(fontSize: 20, color: p.rust)),
+          Text('$count ${count == 1 ? W.unreadOne : W.unreadMany}', style: type.script.copyWith(fontSize: type.penAt(20), color: p.rust)),
           const SizedBox(width: 10),
           Expanded(child: PencilRule(color: rule, seed: 43)),
         ],

@@ -394,7 +394,7 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
               : ConstrainedBox(
                   key: ValueKey(_status),
                   constraints: const BoxConstraints(maxWidth: 320),
-                  child: Text(_status, key: const ValueKey('call-status'), textAlign: TextAlign.center, style: type.script.copyWith(fontSize: 24)),
+                  child: Text(_status, key: const ValueKey('call-status'), textAlign: TextAlign.center, style: type.script.copyWith(fontSize: type.penAt(24))),
                 ),
         ),
         if (c.phase == CallPhase.live && c.theirMuted) ...[
