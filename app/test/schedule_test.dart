@@ -58,7 +58,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       builder: (context, c) => RwScope(night: false, child: c!),
-      home: ThreadView(thread: p.me, name: 'Asha', clock: () => p.now),
+      home: ThreadView(thread: p.me, name: 'Doubt notes', clock: () => p.now),
     ));
     await tester.pump();
     await tester.enterText(find.byType(EditableText), 'see you at 8');

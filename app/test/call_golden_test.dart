@@ -33,7 +33,7 @@ void main() {
             builder: (context, c) => RwScope(night: night, child: c!),
             home: MediaQuery(
               data: MediaQueryData(size: size, disableAnimations: true),
-              child: CallLayer(call: call, name: 'Asha', child: ThreadView(thread: thread, name: 'Asha', onCall: (_) {})),
+              child: CallLayer(call: call, name: 'Doubt notes', child: ThreadView(thread: thread, name: 'Doubt notes', onCall: (_) {})),
             ),
           ),
         ));

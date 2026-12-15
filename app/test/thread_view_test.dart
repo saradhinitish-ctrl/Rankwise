@@ -25,7 +25,7 @@ class Duo {
   Widget app({bool night = false}) => MaterialApp(
         debugShowCheckedModeBanner: false,
         builder: (context, c) => RwScope(night: night, child: c!),
-        home: ThreadView(thread: me, name: 'Asha', subtitle: subtitle, theirTyping: typing, clock: () => now, onLock: () => locked = true),
+        home: ThreadView(thread: me, name: 'Doubt notes', subtitle: subtitle, theirTyping: typing, clock: () => now, onLock: () => locked = true),
       );
 }
 

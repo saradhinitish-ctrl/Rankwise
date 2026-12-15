@@ -12,40 +12,228 @@ import '../../margin/call.dart';
 import '../../margin/call_rtc.dart';
 import 'desk_art.dart';
 
-/// The call screen (15): full window, laid over the conversation. While it rings or connects it shows the other
-/// person's polaroid on the board; once their camera or screen comes through it fills the window, with my own view
-/// as a taped snapshot in a corner that can be dragged and snaps to the nearest corner.
+/// Live sessions (15), disguised: nothing here ever looks or sounds like a call. An incoming one is only a
+/// "live doubt session" slip pinned over the notes, with a countdown. A plain tap anywhere on the slip drops back
+/// to Practice ([onExit]); "Not now" turns it down. Only the secret answers it: long-press the countdown, then tap
+/// it twice within [SessionKnock.window]. Once it starts, the session fills the window: the board while it
+/// connects, and their camera or screen when it comes through, with my own view taped in a corner.
 class CallLayer extends StatelessWidget {
-  const CallLayer({super.key, required this.call, required this.name, required this.child});
+  const CallLayer({super.key, required this.call, required this.name, required this.child, this.onExit});
   final CallSession call;
   final String name;
   final Widget child;
+  final VoidCallback? onExit;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: call,
         builder: (context, _) {
-          final on = call.phase != CallPhase.idle;
+          final incoming = call.phase == CallPhase.incoming;
+          // An incoming one that ends unanswered just disappears: no "missed" screen for anyone to see.
+          final quietEnd = call.phase == CallPhase.ended && !call.mine && call.liveAt == null;
+          final full = call.phase != CallPhase.idle && !incoming && !quietEnd;
+          final fade = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 260);
           return Stack(children: [
             Positioned.fill(child: child),
+            Positioned(
+              top: 88,
+              left: 0,
+              right: 0,
+              child: AnimatedSwitcher(
+                duration: fade,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, -0.25), end: Offset.zero).animate(a), child: c),
+                ),
+                child: incoming
+                    ? Center(child: SessionCard(key: ValueKey('session-card-${call.callId}'), call: call, onExit: onExit))
+                    : const SizedBox.shrink(),
+              ),
+            ),
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: !on,
+                ignoring: !full,
                 child: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 260),
+                  duration: fade,
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
                   transitionBuilder: (c, a) => FadeTransition(
                     opacity: a,
                     child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c),
                   ),
-                  child: on ? CallView(key: const ValueKey('call-view'), call: call, name: name) : const SizedBox.shrink(),
+                  child: full ? CallView(key: const ValueKey('call-view'), call: call, name: name) : const SizedBox.shrink(),
                 ),
               ),
             ),
           ]);
         },
       );
+}
+
+/// The secret that answers a session: a long press on the countdown arms it, then two taps on it within [window].
+/// Anything else (a plain tap, a third tap, waiting too long) is just a tap.
+class SessionKnock {
+  SessionKnock({DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  static const window = Duration(milliseconds: 2500);
+  final DateTime Function() _now;
+  DateTime? _armedAt;
+  int _taps = 0;
+
+  bool get armed => _armedAt != null && _now().difference(_armedAt!) <= window;
+
+  void longPress() {
+    _armedAt = _now();
+    _taps = 0;
+  }
+
+  void reset() {
+    _armedAt = null;
+    _taps = 0;
+  }
+
+  /// A tap on the countdown. Returns true when it completes the secret.
+  bool tap() {
+    if (!armed) {
+      _armedAt = null;
+      _taps = 0;
+      return false;
+    }
+    _taps++;
+    if (_taps >= 2) {
+      _armedAt = null;
+      _taps = 0;
+      return true;
+    }
+    return false;
+  }
+}
+
+/// Real chapter names, so the slip reads like any study app's live class.
+const _sessionTopics = [
+  'Electrostatics', 'Rotational Motion', 'Chemical Kinetics', 'Definite Integration', 'Thermodynamics', 'Wave Optics',
+  'Coordination Compounds', 'Probability', 'Current Electricity', 'Organic Reaction Mechanisms', 'Conic Sections', 'Magnetism',
+];
+
+class SessionCard extends StatefulWidget {
+  const SessionCard({super.key, required this.call, this.onExit});
+  final CallSession call;
+  final VoidCallback? onExit;
+  @override
+  State<SessionCard> createState() => _SessionCardState();
+}
+
+class _SessionCardState extends State<SessionCard> {
+  final SessionKnock _knock = SessionKnock();
+  late final DateTime _shown = widget.call.startedAt ?? DateTime.now();
+  Timer? _tick, _disarm;
+
+  CallSession get c => widget.call;
+
+  void _arm() {
+    _knock.longPress();
+    _disarm?.cancel();
+    _disarm = Timer(SessionKnock.window, _knock.reset);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _disarm?.cancel();
+    super.dispose();
+  }
+
+  String get _topic => _sessionTopics[(c.callId ?? '').codeUnits.fold<int>(0, (a, b) => a + b) % _sessionTopics.length];
+
+  String get _left {
+    final left = c.ringFor - DateTime.now().difference(_shown);
+    final s = left.isNegative ? 0 : left.inSeconds;
+    return '0:${s.toString().padLeft(2, '0')}';
+  }
+
+  void _plain() => widget.onExit?.call();
+
+  void _timerTap() {
+    if (_knock.tap()) {
+      c.answer(withVideo: c.video);
+    } else if (!_knock.armed) {
+      _plain();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Transform.rotate(
+          angle: -0.012,
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+            GestureDetector(
+              key: const ValueKey('session-card'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _plain,
+              child: PaperSlip(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 12, 12),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        StampText('LIVE DOUBT SESSION', color: p.rust, size: 12),
+                        const SizedBox(height: 6),
+                        Text(_topic, key: const ValueKey('session-topic'), style: type.name.copyWith(fontSize: 22), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        Row(children: [
+                          Expanded(child: Text('Starting now · join from Practice', style: type.small.copyWith(fontSize: 13.5))),
+                          GestureDetector(
+                            key: const ValueKey('decline'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: c.decline,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                              child: Text('Not now', style: type.small.copyWith(fontSize: 13.5, decoration: TextDecoration.underline)),
+                            ),
+                          ),
+                        ]),
+                      ]),
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      key: const ValueKey('session-timer'),
+                      behavior: HitTestBehavior.opaque,
+                      onLongPress: _arm,
+                      onTap: _timerTap,
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.ink.withValues(alpha: 0.35), width: 1.4)),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.timer_outlined, size: 16, color: p.ink),
+                          Text(_left, style: type.small.copyWith(fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()])),
+                        ]),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            const Positioned(top: -7, child: Tape(width: 54, height: 14, angle: 0.05, seed: 7)),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class CallView extends StatefulWidget {
@@ -58,7 +246,7 @@ class CallView extends StatefulWidget {
 
 class _CallViewState extends State<CallView> with TickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
-  Timer? _tick, _buzz;
+  Timer? _tick;
   Alignment _corner = Alignment.bottomRight;
   Offset? _drag;
   bool _controls = true;
@@ -89,16 +277,6 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
     } else {
       _pulse.stop();
     }
-    // A soft heartbeat on the phone while it rings; no ringtone (sounds are off in this area by default, 11.20).
-    if (c.phase == CallPhase.incoming && Platform.isAndroid) {
-      _buzz ??= Timer.periodic(const Duration(milliseconds: 1400), (_) {
-        HapticFeedback.heavyImpact();
-        Future.delayed(const Duration(milliseconds: 160), HapticFeedback.mediumImpact);
-      });
-    } else {
-      _buzz?.cancel();
-      _buzz = null;
-    }
     if (c.phase == CallPhase.live) {
       _tick ??= Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
     } else {
@@ -113,7 +291,6 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
     c.removeListener(_changed);
     _pulse.dispose();
     _tick?.cancel();
-    _buzz?.cancel();
     _hide?.cancel();
     super.dispose();
   }
@@ -121,9 +298,9 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
   String get _status {
     switch (c.phase) {
       case CallPhase.outgoing:
-        return 'Ringing…';
+        return 'Waiting for them to join…';
       case CallPhase.incoming:
-        return c.video ? 'Video call' : 'Voice call';
+        return c.video ? 'Video session' : 'Voice session';
       case CallPhase.connecting:
         return 'Connecting…';
       case CallPhase.live:
@@ -137,8 +314,8 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
           CallEnd.missed => c.mine ? 'No answer' : 'Missed',
           CallEnd.failed => "Couldn't connect on this network. Try another Wi-Fi or mobile data.",
           CallEnd.noMedia => 'Microphone or camera unavailable',
-          CallEnd.answeredElsewhere => 'Answered on another device',
-          _ => 'Call ended',
+          CallEnd.answeredElsewhere => 'Opened on another device',
+          _ => 'Session ended',
         };
       case CallPhase.idle:
         return '';
@@ -345,29 +522,7 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
 
   Widget _controlsRow() {
     final p = context.desk;
-    const green = Color(0xFF4F8A5B);
     final red = p.rust;
-    if (c.phase == CallPhase.incoming) {
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        _Round(key: const ValueKey('decline'), icon: Icons.call_end_rounded, label: 'Decline', color: red, big: true, onTap: c.decline),
-        const SizedBox(width: 36),
-        if (c.video) ...[
-          _Round(key: const ValueKey('answer-voice'), icon: Icons.call_rounded, label: 'Voice only', color: green, onTap: () => c.answer(withVideo: false)),
-          const SizedBox(width: 20),
-        ],
-        _Bob(
-          on: !MediaQuery.disableAnimationsOf(context),
-          child: _Round(
-            key: const ValueKey('answer'),
-            icon: c.video ? Icons.videocam_rounded : Icons.call_rounded,
-            label: 'Answer',
-            color: green,
-            big: true,
-            onTap: () => c.answer(),
-          ),
-        ),
-      ]);
-    }
     if (c.phase == CallPhase.ended) return const SizedBox(height: 74);
     final live = c.phase == CallPhase.live || c.phase == CallPhase.connecting;
     return PaperSlip(
@@ -392,7 +547,7 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
             ],
           ],
           const SizedBox(width: 22),
-          _Round(key: const ValueKey('hang-up'), icon: Icons.call_end_rounded, label: 'End', color: red, onTap: c.hangUp),
+          _Round(key: const ValueKey('hang-up'), icon: Icons.stop_rounded, label: 'End', color: red, onTap: c.hangUp),
         ]),
       ),
     );
@@ -401,12 +556,12 @@ class _CallViewState extends State<CallView> with TickerProviderStateMixin {
 
 /// A round inked button. Filled ones (answer, end) are coloured; toggles fill in ink when on.
 class _Round extends StatefulWidget {
-  const _Round({super.key, required this.icon, required this.label, this.onTap, this.color, this.on = false, this.big = false});
+  const _Round({super.key, required this.icon, required this.label, this.onTap, this.color, this.on = false});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final Color? color;
-  final bool on, big;
+  final bool on;
   @override
   State<_Round> createState() => _RoundState();
 }
@@ -416,7 +571,7 @@ class _RoundState extends State<_Round> {
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
-    final size = widget.big ? 68.0 : 52.0;
+    const size = 52.0;
     final enabled = widget.onTap != null;
     final fill = widget.color ?? (widget.on ? p.ink : (p.night ? const Color(0xFF3A302A) : const Color(0xFFF6EFE2)));
     final ink = widget.color != null || widget.on ? const Color(0xFFFFF8EC) : p.ink;
@@ -454,7 +609,7 @@ class _RoundState extends State<_Round> {
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
                   transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
-                  child: Icon(widget.icon, key: ValueKey(widget.icon), color: ink, size: widget.big ? 30 : 24),
+                  child: Icon(widget.icon, key: ValueKey(widget.icon), color: ink, size: 24),
                 ),
               ),
             ),
@@ -462,42 +617,6 @@ class _RoundState extends State<_Round> {
       ),
     );
   }
-}
-
-/// The answer button bobs gently while it rings.
-class _Bob extends StatefulWidget {
-  const _Bob({required this.child, required this.on});
-  final Widget child;
-  final bool on;
-  @override
-  State<_Bob> createState() => _BobState();
-}
-
-class _BobState extends State<_Bob> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
-  @override
-  void initState() {
-    super.initState();
-    if (widget.on) _a.repeat();
-  }
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _a,
-        builder: (_, child) {
-          final t = _a.value;
-          final double y = -6 * math.max(0.0, math.sin(t * math.pi * 2));
-          final r = 0.12 * math.sin(t * math.pi * 6) * (t < 0.35 ? 1 : 0);
-          return Transform.translate(offset: Offset(0, y), child: Transform.rotate(angle: r.toDouble(), child: child));
-        },
-        child: widget.child,
-      );
 }
 
 /// Ink rings that spread from the polaroid while it rings.
