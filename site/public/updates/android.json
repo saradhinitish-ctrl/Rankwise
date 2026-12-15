@@ -1,8 +1,8 @@
 {
   "version": "1.4.3",
-  "url": "https://rankwiser.vercel.app/dl/Rankwise-1.4.3.apk?b=49522816997",
-  "sha256": "7504f4e04f93cddc6527b0ffa17865a72862e2060299898977cfa92ac457fc3b",
-  "sig": "GGg95dWzYbB4pq4rr7Vtf3VJBSdtEjMACGAVJxTErBwIx3c611Vn0SqSs2Z7D6Ns/1nrh1LpLSThm1mSMtyCAA==",
-  "buildVersion": "1.4.3.50",
-  "buildSig": "wEb0zFYx5cxxefT6P/uD9Nq1TgS0RkZ9a6DTNXo2PBPmJFQZV+CjPkIRVvONvSYHhz/z34xitt6iKy3Twq3oDg=="
+  "url": "https://rankwiser.vercel.app/dl/Rankwise-1.4.3.apk?b=49524662646",
+  "sha256": "10fe3cf3be16e10b61d47e6156549a3467882ef8d4d5039732ba90e7b6e6b156",
+  "sig": "1/ZI07ek07MyS5wzhn58dPBlZ1mr+D63EDFsVC/ifi72JYPj8X+7TnzcmTdXuOz6X329bI/O1/c2JXS6GzQEAw==",
+  "buildVersion": "1.4.3.52",
+  "buildSig": "SjN7MvWelZU4BHROPCiU6AKuLsNZvDeJDmtPIhoBHCIoqXu/eVfUcSAMDa79hn6EtCnrFJ3Ea7CGhPtSKm5cAA=="
 }
