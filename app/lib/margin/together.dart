@@ -125,7 +125,8 @@ class Together extends ChangeNotifier {
   // ---------------------------------------------------------------- mood
 
   void setMood(Mood? m) {
-    final at = _now().millisecondsSinceEpoch;
+    // Strictly later than the last change seen, so two quick changes from one device never tie.
+    final at = max(_now().millisecondsSinceEpoch, _myMoodAt + 1);
     myMood = m;
     _myMoodAt = at;
     _queue({'o': 'mw', 'v': m?.index ?? -1, 'at': at});

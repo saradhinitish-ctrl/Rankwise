@@ -181,7 +181,8 @@ class Keepsakes extends ChangeNotifier {
   int _cdAt = -1;
 
   void setCountdown(String label, DateTime? at) {
-    final t = _now().millisecondsSinceEpoch;
+    // Strictly later than the last change seen, so two quick changes from one device never tie.
+    final t = max(_now().millisecondsSinceEpoch, _cdAt + 1);
     final l = label.trim().isEmpty ? defaultCountdownLabel : label.trim();
     _applyCd(at == null ? null : Countdown(label: l, at: at), t);
     send({'o': 'cd', 'x': l, 'v': at?.millisecondsSinceEpoch ?? 0, 'at': t});
