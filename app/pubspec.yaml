@@ -125,6 +125,8 @@ flutter:
     - family: CormorantGaramond
       fonts:
         - asset: assets/fonts/CormorantGaramond.ttf
+        - asset: assets/fonts/CormorantGaramond-Italic.ttf
+          style: italic
     - family: PinyonScript
       fonts:
         - asset: assets/fonts/PinyonScript-Regular.ttf
