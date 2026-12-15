@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons, TextButton;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -69,10 +69,13 @@ class _BeaconStripState extends State<BeaconStrip> with SingleTickerProviderStat
     final b = widget.inbox.showing;
     final p = context.desk;
     final t = context.deskType;
+    // Readable on the accent in every look.
+    final fg = p.rust.computeLuminance() > 0.45 ? const Color(0xFF1B1410) : const Color(0xFFFBF3EA);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
-      switchInCurve: Curves.easeOutBack,
-      transitionBuilder: (child, a) => SizeTransition(sizeFactor: a, child: FadeTransition(opacity: a, child: child)),
+      switchInCurve: Curves.easeOutCubic,
+      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+      transitionBuilder: (child, a) => SizeTransition(sizeFactor: a, alignment: Alignment.topCenter, child: FadeTransition(opacity: a, child: child)),
       child: b == null
           ? const SizedBox(key: ValueKey('beacon-none'), width: double.infinity)
           : Padding(
@@ -89,35 +92,59 @@ class _BeaconStripState extends State<BeaconStrip> with SingleTickerProviderStat
                   child: child,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: Row(children: [
-                    const Icon(Icons.favorite_rounded, color: Color(0xFFF6ECDC), size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text('I need you · ${_ago(b.at)}', style: t.small.copyWith(color: const Color(0xFFF6ECDC), fontWeight: FontWeight.w700)),
-                        Text(
-                            b.hasPlace
-                                ? 'Live place, within ${b.accuracy?.round() ?? '?'} m · updates every 30 s'
-                                : 'No place shared yet',
-                            style: t.small.copyWith(color: const Color(0xFFF6ECDC), fontSize: 13)),
-                      ]),
-                    ),
-                    if (b.hasPlace)
-                      TextButton(
-                        key: const ValueKey('beacon-map'),
-                        onPressed: () => unawaited(launchUrl(b.mapLink, mode: LaunchMode.externalApplication).catchError((_) => false)),
-                        child: const Text('Open map', style: TextStyle(color: Color(0xFFF6ECDC), fontWeight: FontWeight.w700)),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Row(children: [
+                      AnimatedBuilder(
+                        animation: _pulse,
+                        builder: (context, child) => Transform.scale(scale: 1 + 0.18 * Curves.easeOut.transform(_pulse.value), child: child),
+                        child: Icon(Icons.favorite_rounded, color: fg, size: 20),
                       ),
-                    TextButton(
-                      key: const ValueKey('beacon-seen'),
-                      onPressed: widget.inbox.dismiss,
-                      child: const Text('Seen', style: TextStyle(color: Color(0xFFF6ECDC))),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('I need you', style: t.small.copyWith(color: fg, fontWeight: FontWeight.w700, fontSize: 16))),
+                      Text(_ago(b.at), style: t.small.copyWith(color: fg.withValues(alpha: 0.8), fontSize: 13)),
+                    ]),
+                    const SizedBox(height: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 30),
+                      child: Text(b.hasPlace ? 'Live place, within ${b.accuracy?.round() ?? '?'} m. Updates every 30 s.' : 'No place shared yet.',
+                          style: t.small.copyWith(color: fg.withValues(alpha: 0.9), fontSize: 13)),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 30),
+                      child: Wrap(spacing: 8, runSpacing: 6, children: [
+                        if (b.hasPlace)
+                          _StripPill(key: const ValueKey('beacon-map'), label: 'Open map', fg: fg, filled: true,
+                              onTap: () => unawaited(launchUrl(b.mapLink, mode: LaunchMode.externalApplication).catchError((_) => false))),
+                        _StripPill(key: const ValueKey('beacon-seen'), label: 'Seen', fg: fg, onTap: widget.inbox.dismiss),
+                      ]),
                     ),
                   ]),
                 ),
               ),
             ),
+    );
+  }
+}
+
+class _StripPill extends StatelessWidget {
+  const _StripPill({super.key, required this.label, required this.fg, required this.onTap, this.filled = false});
+  final String label;
+  final Color fg;
+  final VoidCallback onTap;
+  final bool filled;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(color: filled ? fg : null, borderRadius: BorderRadius.circular(16), border: Border.all(color: fg.withValues(alpha: 0.85))),
+        child: Text(label, style: context.deskType.small.copyWith(color: filled ? p.rust : fg, fontWeight: FontWeight.w600, fontSize: 13.5)),
+      ),
     );
   }
 }

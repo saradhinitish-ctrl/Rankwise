@@ -11,6 +11,7 @@ import '../../margin/thread.dart';
 import '../../sync/signals.dart' show Presence;
 import 'desk_art.dart';
 import 'thread_view.dart' show LineAction;
+import 'capsule_view.dart';
 
 /// The cues beside the notes' title (Kira, 15 Dec), none of them a word: a lamp that is lit while the other person
 /// has their notes open, a study flame that sends a pulse ("thinking of you") and glows when one arrives, the days
@@ -456,6 +457,7 @@ class _DayStepper extends StatelessWidget {
       _Pill(key: const ValueKey('day-plus'), label: '+1', onTap: () => onChanged(days + 1)),
       _Pill(key: const ValueKey('day-week'), label: '+7', onTap: () => onChanged(days + 7)),
       _Pill(key: const ValueKey('day-month'), label: '+30', onTap: () => onChanged(days + 30)),
+      _Pill(key: const ValueKey('day-year'), label: '+1 yr', onTap: () => onChanged(days + 365)),
       Text('${_date(day)}${days == 0 ? ' (today)' : ', in $days ${days == 1 ? 'day' : 'days'}'}', key: const ValueKey('day-shown'), style: type.small),
     ]);
   }
@@ -529,10 +531,12 @@ class _LettersState extends State<_Letters> {
   bool writing = false, busy = false;
   String? reading;
   final title = TextEditingController(), body = TextEditingController();
+  final draft = CapsuleDraft(); // time capsule: photos and voices sealed in with the note
   int days = 7;
 
   @override
   void dispose() {
+    draft.dispose();
     title.dispose();
     body.dispose();
     super.dispose();
@@ -541,10 +545,12 @@ class _LettersState extends State<_Letters> {
   Future<void> _seal() async {
     setState(() => busy = true);
     final d = DateTime(widget.now.year, widget.now.month, widget.now.day, 7).add(Duration(days: days));
-    await widget.keepsakes.write(title: title.text.trim().isEmpty ? 'Open when…' : title.text, text: body.text, openAt: d);
+    final att = List.of(draft.items);
+    await widget.keepsakes.write(title: title.text.trim().isEmpty ? (att.isEmpty ? 'Open when…' : 'Time capsule') : title.text, text: body.text, openAt: d, att: att);
     HapticFeedback.mediumImpact();
     title.clear();
     body.clear();
+    draft.clear();
     if (mounted) {
       setState(() {
         busy = false;
@@ -568,6 +574,7 @@ class _LettersState extends State<_Letters> {
         Text('${l.mine ? 'Yours' : 'Theirs'} · opens ${_date(l.openAt)}', style: type.small.copyWith(color: p.pencil)),
         const SizedBox(height: 16),
         _PopOpen(child: Text(l.text ?? '', key: const ValueKey('letter-text'), style: type.text.copyWith(fontSize: 18, height: 1.5))),
+        if (l.capsule) CapsuleContents(letter: l),
       ]);
     }
     if (writing) {
@@ -578,10 +585,19 @@ class _LettersState extends State<_Letters> {
         const SizedBox(height: 8),
         _Field(controller: body, hint: 'The note', lines: 6, fieldKey: const ValueKey('letter-body')),
         const SizedBox(height: 10),
+        CapsuleTray(draft: draft),
+        const SizedBox(height: 12),
         _DayStepper(days: days, now: widget.now, onChanged: (d) => setState(() => days = math.max(1, d))),
         const SizedBox(height: 16),
         Row(children: [
-          _Pill(key: const ValueKey('letter-seal'), label: busy ? 'Sealing…' : 'Seal', strong: true, onTap: busy || body.text.trim().isEmpty ? null : _seal),
+          ListenableBuilder(
+            listenable: Listenable.merge([draft, body]),
+            builder: (context, _) => _Pill(
+                key: const ValueKey('letter-seal'),
+                label: busy ? 'Sealing…' : (draft.items.isEmpty ? 'Seal' : 'Seal the capsule'),
+                strong: true,
+                onTap: busy || draft.busy || (body.text.trim().isEmpty && draft.items.isEmpty) ? null : _seal),
+          ),
           const SizedBox(width: 10),
           _Pill(label: 'Cancel', onTap: () => setState(() => writing = false)),
         ]),
@@ -594,7 +610,7 @@ class _LettersState extends State<_Letters> {
       if (ls.isEmpty)
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text('Notes that open on a day you choose: a birthday, the evening after an exam.', textAlign: TextAlign.center, style: type.italic.copyWith(color: p.pencil)),
+          child: Text('Notes that open on a day you choose: a birthday, the evening after an exam. Add photos and voices to make it a time capsule for your anniversary.', textAlign: TextAlign.center, style: type.italic.copyWith(color: p.pencil)),
         ),
       for (final l in ls) _envelope(context, l),
     ]);
@@ -630,13 +646,16 @@ class _LettersState extends State<_Letters> {
           boxShadow: [BoxShadow(color: p.shadow, blurRadius: 3)],
         ),
         child: Row(children: [
-          Icon(sealed ? Icons.mail_lock_outlined : (open ? Icons.drafts_outlined : Icons.mail_outline_rounded), color: sealed ? p.icon : p.rust, size: 26),
+          if (l.capsule)
+            CapsuleSeal(sealed: !open)
+          else
+            Icon(sealed ? Icons.mail_lock_outlined : (open ? Icons.drafts_outlined : Icons.mail_outline_rounded), color: sealed ? p.icon : p.rust, size: 26),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(l.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: type.text.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('${l.mine ? 'from you · ' : ''}$status', style: type.small.copyWith(fontSize: 13, color: p.pencil)),
+              Text('${l.mine ? 'from you · ' : ''}$status${l.capsule ? ' · ${capsuleSummary(l)}' : ''}', style: type.small.copyWith(fontSize: 13, color: p.pencil)),
             ]),
           ),
         ]),

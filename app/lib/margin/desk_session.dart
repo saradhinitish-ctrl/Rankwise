@@ -476,6 +476,16 @@ class DeskSession extends ChangeNotifier {
     _startPresence(s, mine);
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
+    ks.onBlobs = (blobs) {
+      final store = media?.store;
+      if (store == null) return;
+      for (final b in blobs) {
+        unawaited(store.prefetch(b).catchError((_) => false));
+      }
+    };
+    for (final x in ks.letters) {
+      if (x.capsule) ks.onBlobs!(x.blobs); // anything an earlier unlock couldn't fetch (a no-op once kept here)
+    }
     _startCalls(l, s);
     await t.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)

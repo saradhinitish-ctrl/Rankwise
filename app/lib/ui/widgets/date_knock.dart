@@ -25,22 +25,28 @@ class DateKnock extends StatefulWidget {
 }
 
 class _DateKnockState extends State<DateKnock> {
-  DateTime? _armedAt;
+  bool _armed = false;
   int _taps = 0;
+  Timer? _window;
 
   void _arm() {
-    _armedAt = DateTime.now();
+    _armed = true;
     _taps = 0;
+    _window?.cancel();
+    _window = Timer(DateKnock.window, () => _armed = false);
+  }
+
+  @override
+  void dispose() {
+    _window?.cancel();
+    super.dispose();
   }
 
   Future<void> _tap() async {
-    final at = _armedAt;
-    if (at == null || DateTime.now().difference(at) > DateKnock.window) {
-      _armedAt = null;
-      return;
-    }
+    if (!_armed) return;
     if (++_taps < DateKnock.taps) return;
-    _armedAt = null;
+    _armed = false;
+    _window?.cancel();
     final f = widget.onKnock ?? TodaySignal.fire;
     if (f == null) return;
     final on = await f().catchError((_) => null);
