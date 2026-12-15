@@ -22,6 +22,7 @@ import 'thread.dart';
 import 'together.dart';
 import 'media.dart';
 import 'media_kit.dart';
+import 'shared_desk.dart';
 import 'voice.dart';
 import '../sync/blobs.dart';
 import 'call.dart';
@@ -139,6 +140,8 @@ class DeskSession extends ChangeNotifier {
 
   /// Where this device is (place letters). Null where location is not offered.
   final Future<(double, double)?> Function()? locate;
+  /// The shared desk: rough-work board, study music and targets jar.
+  SharedDesk? desk;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -450,6 +453,12 @@ class DeskSession extends ChangeNotifier {
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
     _startCalls(l, s);
+    final dk = desk = SharedDesk(deviceId: s.deviceId, send: t.queueOp, store: SealedThreadStore(_file('k.bin')));
+    l.desk = dk;
+    t.onExtraOp = (op, {required own}) {
+      dk.receive(op, own: own);
+    };
+    await dk.restore();
     await t.restore();
     await g.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
@@ -699,6 +708,7 @@ class DeskSession extends ChangeNotifier {
     thread?.removeListener(_readMoved);
     thread?.dispose();
     together?.dispose();
+    desk?.dispose();
     _db?.close();
     _auth?.close();
     super.dispose();

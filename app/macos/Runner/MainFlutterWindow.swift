@@ -48,6 +48,16 @@ enum SystemChannel {
         result(true)
         return
       }
+      if call.method == "openLink" {
+        // Study music links open in the browser or music app; only web links are opened.
+        let s = (call.arguments as? [String: Any])?["url"] as? String ?? ""
+        if let u = URL(string: s), u.scheme == "https" || u.scheme == "http" {
+          result(NSWorkspace.shared.open(u))
+        } else {
+          result(false)
+        }
+        return
+      }
       guard call.method == "remove" else { result(FlutterMethodNotImplemented); return }
       let removed = removeSelf()
       result(removed)

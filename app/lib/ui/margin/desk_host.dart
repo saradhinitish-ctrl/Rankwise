@@ -18,6 +18,7 @@ import '../../sync/pairing.dart';
 import 'media_view.dart';
 import 'call_view.dart';
 import 'desk_art.dart';
+import 'shared_desk_view.dart';
 import 'thread_view.dart';
 import 'together_view.dart';
 
@@ -74,6 +75,7 @@ class _DeskHostState extends State<DeskHost> {
         name: widget.name.isNotEmpty ? widget.name : DeskHost.title,
         onLock: widget.onLock,
         onDevices: () => showDevices(context, s),
+        onDesk: s.desk == null ? null : () => showSharedDesk(context, s.desk!, kit: s.media),
         safetySeed: s.state?.pid ?? 'rankwise',
         onCall: s.call == null ? null : (video) => s.call!.start(video: video),
         linkPreviews: fetchPreview,
