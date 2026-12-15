@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 14.4: study reminders, and one ongoing study-goal notification that keeps the sync connection open. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -65,6 +66,23 @@
             android:exported="false"
             android:foregroundServiceType="microphone|mediaProjection"/>
         <receiver android:name=".UpdateStatus" android:exported="false"/>
+        <!-- The desk card on the home screen: a JEE countdown, drawn by the app (DeskWidget.kt). -->
+        <receiver android:name=".DeskWidget" android:exported="false" android:label="@string/desk_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/desk_widget_info"/>
+        </receiver>
+        <service
+            android:name=".DeskLiveService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging"/>
+        <receiver android:name=".DeskLiveBoot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

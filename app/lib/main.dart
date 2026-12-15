@@ -3,6 +3,7 @@ import 'margin/call_rtc.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'sync/lost_device.dart';
 import 'sync/beacon.dart';
@@ -16,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'practice/content.dart';
 import 'practice/db.dart';
 import 'practice/desk_card.dart';
+import 'practice/desk_widget.dart';
 import 'practice/os_notices.dart';
 import 'practice/reminders.dart';
 import 'practice/repo.dart';
@@ -222,6 +224,22 @@ Future<void> main() async {
 }
 
 /// Everything that runs while Practice is on screen or the window is closed (14.4): the daily study reminder,
+/// Android home-screen widget: the background check DeskWidget.kt runs every 15 minutes in its own engine.
+@pragma('vm:entry-point')
+Future<void> deskWidgetCheck() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await deskWidgetBackgroundCheck(const MethodChannel('in.rankwise/desk'));
+}
+
+/// Android live widget: DeskLiveService keeps this running in its own engine for instant green.
+@pragma('vm:entry-point')
+Future<void> deskWidgetLive() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await deskWidgetLiveRun(const MethodChannel('in.rankwise/desk'));
+}
+
 /// the mailbox watch that turns new lines into pings, and on Android the ongoing study-goal notification.
 class Background {
   Background._(this.repo, this.notices, this.config, this.sink, this.door, this.closePrivate, this.onRecord, this.health);
@@ -239,8 +257,25 @@ class Background {
   /// The desk card's turn mark (Mac). Fed by the same mailbox watch as pings, whatever the ping settings.
   late final DeskTurn deskTurn = DeskTurn(load: () => repo.db.setting(DeskSettings.mark), save: (m) => repo.db.setSetting(DeskSettings.mark, m));
   void _startDesk() {
-    if (!Platform.isMacOS) return;
+    final android = Platform.isAndroid;
+    if (!Platform.isMacOS && !android) return;
     DeskCard(
+      // Android: the home-screen widget gets the card drawn here, and the state its background check needs.
+      payload: android
+          ? (f) async {
+              final p = await repo.snapshot();
+              await DeskWidgetState(
+                on: f.on,
+                exam: DeskSettings.examFrom(await repo.db.setting(DeskSettings.exam)),
+                done: p.solvedToday,
+                goal: p.dailyGoal,
+                streak: p.streak,
+                day: DeskWidgetState.dayOf(DateTime.now()),
+                mark: deskTurn.mark,
+              ).save();
+              return deskWidgetPayload(f);
+            }
+          : null,
       turn: deskTurn,
       onOpen: () => notices.tapped('today'),
       onQuit: () {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desk card: two pictures drawn by the app; this layout shows the day one, layout-night the night one. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/desk_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/desk_day"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/desk_widget_label"
+        android:src="@drawable/desk_widget_preview" />
+    <ImageView
+        android:id="@+id/desk_night"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/desk_widget_label"
+        android:visibility="gone" />
+</FrameLayout>

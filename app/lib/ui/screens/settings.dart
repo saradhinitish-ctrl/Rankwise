@@ -95,17 +95,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Widget> _deskRows(Widget Function(String, String, Widget) row) {
     final (on, exam) = widget.deskCard!;
     final set = widget.onDeskCard!;
+    // Android: the card is a home-screen widget the person adds or removes there; only its exam date is set here.
+    final phone = defaultTargetPlatform == TargetPlatform.android;
     return [
-      row('Desk card', on ? 'Exam countdown on your desktop' : 'Off', Keycap(
+      if (!phone)
+        row('Desk card', on ? 'Exam countdown on your desktop' : 'Off', Keycap(
           key: const ValueKey('desk-card-toggle'), label: on ? 'Off' : 'Turn on', size: Keycaps.s,
           tone: on ? KeycapTone.secondary : KeycapTone.primary, onPressed: () => set((!on, exam)))),
-      if (on)
-        row('Exam date', dateText(exam), Row(mainAxisSize: MainAxisSize.min, children: [
+      if (on || phone)
+        row(phone ? 'Countdown widget date' : 'Exam date', dateText(exam), Row(mainAxisSize: MainAxisSize.min, children: [
           Keycap(key: const ValueKey('exam-earlier'), icon: Icons.remove_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'A day earlier',
-              onPressed: () => set((on, DateTime(exam.year, exam.month, exam.day - 1)))),
+              onPressed: () => set((on || phone, DateTime(exam.year, exam.month, exam.day - 1)))),
           const SizedBox(width: 8),
           Keycap(key: const ValueKey('exam-later'), icon: Icons.add_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'A day later',
-              onPressed: () => set((on, DateTime(exam.year, exam.month, exam.day + 1)))),
+              onPressed: () => set((on || phone, DateTime(exam.year, exam.month, exam.day + 1)))),
         ])),
     ];
   }
