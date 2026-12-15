@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../crypto/bytes.dart';
+import '../crypto/identity.dart';
 import 'rtdb.dart';
 
 /// What a locked device keeps so it can announce new lines (14.4) and notice a wipe (17.5) without any key that
@@ -98,7 +99,7 @@ class WatchRecord {
 /// new line), the read cursors of my other devices (I read it elsewhere), and the wipe tombstone.
 class MailboxWatch {
   MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onUnlinked,
-      this.onSignals, this.onFresh, this.pollEvery, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
+      this.onSignals, this.onFresh, this.onMailbox, this.pollEvery, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
       : _now = clock ?? DateTime.now;
 
   final Rtdb db;
@@ -114,6 +115,9 @@ class MailboxWatch {
   /// Besides the live stream, look at the mailbox this often (the Mac desk card asks for every 10 s, Kira's request), so
   /// a stream that died quietly (sleep, a network change) can't hold a new line back. Null: stream only.
   final Duration? pollEvery;
+
+  /// Any change to this device's mailbox (a line arrived, or it was emptied after being read here).
+  final void Function()? onMailbox;
   Timer? _poll;
   bool _polling = false;
 
@@ -130,10 +134,17 @@ class MailboxWatch {
 
   final List<StreamSubscription<dynamic>> _subs = [];
   final Set<String> _seen = {};
+
+  /// Flagged bundles from a device not (yet) known as theirs, kept so they can still be announced once the member
+  /// list shows that device is theirs (their first line from a new device, or the first after pairing).
+  final Map<String, Object?> _quiet = {};
   bool _first = true;
   Map<String, String>? _cursors;
 
   void start() {
+    // The member list, read and verified here too, so a locked device knows the other person's devices without
+    // waiting for the private area to be opened (Kira: the desk card stayed coral until the app was opened).
+    if (record.rootId != null) _subs.add(db.stream('p/${record.pid}/k').listen((_) => unawaited(refreshDevices())));
     _subs.add(db.stream('p/${record.pid}/m/${record.uid}').listen(_mailbox));
     _subs.add(db.stream('p/${record.pid}/c').listen(_readCursors));
     _subs.add(db.stream('w/${record.pid}').listen((v) {
@@ -169,7 +180,11 @@ class MailboxWatch {
         if (_seen.contains(k)) continue;
         final rec = await db.get('$base/$k');
         if (rec == null || !_seen.add(k)) continue;
-        if (_pings(rec)) fresh.add(k);
+        if (_pings(rec)) {
+          fresh.add(k);
+        } else if (rec is Map && rec['g'] == true) {
+          _quiet[k] = rec;
+        }
       }
       if (fresh.isNotEmpty) {
         onArrival(_now());
@@ -180,6 +195,64 @@ class MailboxWatch {
     } finally {
       _polling = false;
     }
+  }
+
+  /// Re-reads the pair's device certificates (public data, each verified against its signature and the pair's root
+  /// list, as the unlocked app does) and updates whose devices are theirs and mine. Needs no conversation key.
+  Future<void> refreshDevices() async {
+    final mine = record.rootId;
+    if (mine == null) return;
+    try {
+      final k = await db.get('p/${record.pid}/k');
+      final roots = await db.get('p/${record.pid}/R');
+      if (k is! Map) return;
+      final allowed = roots is Map ? roots.values.cast<String>().toSet() : <String>{};
+      final theirs = <String>{}, own = <String>{};
+      for (final e in k.entries) {
+        try {
+          final cert = await DeviceCert.decodeAndVerify(base64.decode((e.value as Map)['c'] as String));
+          final rid = await cert.rootId();
+          if (rid != (e.value as Map)['r'] || !allowed.contains(rid)) continue;
+          if (rid == mine) {
+            if (e.key != record.uid) own.add(e.key as String);
+          } else {
+            theirs.add(cert.deviceId);
+          }
+        } catch (_) {
+          // A certificate that doesn't verify is ignored.
+        }
+      }
+      if (theirs.isEmpty && own.isEmpty) return;
+      record = record.copyWith(theirDevices: {...record.theirDevices, ...theirs}, ownUids: {...record.ownUids, ...own});
+      final fresh = <String>[];
+      for (final e in _quiet.entries.toList()) {
+        if (_pings(e.value)) {
+          fresh.add(e.key);
+          _quiet.remove(e.key);
+        }
+      }
+      if (fresh.isNotEmpty) {
+        onArrival(_now());
+        onFresh?.call(fresh);
+      }
+    } catch (_) {
+      // Offline: the next change or restart tries again.
+    }
+  }
+
+  /// Flagged bundles from the other person's devices still waiting in this device's mailbox, newer than [after]:
+  /// their keys and server times only (for the Android widget's background check).
+  Future<List<({String key, int t})>> waitingFromThem({String? after}) async {
+    final base = 'p/${record.pid}/m/${record.uid}';
+    final keys = await db.get(base, query: const {'shallow': 'true'});
+    if (keys is! Map) return const [];
+    final newer = [for (final k in keys.keys.cast<String>()) if (after == null || k.compareTo(after) > 0) k]..sort();
+    final out = <({String key, int t})>[];
+    for (final k in newer.length > 20 ? newer.sublist(newer.length - 20) : newer) {
+      final rec = await db.get('$base/$k');
+      if (_pings(rec) && rec is Map && rec['t'] is int) out.add((key: k, t: rec['t'] as int));
+    }
+    return out;
   }
 
   /// True if this device is still linked. An entry that is gone, or a read the rules now refuse, means it was
@@ -217,11 +290,18 @@ class MailboxWatch {
     if (tree is Map) {
       for (final e in tree.entries) {
         final k = e.key as String;
-        if (_seen.add(k) && _pings(e.value)) fresh.add(k);
+        if (!_seen.add(k)) continue;
+        if (_pings(e.value)) {
+          fresh.add(k);
+        } else if (e.value is Map && (e.value as Map)['g'] == true) {
+          _quiet[k] = e.value;
+        }
       }
       _seen.removeWhere((k) => !tree.containsKey(k));
+      _quiet.removeWhere((k, _) => !tree.containsKey(k));
     } else {
       _seen.clear();
+      _quiet.clear();
     }
     // A launch with lines already waiting announces them once, like a burst.
     if (fresh.isNotEmpty) {
@@ -229,6 +309,7 @@ class MailboxWatch {
       onFresh?.call(fresh);
     }
     _first = false;
+    onMailbox?.call();
   }
 
   bool get started => !_first;

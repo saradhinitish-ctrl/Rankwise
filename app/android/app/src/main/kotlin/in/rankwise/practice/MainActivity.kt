@@ -21,8 +21,30 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /** While the app's own engine runs, it keeps the desk card fresh and the background check stands aside. */
+        @Volatile var engineAlive = false
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        engineAlive = false
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        engineAlive = true
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "in.rankwise/desk").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    (call.arguments as? Map<*, *>)?.let { DeskWidgets.save(applicationContext, it) }
+                    DeskWidgets.schedule(applicationContext)
+                    DeskLiveService.start(applicationContext) // from the open app, Android allows it
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         Voice(this).register(flutterEngine)
         Updates(this).register(flutterEngine)
         Shield(this).register(flutterEngine)
