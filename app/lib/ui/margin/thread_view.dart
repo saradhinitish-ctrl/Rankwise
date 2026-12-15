@@ -71,6 +71,19 @@ class ThreadViewState extends State<ThreadView> {
   final Set<String> _fresh = {};
   final Set<String> _known = {};
 
+  /// Her lines that arrived while "writing" was showing: the pencil hands over to the note (5.8 typing).
+  final Set<String> _fromPencil = {};
+  bool _pencilShown = false;
+
+  /// The day of the topmost note, floating at the top while scrolling (5.8 date chip).
+  final ValueNotifier<String?> _floatDate = ValueNotifier(null);
+  final ValueNotifier<bool> _floatShown = ValueNotifier(false);
+  Timer? _floatTimer;
+
+  /// The unread divider fades away 2 s after you reach the bottom (5.8).
+  bool _dividerGone = false;
+  Timer? _dividerTimer;
+
   Thread get t => widget.thread;
   DateTime get now => (widget.clock ?? DateTime.now)();
 
@@ -90,6 +103,7 @@ class ThreadViewState extends State<ThreadView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (firstUnreadId != null) _scrollTo(firstUnreadId!, highlight: false, alignment: 0.3);
       _scheduleSeen();
+      _scheduleDividerFade();
     });
   }
 
@@ -100,6 +114,10 @@ class ThreadViewState extends State<ThreadView> {
     widget.subtitle?.removeListener(_rebuild);
     _seenTimer?.cancel();
     _highlightTimer?.cancel();
+    _floatTimer?.cancel();
+    _dividerTimer?.cancel();
+    _floatDate.dispose();
+    _floatShown.dispose();
     undo?.timer.cancel();
     scroll.dispose();
     field.dispose();
@@ -119,7 +137,10 @@ class ThreadViewState extends State<ThreadView> {
     // Whatever was not on the page before plays its entrance: new lines, and a line brought back by Undo.
     for (final l in t.lines) {
       // Off screen (scrolled up), a line just takes its place: its entrance would play later, out of context.
-      if (_known.add(l.id) && atBottom) _fresh.add(l.id);
+      if (_known.add(l.id) && atBottom) {
+        _fresh.add(l.id);
+        if (!l.mine && _pencilShown) _fromPencil.add(l.id);
+      }
     }
     if (t.reactionNotice != null && !atBottom) heartDot = true;
     // New arrivals while scrolled up never move the list; they count on the jump button (11.7).
@@ -171,6 +192,44 @@ class ThreadViewState extends State<ThreadView> {
       });
     }
     _scheduleSeen();
+    _scheduleDividerFade();
+    _floatTopDate();
+  }
+
+  void _scheduleDividerFade() {
+    if (_dividerGone || unreadAtOpen == 0 || !atBottom || _dividerTimer != null) return;
+    _dividerTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _dividerGone = true);
+    });
+  }
+
+  /// Shows the day of the topmost note on screen while the list moves, and fades it 1.2 s after it stops.
+  void _floatTopDate() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || atBottom) {
+      _floatShown.value = false;
+      return;
+    }
+    String? topId;
+    var topY = double.infinity;
+    for (final e in _keys.entries) {
+      final r = e.value.currentContext?.findRenderObject() as RenderBox?;
+      if (r == null || !r.attached) continue;
+      final y = r.localToGlobal(Offset.zero, ancestor: box).dy;
+      final bottom = y + r.size.height;
+      if (bottom > 80 && y < topY) {
+        topY = y;
+        topId = e.key;
+      }
+    }
+    final l = topId == null ? null : t.byId(topId);
+    if (l == null) return;
+    _floatDate.value = dayLabel(l.at, now);
+    _floatShown.value = true;
+    _floatTimer?.cancel();
+    _floatTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) _floatShown.value = false;
+    });
   }
 
   /// Lines on screen for 500 ms count as seen (11.5). The reversed list starts at the newest line.
@@ -383,6 +442,7 @@ class ThreadViewState extends State<ThreadView> {
   Widget build(BuildContext context) {
     final ls = t.lines;
     final typing = widget.theirTyping?.value ?? false;
+    _pencilShown = typing && atBottom;
 
     // Only the plan of the list is made here (cheap); each note is built when it scrolls into view, so a long
     // history and a typing signal don't rebuild every note on every change.
@@ -391,7 +451,7 @@ class ThreadViewState extends State<ThreadView> {
       final l = ls[i];
       final at = i;
       rows.add(() => _row(context, ls, at));
-      if (l.id == firstUnreadId && unreadAtOpen > 0) rows.add(() => _UnreadDivider(count: unreadAtOpen));
+      if (l.id == firstUnreadId && unreadAtOpen > 0) rows.add(() => _UnreadDivider(count: unreadAtOpen, gone: _dividerGone));
       if (startsDay(ls, i)) rows.add(() => _DateTape(label: dayLabel(l.at, now)));
     }
 
@@ -408,7 +468,7 @@ class ThreadViewState extends State<ThreadView> {
             height: 40,
             child: Align(
               alignment: Alignment.bottomLeft,
-              child: _Writing(key: const ValueKey('typing-bubble'), visible: typing && atBottom),
+              child: _Writing(key: const ValueKey('typing-bubble'), visible: typing && atBottom, handedOver: _fromPencil.isNotEmpty),
             ),
           );
         }
@@ -450,6 +510,12 @@ class ThreadViewState extends State<ThreadView> {
                             onTap: menuFor == null ? null : () => setState(() => menuFor = null),
                             child: list,
                           ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 6,
+                          child: IgnorePointer(child: _FloatingDate(date: _floatDate, shown: _floatShown)),
                         ),
                         Positioned(
                           right: 18,
@@ -566,6 +632,7 @@ class ThreadViewState extends State<ThreadView> {
       child: _Arrive(
         fresh: fresh,
         mine: l.mine,
+        fromPencil: _fromPencil.remove(l.id),
         child: _SwipeToReply(
           enabled: !l.gone,
           onReply: () => startReply(l),
@@ -828,8 +895,8 @@ class _IconTap extends StatelessWidget {
 /// few degrees more, and settles on `receive`; mine slides up out of the slip on `send` and settles to its tilt.
 /// Under Reduce Motion both only fade.
 class _Arrive extends StatefulWidget {
-  const _Arrive({required this.fresh, required this.mine, required this.child});
-  final bool fresh, mine;
+  const _Arrive({required this.fresh, required this.mine, required this.child, this.fromPencil = false});
+  final bool fresh, mine, fromPencil;
   final Widget child;
   @override
   State<_Arrive> createState() => _ArriveState();
@@ -888,6 +955,16 @@ class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
         final fade = (v / 0.3).clamp(0.0, 1.0);
         if (still) return Opacity(opacity: fade, child: child);
         final rest = 1 - s;
+        if (widget.fromPencil) {
+          // The pencilled "writing" grows into her note from its bottom-left corner, where the pencil was.
+          return Opacity(
+            opacity: (v / 0.15).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(0, 10 * rest),
+              child: Transform.scale(scale: 0.5 + 0.5 * s, alignment: Alignment.bottomLeft, child: child),
+            ),
+          );
+        }
         final dy = widget.mine ? 40 * rest : -16 * rest;
         final turn = (widget.mine ? -3.0 : 3.5) * rest * math.pi / 180;
         final scale = widget.mine ? 0.9 + 0.1 * s : 1.05 - 0.05 * s;
@@ -909,7 +986,7 @@ class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
 
 /// Pops a small thing in on the `reactionPop` spring after a delay (stagger).
 class _PopIn extends StatefulWidget {
-  const _PopIn({super.key, required this.child, this.delay = Duration.zero, this.rise = 0});
+  const _PopIn({required this.child, this.delay = Duration.zero, this.rise = 0});
   final Widget child;
   final Duration delay;
   final double rise;
@@ -1204,13 +1281,13 @@ class _LineRow extends StatelessWidget {
               multiply: !dark && !p.night,
             ),
           ),
-        if (reactions.isNotEmpty)
-          Positioned(
-            bottom: 0,
-            right: out ? null : 6,
-            left: out ? 6 : null,
-            child: _Reaction(key: ValueKey('reactions-${l.id}'), emoji: reactions, seed: seed),
-          ),
+        // Always mounted, so a removed sticker can shrink away instead of vanishing.
+        Positioned(
+          bottom: 0,
+          right: out ? null : 6,
+          left: out ? 6 : null,
+          child: _Reaction(key: ValueKey('reactions-${l.id}'), emoji: reactions, seed: seed),
+        ),
       ],
     );
 
@@ -1288,8 +1365,9 @@ class _Quote extends StatelessWidget {
   }
 }
 
-/// Reactions sit on the note's corner as die-cut stickers. A new one is pressed on: it pops on `reactionPop`
-/// and lands at its tilt. What was there when the view opened just shows.
+/// Reactions sit on the note's corner as die-cut stickers. A new one is pressed on: it pops 0 → 1.15 → 1 and then
+/// does its own thing (5.8): ❤️ bursts eight bubblegum flecks, 👍 tilts in with a wobble, 😂 shakes, 😮 swells,
+/// 🔥 flickers. A removed one shrinks to nothing in 0.16 s. What was there when the view opened just shows.
 class _Reaction extends StatefulWidget {
   const _Reaction({super.key, required this.emoji, required this.seed});
   final List<String> emoji;
@@ -1298,14 +1376,86 @@ class _Reaction extends StatefulWidget {
   State<_Reaction> createState() => _ReactionState();
 }
 
-class _ReactionState extends State<_Reaction> with SingleTickerProviderStateMixin {
-  final curve = SpringCurve(Motion.reactionPop);
-  late final AnimationController c = AnimationController(vsync: this, duration: curve.duration, value: 1);
+class _ReactionState extends State<_Reaction> {
+  // What is on the note now, including stickers on their way out.
+  late List<({String e, bool fresh, bool leaving})> shown = [for (final e in widget.emoji) (e: e, fresh: false, leaving: false)];
 
   @override
   void didUpdateWidget(_Reaction old) {
     super.didUpdateWidget(old);
-    if (old.emoji.join() != widget.emoji.join() && !_still(context)) c.forward(from: 0);
+    final now = widget.emoji;
+    final next = <({String e, bool fresh, bool leaving})>[];
+    for (final s in shown) {
+      if (now.contains(s.e) && !s.leaving) {
+        next.add(s);
+      } else if (!_still(context)) {
+        next.add((e: s.e, fresh: false, leaving: true));
+      }
+    }
+    for (final e in now) {
+      if (!next.any((s) => s.e == e && !s.leaving)) next.add((e: e, fresh: !_still(context), leaving: false));
+    }
+    shown = next;
+  }
+
+  void _gone(String e) {
+    if (!mounted) return;
+    setState(() => shown = [for (final s in shown) if (!(s.e == e && s.leaving)) s]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final type = context.deskType;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, s) in shown.indexed)
+          Padding(
+            key: ValueKey('${s.e}-${s.leaving}'),
+            padding: EdgeInsets.only(left: i == 0 ? 0 : 2),
+            child: _Sticker(
+              emoji: s.e,
+              fresh: s.fresh,
+              leaving: s.leaving,
+              onGone: () => _gone(s.e),
+              child: DieCut(
+                edge: 2,
+                angle: (i == 0 ? 8 : -6) * math.pi / 180,
+                child: Text(s.e, style: type.emoji.copyWith(fontSize: 17)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Sticker extends StatefulWidget {
+  const _Sticker({required this.emoji, required this.fresh, required this.leaving, required this.onGone, required this.child});
+  final String emoji;
+  final bool fresh, leaving;
+  final VoidCallback onGone;
+  final Widget child;
+  @override
+  State<_Sticker> createState() => _StickerState();
+}
+
+class _StickerState extends State<_Sticker> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(
+    vsync: this,
+    duration: widget.leaving ? const Duration(milliseconds: 160) : const Duration(milliseconds: 700),
+    value: widget.fresh || widget.leaving ? 0 : 1,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.leaving) {
+      c.forward().whenComplete(widget.onGone);
+    } else if (widget.fresh) {
+      c.forward();
+    }
   }
 
   @override
@@ -1314,31 +1464,68 @@ class _ReactionState extends State<_Reaction> with SingleTickerProviderStateMixi
     super.dispose();
   }
 
+  // 0 → 1.15 → 1 over the first 40% of the run.
+  static double _pop(double v) {
+    final t = (v / 0.4).clamp(0.0, 1.0);
+    return t < 0.6 ? 1.15 * Curves.easeOut.transform(t / 0.6) : 1.15 - 0.15 * Curves.easeInOut.transform((t - 0.6) / 0.4);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final type = context.deskType;
     return AnimatedBuilder(
       animation: c,
+      child: widget.child,
       builder: (context, child) {
-        final s = curve.transform(c.value);
-        return Transform.rotate(angle: (1 - s) * -0.5, child: Transform.scale(scale: 0.3 + 0.7 * s, child: child));
+        final v = c.value;
+        if (widget.leaving) return Transform.scale(scale: 1 - Curves.easeIn.transform(v), child: child);
+        if (v >= 1) return child!;
+        var scale = _pop(v);
+        var angle = 0.0;
+        var opacity = 1.0;
+        final after = ((v - 0.3) / 0.7).clamp(0.0, 1.0); // the emoji's own move, once it has landed
+        switch (widget.emoji) {
+          case '👍':
+            angle = -12 * math.pi / 180 * (1 - Curves.elasticOut.transform((v / 0.8).clamp(0.0, 1.0)));
+          case '😂':
+            final t = (after / 0.5).clamp(0.0, 1.0); // ±4° three times in 0.35 s
+            angle = 4 * math.pi / 180 * math.sin(t * 3 * 2 * math.pi) * (1 - t);
+          case '😮':
+            scale *= 1 + 0.25 * math.sin(math.pi * (after / 0.5).clamp(0.0, 1.0));
+          case '🔥':
+            final t = (after / 0.5).clamp(0.0, 1.0);
+            opacity = 1 - 0.45 * math.sin(t * 2 * 2 * math.pi).abs();
+        }
+        Widget out = Opacity(
+          opacity: opacity,
+          child: Transform.rotate(angle: angle, child: Transform.scale(scale: scale, child: child)),
+        );
+        if (widget.emoji == '❤️' || widget.emoji == '❤') {
+          out = CustomPaint(foregroundPainter: _Burst(((v - 0.15) / 0.7).clamp(0.0, 1.0)), child: out);
+        }
+        return out;
       },
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, e) in widget.emoji.indexed)
-            Padding(
-              padding: EdgeInsets.only(left: i == 0 ? 0 : 2),
-              child: DieCut(
-                edge: 2,
-                angle: (i == 0 ? 8 : -6) * math.pi / 180,
-                child: Text(e, style: type.emoji.copyWith(fontSize: 17)),
-              ),
-            ),
-        ],
-      ),
     );
   }
+}
+
+/// Eight bubblegum flecks flying out of a heart and fading (5.8).
+class _Burst extends CustomPainter {
+  _Burst(this.t);
+  final double t;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1) return;
+    final c = size.center(Offset.zero);
+    final paint = Paint()..color = const Color(0xFFFF85B8).withValues(alpha: 1 - t);
+    final reach = size.shortestSide * 0.5 + 14 * Curves.easeOutCubic.transform(t);
+    for (var i = 0; i < 8; i++) {
+      final a = i * math.pi / 4 + math.pi / 8;
+      canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * reach, 2.2 * (1 - t * 0.6), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Burst o) => o.t != t;
 }
 
 /// Reactions and actions (11.11, 11.23), on two slips of paper that lift off the board on `menuOpen`; the
@@ -1570,14 +1757,15 @@ class _ReplyBar extends StatelessWidget {
 
 /// The day, written on a strip of washi tape across the page.
 class _DateTape extends StatelessWidget {
-  const _DateTape({required this.label});
+  const _DateTape({required this.label, this.floating = false});
   final String label;
+  final bool floating;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
     final type = context.deskType;
     return Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 6),
+      padding: floating ? EdgeInsets.zero : const EdgeInsets.only(top: 22, bottom: 6),
       child: Center(
         child: Tape(
           angle: -2.2 * math.pi / 180,
@@ -1593,15 +1781,53 @@ class _DateTape extends StatelessWidget {
   }
 }
 
+/// The day of the topmost note, on a strip of tape at the top while the list moves (5.8 date chip).
+class _FloatingDate extends StatelessWidget {
+  const _FloatingDate({required this.date, required this.shown});
+  final ValueListenable<String?> date;
+  final ValueListenable<bool> shown;
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: shown,
+      builder: (context, on, _) => AnimatedOpacity(
+        opacity: on ? 1 : 0,
+        duration: Duration(milliseconds: on ? 120 : 300),
+        child: ValueListenableBuilder<String?>(
+          valueListenable: date,
+          builder: (context, d, _) => d == null
+              ? const SizedBox.shrink()
+              : KeyedSubtree(key: const ValueKey('floating-date'), child: _DateTape(label: d, floating: true)),
+        ),
+      ),
+    );
+  }
+}
+
 /// Where you left off: a pencilled rule across the page with "3 unread …" written in the gap.
 class _UnreadDivider extends StatelessWidget {
-  const _UnreadDivider({required this.count});
+  const _UnreadDivider({required this.count, this.gone = false});
   final int count;
+  final bool gone;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
     final type = context.deskType;
     final rule = p.rust.withValues(alpha: 0.55);
+    // Fades, then the gap closes, 2 s after you reach the bottom (5.8).
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedOpacity(
+        opacity: gone ? 0 : 1,
+        duration: const Duration(milliseconds: 400),
+        child: gone ? const SizedBox(width: double.infinity) : _rule(p, type, rule),
+      ),
+    );
+  }
+
+  Widget _rule(DeskPalette p, DeskType type, Color rule) {
     return Padding(
       key: const ValueKey('unread-divider'),
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1620,14 +1846,17 @@ class _UnreadDivider extends StatelessWidget {
 
 /// "writing", in pencil, while they type (5.8). Comes in on `receive` and leaves faster than it came.
 class _Writing extends StatelessWidget {
-  const _Writing({super.key, required this.visible});
+  const _Writing({super.key, required this.visible, this.handedOver = false});
   final bool visible;
+
+  /// Her note just arrived and grows out of where the pencil was, so the pencil goes at once: never two at a time.
+  final bool handedOver;
   @override
   Widget build(BuildContext context) {
     final curve = SpringCurve(Motion.receive);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: visible ? 1 : 0),
-      duration: visible ? curve.duration : const Duration(milliseconds: 160),
+      duration: visible ? curve.duration : (handedOver ? const Duration(milliseconds: 60) : const Duration(milliseconds: 160)),
       curve: visible ? curve : Curves.easeIn,
       builder: (c, v, child) => Opacity(
         opacity: v.clamp(0.0, 1.0),
@@ -1640,17 +1869,41 @@ class _Writing extends StatelessWidget {
 
 /// Jump to latest (11.7, 5.8): a small torn square of paper with an arrow; the count of new lines is stamped on
 /// its corner. Appears and leaves on `jumpButton`.
-class _JumpButton extends StatelessWidget {
+class _JumpButton extends StatefulWidget {
   const _JumpButton({required this.visible, required this.count, required this.dot, required this.onTap});
   final bool visible, dot;
   final int count;
   final VoidCallback onTap;
   @override
+  State<_JumpButton> createState() => _JumpButtonState();
+}
+
+class _JumpButtonState extends State<_JumpButton> with SingleTickerProviderStateMixin {
+  // One 4 pt hop each time the count goes up (5.8 receive while scrolled up).
+  late final AnimationController hop = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+
+  @override
+  void didUpdateWidget(_JumpButton old) {
+    super.didUpdateWidget(old);
+    if (widget.count > old.count && !_still(context)) hop.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    hop.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.desk;
     final type = context.deskType;
     final curve = SpringCurve(Motion.jumpButton);
-    return TweenAnimationBuilder<double>(
+    final visible = widget.visible, count = widget.count, dot = widget.dot, onTap = widget.onTap;
+    return AnimatedBuilder(
+      animation: hop,
+      builder: (c, child) => Transform.translate(offset: Offset(0, -4 * math.sin(math.pi * hop.value)), child: child),
+      child: TweenAnimationBuilder<double>(
       tween: Tween(end: visible ? 1 : 0),
       duration: visible ? curve.duration : const Duration(milliseconds: 150),
       curve: visible ? curve : Curves.easeIn,
@@ -1683,15 +1936,30 @@ class _JumpButton extends StatelessWidget {
                 top: -9,
                 right: -9,
                 child: _PopIn(
-                  key: ValueKey(count),
                   child: Container(
                     key: const ValueKey('jump-count'),
                     constraints: const BoxConstraints(minWidth: 22),
                     height: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     alignment: Alignment.center,
+                    clipBehavior: Clip.hardEdge,
                     decoration: ShapeDecoration(color: p.rust, shape: const StadiumBorder()),
-                    child: Text('$count', style: type.stampT.copyWith(color: const Color(0xFFF6ECDC), fontSize: 12)),
+                    // The number rolls up: the old one leaves upwards as the new one comes up from below.
+                    child: AnimatedSwitcher(
+                      duration: _still(context) ? Duration.zero : const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, a) {
+                        final incoming = child.key == ValueKey(count);
+                        return ClipRect(
+                          child: SlideTransition(
+                            position: Tween(begin: Offset(0, incoming ? 1 : -1), end: Offset.zero).animate(a),
+                            child: FadeTransition(opacity: a, child: child),
+                          ),
+                        );
+                      },
+                      child: Text('$count', key: ValueKey(count), style: type.stampT.copyWith(color: const Color(0xFFF6ECDC), fontSize: 12)),
+                    ),
                   ),
                 ),
               ),
@@ -1703,6 +1971,7 @@ class _JumpButton extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -313,4 +313,75 @@ void main() {
     expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, 'love ❤️');
     await finish(tester, d);
   });
+
+  testWidgets('the unread divider fades away 2 s after you reach the bottom', (tester) async {
+    final d = Duo();
+    for (var i = 0; i < 3; i++) {
+      d.them.send('new $i');
+      d.now = d.now.add(const Duration(seconds: 20));
+    }
+    await tester.pump();
+    await mount(tester, d);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('unread-divider')), findsOneWidget, reason: 'still there before 2 s');
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('unread-divider')), findsNothing);
+    await finish(tester, d);
+  });
+
+  testWidgets('the date floats at the top while scrolling and fades 1.2 s after it stops', (tester) async {
+    final d = Duo();
+    d.now = DateTime(2026, 12, 1, 9);
+    for (var i = 0; i < 60; i++) {
+      d.me.send('history $i');
+      d.now = d.now.add(const Duration(hours: 5));
+    }
+    await tester.pump();
+    await mount(tester, d);
+    Finder chip() => find.byKey(const ValueKey('floating-date'));
+    listController(tester).jumpTo(1200);
+    await tester.pump();
+    expect(chip(), findsOneWidget);
+    double opacity() => tester.widget<AnimatedOpacity>(find.ancestor(of: chip(), matching: find.byType(AnimatedOpacity)).first).opacity;
+    expect(opacity(), 1);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(opacity(), 0);
+    await finish(tester, d);
+  });
+
+  testWidgets('a removed reaction shrinks away instead of vanishing', (tester) async {
+    final d = Duo();
+    d.them.send('react to me');
+    await tester.pump();
+    await mount(tester, d);
+    final id = d.me.lines.single.id;
+    d.me.react(id, '😮');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    Finder sticker() => find.descendant(of: find.byKey(ValueKey('reactions-$id')), matching: find.text('😮'));
+    expect(sticker(), findsWidgets);
+    d.me.react(id, '😮'); // the same one again takes it off
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(sticker(), findsWidgets, reason: 'shrinking, not gone yet');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(sticker(), findsNothing);
+    await finish(tester, d);
+  });
+
+  testWidgets('ticks write themselves on and settle when a line goes out', (tester) async {
+    final d = Duo();
+    d.la.delay = const Duration(milliseconds: 600);
+    await mount(tester, d);
+    await type(tester, 'tick tock');
+    await press(tester, LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 200));
+    TickState tick() => tester.widget<Ticks>(find.byType(Ticks)).state;
+    expect(tick(), TickState.pending);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tick(), isNot(TickState.pending));
+    await finish(tester, d);
+  });
 }
