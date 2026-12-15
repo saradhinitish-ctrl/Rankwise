@@ -78,6 +78,7 @@ class ThreadViewState extends State<ThreadView> {
   /// Her lines that arrived while "writing" was showing: the pencil hands over to the note (5.8 typing).
   final Set<String> _fromPencil = {};
   bool _pencilShown = false;
+  String? _newestMineId;
 
   /// The day of the topmost note, floating at the top while scrolling (5.8 date chip).
   final ValueNotifier<String?> _floatDate = ValueNotifier(null);
@@ -447,6 +448,13 @@ class ThreadViewState extends State<ThreadView> {
     final ls = t.lines;
     final typing = widget.theirTyping?.value ?? false;
     _pencilShown = typing && atBottom;
+    _newestMineId = null;
+    for (var i = ls.length - 1; i >= 0; i--) {
+      if (ls[i].mine) {
+        _newestMineId = ls[i].id;
+        break;
+      }
+    }
 
     // Only the plan of the list is made here (cheap); each note is built when it scrolls into view, so a long
     // history and a typing signal don't rebuild every note on every change.
@@ -661,6 +669,7 @@ class ThreadViewState extends State<ThreadView> {
             quoted: quoted,
             otherName: widget.name,
             hasQuote: l.replyTo != null,
+            newestMine: l.id == _newestMineId,
             highlight: highlightId == l.id,
             query: hlQuery,
             menuOpen: menuFor == l.id,
@@ -1166,12 +1175,13 @@ class _LineRow extends StatelessWidget {
     this.onQuoteTap,
     this.query,
     this.menu,
+    this.newestMine = false,
   });
   final Line line;
   final GroupPos pos;
   final Line? quoted;
   final String otherName;
-  final bool hasQuote, highlight, menuOpen;
+  final bool hasQuote, highlight, menuOpen, newestMine;
   final String? query;
   final VoidCallback onDoubleTap, onMenu, onRetry;
   final VoidCallback? onQuoteTap;
@@ -1215,6 +1225,7 @@ class _LineRow extends StatelessWidget {
               },
               color: (jumbo > 0 ? p.pencil : stamp).withValues(alpha: 0.75),
               readColor: jumbo > 0 ? p.rust : const Color(0xFFF2D9A8),
+              shimmer: newestMine,
             ),
         ],
       ],
@@ -1297,7 +1308,12 @@ class _LineRow extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.end,
               spacing: 10,
               children: [
-                Text.rich(TextSpan(children: colourEmoji(spans, type.emoji))),
+                // An edit crossfades the words in 0.15 s while the note's size follows (5.8 edit).
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 150),
+                  layoutBuilder: (cur, prev) => Stack(alignment: Alignment.topLeft, children: [...prev, ?cur]),
+                  child: Text.rich(key: ValueKey(l.editedAt), TextSpan(children: colourEmoji(spans, type.emoji))),
+                ),
                 Padding(padding: const EdgeInsets.only(bottom: 2), child: metaRow),
               ],
             ),
@@ -1320,6 +1336,9 @@ class _LineRow extends StatelessWidget {
             ),
             child: content,
           );
+
+    // A note that changes size (an edit, a quote loading) follows on the layout spring instead of jumping.
+    note = AnimatedSize(duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic, alignment: out ? Alignment.topRight : Alignment.topLeft, child: note);
 
     // Unsend: the note shrinks and fades while the pencilled outline fades in (5.8).
     note = AnimatedSwitcher(

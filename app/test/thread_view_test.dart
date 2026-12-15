@@ -384,4 +384,19 @@ void main() {
     expect(tick(), isNot(TickState.pending));
     await finish(tester, d);
   });
+
+  testWidgets('an edit crossfades the words instead of swapping them', (tester) async {
+    final d = Duo();
+    await mount(tester, d);
+    d.me.send('frist try');
+    await tester.pump(const Duration(milliseconds: 600));
+    d.me.edit(d.me.lines.single.id, 'first try');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    expect(find.textContaining('frist try', findRichText: true), findsOneWidget, reason: 'old words still fading out');
+    expect(find.textContaining('first try', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('frist try', findRichText: true), findsNothing);
+    await finish(tester, d);
+  });
 }
