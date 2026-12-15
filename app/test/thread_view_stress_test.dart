@@ -39,8 +39,8 @@ void main() {
     }
     sw.stop();
     expect(tester.takeException(), isNull);
-    expect(d.me.lines.length, 3400);
-    expect(d.me.lines.where((l) => l.gone).length, 40);
+    expect(d.me.lines.length, 3360, reason: '40 deleted for everyone leave no trace');
+    expect(d.me.lines.where((l) => l.text.contains('edited')).length, 40);
     // ignore: avoid_print
     print('MEASURE 400 arrivals over 3,000 lines in ${sw.elapsedMilliseconds} ms of test time');
     expect(sw.elapsed, lessThan(const Duration(seconds: 60)), reason: 'the list keeps up with bursts on a long conversation');

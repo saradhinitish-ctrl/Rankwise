@@ -60,9 +60,8 @@ void main() {
     // The same for my own other device: a star and a delete before the line.
     th.receiveOwn([{'o': 'sr', 'id': 'y', 'v': true, 'u': 's1'}, {'o': 'd', 'id': 'y', 'u': 'd1'}]);
     th.receiveOwn([t('y', 2, 'mine')]);
-    final y = th.byId('y')!;
-    expect(y.starred, isTrue);
-    expect(y.gone, isTrue);
+    expect(th.byId('y'), isNull, reason: 'deleted for everyone before it arrived: it never shows');
+    expect(th.wasErased('y'), isTrue);
     th.dispose();
   });
 
