@@ -2,3 +2,6 @@
 # symbolicating crash frames (24.7).
 -keep class in.rankwise.practice.** { *; }
 -keepattributes SourceFile,LineNumberTable
+# 15: WebRTC is reached from JNI by name.
+-keep class org.webrtc.** { *; }
+-keep class com.cloudwebrtc.webrtc.** { *; }

@@ -8,7 +8,7 @@ enum GroupPos { single, top, middle, bottom }
 
 const groupGap = Duration(minutes: 3);
 
-bool _joins(Line a, Line b) => a.mine == b.mine && b.at.difference(a.at) <= groupGap && _sameDay(a.at, b.at);
+bool _joins(Line a, Line b) => !a.isNote && !b.isNote && a.mine == b.mine && b.at.difference(a.at) <= groupGap && _sameDay(a.at, b.at);
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 GroupPos groupPos(List<Line> ls, int i) {

@@ -28,9 +28,17 @@ class OpsLink implements Link {
 
   @override
   Future<void> push(List<Map<String, Object?>> ops) async {
+    // Stars are private (11.19): they go to my own devices only.
+    final mineOnly = [for (final o in ops) if (o['o'] == 'sr') o];
+    final shared = [for (final o in ops) if (o['o'] != 'sr') o];
+    if (mineOnly.isNotEmpty) {
+      final own = [for (final p in messenger.peers) if (_own.contains(p.deviceId)) p];
+      if (own.isNotEmpty) await messenger.send([jsonEncode({'ops': mineOnly})], to: own);
+    }
+    if (shared.isEmpty) return;
     // Only a new line from me may ping the other person's devices; edits, reactions and reads never do.
-    final fresh = ops.any((o) => o['o'] == 't');
-    await messenger.send([jsonEncode({'ops': ops})],
+    final fresh = shared.any((o) => o['o'] == 't');
+    await messenger.send([jsonEncode({'ops': shared})],
         ping: fresh ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
@@ -48,6 +56,18 @@ class OpsLink implements Link {
 
   /// Sends this device's health summary to every linked device (about 1 KB, codes and numbers only).
   Future<void> sendHealth(Map<String, Object?> summary) => messenger.send([jsonEncode({'hs': summary})]);
+
+  /// Call signals (15): set by the session, given the signal, the sending device and its send time.
+  void Function(Map<String, Object?> signal, String from, DateTime sentAt)? onCall;
+
+  /// Sends one call signal to one device, or to every linked device. [ping] lets the other person's locked phones
+  /// announce it like a new line (14.4).
+  Future<void> sendCall(Map<String, Object?> signal, {String? to, bool ping = false}) async {
+    final peers = to == null ? null : [for (final p in messenger.peers) if (p.deviceId == to) p];
+    if (peers != null && peers.isEmpty) return;
+    await messenger.send([jsonEncode({'cl': signal})],
+        to: peers, ping: ping ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
+  }
 
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
@@ -69,6 +89,8 @@ class OpsLink implements Link {
         _handler?.call(list);
       }
     }
+    final cl = body['cl'];
+    if (cl is Map) onCall?.call(cl.cast<String, Object?>(), m.sender, DateTime.fromMillisecondsSinceEpoch(m.ts));
     if (body.containsKey('hs')) onHealth?.call(body['hs']);
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);

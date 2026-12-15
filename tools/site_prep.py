@@ -22,7 +22,7 @@ FONTS = {'IMFellEnglish-Regular.ttf': ('fell.woff2', 'imfellenglish'), 'IMFellEn
 
 # Practice screens only (26.4: the private area is never in any screenshot). Day first, Night as a stand-in.
 SHOTS = ['today', 'question', 'mock_cbt', 'mock_result', 'formulas', 'stats', 'chapters', 'tests', 'today_android']
-NEVER = re.compile(r'thread|pair|desk|health|room|chat', re.I)
+NEVER = re.compile(r'thread|pair|desk|health|room|chat|call', re.I)
 
 
 def fonts():

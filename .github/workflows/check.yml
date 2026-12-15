@@ -1,0 +1,58 @@
+# Builds a pull request's apps without publishing anything, so a native build problem shows up before the merge
+# ships it. Android always; the Mac only when the pull request title has [mac] (a Mac minute costs 10 Linux minutes).
+name: check
+
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/**']
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: android-${{ env.FLUTTER_VERSION }}-
+      - name: Install Flutter
+        run: |
+          [ -x "$HOME/flutter/bin/flutter" ] || git clone --depth 1 --branch $FLUTTER_VERSION https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build APK (release, throwaway key)
+        run: cd app && flutter pub get && flutter build apk --release
+
+  mac:
+    if: contains(github.event.pull_request.title, '[mac]')
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/flutter
+            ~/.pub-cache
+          key: mac-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: mac-${{ env.FLUTTER_VERSION }}-
+      - name: Install Flutter
+        run: |
+          [ -x "$HOME/flutter/bin/flutter" ] || git clone --depth 1 --branch $FLUTTER_VERSION https://github.com/flutter/flutter.git "$HOME/flutter"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the Mac app
+        run: cd app && flutter pub get && flutter build macos --release

@@ -288,3 +288,12 @@ Applied in phase 7. The client refuses a 4th device (`PairingException('full')`)
 - Build 36 published.
 - Linking my own second device no longer opens the conversation before the other person is in: it waits, like the first device, and all three open together. The emulator test now expects this.
 - Build 38 published.
+
+## Calls (15), 15 December
+
+- **Signalling over the mailbox, not `/p/{pid}/s`.** Call signals travel inside the same encrypted, ratcheted bundles as lines (`{'cl': …}`), so they need no new rules or keys. ICE candidates are gathered before the offer and answer are sent (at most 2.5 s), so a call is set up in two bundles each way instead of a stream of trickle writes. Signals older than 60 s when they arrive are ignored, so a device that was away never rings for an old call.
+- **No renegotiation.** Every call has one audio and one video transceiver from the start; turning the camera on in a voice call, or sharing a screen, swaps the outgoing track.
+- **Screen sharing.** Mac: picker of screens and windows from `desktopCapturer` (macOS asks for Screen Recording once). Android: system consent, then a foreground service of type `microphone|mediaProjection` (`CallService.kt`, notification "Focus session · Timer running" in a "Focus timer" channel), then capture, as Android 14 requires. While on a call the same service keeps the microphone alive if the person switches apps. Android always shows its own cast icon while the screen is captured.
+- **TURN not set up.** STUN only (15). A TURN relay can be added at build time with `--dart-define=RW_TURN_URL/RW_TURN_USER/RW_TURN_PASS`; until then a strict network shows "Couldn't connect on this network…" and records CAL-010.
+- **Ringing is silent.** Sounds are off in this area by default (11.20); the phone gives a soft repeating haptic and the screen shows the call. Locked phones get the normal disguised ping, not a call screen.
+- **Not built yet:** call summaries in the timeline ("Video call · 12 min", "Missed voice call", 11.25), the shared-screen blur when other sharing apps run (16 item 1).

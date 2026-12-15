@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/tokens.g.dart';
 import '../../margin/text_shape.dart';
 import '../../margin/media_kit.dart';
+import '../../margin/link_preview.dart';
 import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
@@ -30,6 +31,8 @@ class ThreadView extends StatefulWidget {
     this.onDevices,
     this.clock,
     this.safetySeed = 'rankwise',
+    this.onCall,
+    this.linkPreviews,
   });
   final Thread thread;
   final String name;
@@ -46,6 +49,12 @@ class ThreadView extends StatefulWidget {
   /// Picks the avatar gradient (12.1: chosen from the safety code).
   final String safetySeed;
 
+  /// Starts a voice (false) or video (true) call (15); the call buttons are hidden when null.
+  final void Function(bool video)? onCall;
+
+  /// Makes link previews on this device (11.17); null turns them off.
+  final Future<LinkPreview?> Function(String url)? linkPreviews;
+
   @override
   State<ThreadView> createState() => ThreadViewState();
 }
@@ -58,6 +67,62 @@ class ThreadViewState extends State<ThreadView> {
   final Map<String, GlobalKey> _keys = {};
 
   Line? replyTo, editing;
+
+  /// Which pin the pinned strip shows (11.19); a tap jumps to it and moves on to the next.
+  int pinIndex = 0;
+
+  /// Link preview for the composer (11.17): fetched by this device after typing pauses; a dismissed link stays off.
+  LinkPreview? draftPreview;
+  String? _previewFor, _previewOff;
+  bool previewLoading = false;
+  Timer? _previewTimer;
+
+  /// Fetches previews; replaceable in tests. Null turns previews off.
+  Future<LinkPreview?> Function(String url)? get previewFetcher => widget.linkPreviews;
+
+  void _watchLink(String text) {
+    final url = previewFetcher == null ? null : firstLink(text);
+    if (url == _previewFor || (url != null && url == _previewOff)) return;
+    _previewTimer?.cancel();
+    if (url == null) {
+      if (draftPreview != null || previewLoading) {
+        setState(() {
+          draftPreview = null;
+          previewLoading = false;
+          _previewFor = null;
+        });
+      }
+      return;
+    }
+    _previewTimer = Timer(const Duration(milliseconds: 600), () async {
+      setState(() {
+        _previewFor = url;
+        previewLoading = true;
+        draftPreview = null;
+      });
+      final pv = await previewFetcher!(url);
+      if (!mounted || _previewFor != url) return;
+      setState(() {
+        previewLoading = false;
+        draftPreview = pv;
+      });
+    });
+  }
+
+  void _dropPreview() {
+    setState(() {
+      _previewOff = _previewFor;
+      _previewFor = null;
+      draftPreview = null;
+      previewLoading = false;
+    });
+  }
+
+  /// The line whose Info card is open (own lines: sent, delivered, read times).
+  String? infoFor;
+
+  /// Search shows only starred lines (11.19: the starred list).
+  bool starredOnly = false;
   String? highlightId, firstUnreadId, menuFor;
   int unreadAtOpen = 0, newWhileUp = 0;
   bool searching = false, showJump = false, heartDot = false;
@@ -110,6 +175,7 @@ class ThreadViewState extends State<ThreadView> {
 
   @override
   void dispose() {
+    _previewTimer?.cancel();
     t.removeListener(_changed);
     widget.theirTyping?.removeListener(_rebuild);
     widget.subtitle?.removeListener(_rebuild);
@@ -264,7 +330,12 @@ class ThreadViewState extends State<ThreadView> {
       t.edit(editing!.id, text.trim());
       setState(() => editing = null);
     } else {
-      t.send(text.trimRight(), replyTo: replyTo?.id);
+      final pv = draftPreview != null && text.contains(draftPreview!.url.replaceFirst('https://', '')) ? draftPreview : null;
+      t.send(text.trimRight(), replyTo: replyTo?.id, preview: pv);
+      _previewTimer?.cancel();
+      draftPreview = null;
+      previewLoading = false;
+      _previewFor = null;
       HapticFeedback.lightImpact(); // the stamp coming down (5.11)
       setState(() => replyTo = null);
     }
@@ -301,8 +372,10 @@ class ThreadViewState extends State<ThreadView> {
       replyTo = null;
       editing = null;
       menuFor = null;
+      infoFor = null;
       if (searching) {
         searching = false;
+        starredOnly = false;
         searchField.clear();
         hits = const [];
         highlightId = null;
@@ -391,7 +464,10 @@ class ThreadViewState extends State<ThreadView> {
 
   void runSearch(String q) {
     setState(() {
-      hits = t.search(q);
+      final s = q.trim().toLowerCase();
+      hits = starredOnly
+          ? [for (final l in t.starred.reversed) if (s.isEmpty || l.text.toLowerCase().contains(s)) l.id]
+          : t.search(q);
       hitIndex = 0;
     });
     if (hits.isNotEmpty) _scrollTo(hits.first);
@@ -493,6 +569,9 @@ class ThreadViewState extends State<ThreadView> {
         SingleActivator(LogicalKeyboardKey.keyL, meta: true): _LockIntent(),
         SingleActivator(LogicalKeyboardKey.keyL, control: true): _LockIntent(),
         SingleActivator(LogicalKeyboardKey.escape): _CancelIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, meta: true, shift: true): _RecordIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true): _CallIntent(false),
+        SingleActivator(LogicalKeyboardKey.keyX, meta: true, shift: true): _CallIntent(true),
       },
       child: Actions(
         actions: {
@@ -500,6 +579,12 @@ class ThreadViewState extends State<ThreadView> {
           _JumpIntent: CallbackAction<_JumpIntent>(onInvoke: (_) => jumpToLatest()),
           _LockIntent: CallbackAction<_LockIntent>(onInvoke: (_) => widget.onLock?.call()),
           _CancelIntent: CallbackAction<_CancelIntent>(onInvoke: (_) => cancelBars()),
+          _RecordIntent: CallbackAction<_RecordIntent>(onInvoke: (_) {
+            final kit = MediaScope.of(context);
+            if (kit?.recorder != null && !recording) setState(() => recording = true);
+            return null;
+          }),
+          _CallIntent: CallbackAction<_CallIntent>(onInvoke: (i) => widget.onCall?.call(i.video)),
         },
         child: Focus(
           autofocus: true,
@@ -520,6 +605,33 @@ class ThreadViewState extends State<ThreadView> {
                           ),
                         ),
                         Positioned(
+                          left: 14,
+                          right: 14,
+                          top: 4,
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: SpringCurve(Motion.layout),
+                            alignment: Alignment.topCenter,
+                            child: t.pinned.isEmpty || searching
+                                ? const SizedBox(width: double.infinity)
+                                : _PinStrip(
+                                    lines: t.pinned,
+                                    index: pinIndex,
+                                    otherName: widget.name,
+                                    onTap: () {
+                                      final ps = t.pinned;
+                                      _scrollTo(ps[pinIndex % ps.length].id);
+                                      setState(() => pinIndex = (pinIndex + 1) % ps.length);
+                                    },
+                                    onUnpin: () {
+                                      final ps = t.pinned;
+                                      t.pin(ps[pinIndex % ps.length].id, false);
+                                      setState(() => pinIndex = 0);
+                                    },
+                                  ),
+                          ),
+                        ),
+                        Positioned(
                           left: 0,
                           right: 0,
                           top: 6,
@@ -532,10 +644,19 @@ class ThreadViewState extends State<ThreadView> {
                         ),
                         if (undo != null)
                           Positioned(left: 0, right: 0, bottom: 10, child: Center(child: _UndoBar(onUndo: undoDelete))),
+                        if (infoFor != null && t.byId(infoFor!) != null)
+                          Positioned.fill(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() => infoFor = null),
+                              child: Center(child: _InfoCard(line: t.byId(infoFor!)!, onClose: () => setState(() => infoFor = null))),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  _composer(context),
+                  // Pointer moves reach here even after the held mic gives way to the recorder bar.
+                  Listener(onPointerMove: _holdMove, onPointerUp: _holdEnd, onPointerCancel: _holdEnd, child: _composer(context)),
                 ],
               ),
               Positioned(left: 0, right: 0, top: 0, child: _header(context)),
@@ -582,9 +703,18 @@ class ThreadViewState extends State<ThreadView> {
                 ),
               ),
               Text(
-                hits.isEmpty ? (searchField.text.isEmpty ? '' : 'No results') : '${hitIndex + 1} of ${hits.length}',
+                hits.isEmpty ? (searchField.text.isEmpty && !starredOnly ? '' : (starredOnly ? 'None starred' : 'No results')) : '${hitIndex + 1} of ${hits.length}',
                 key: const ValueKey('search-count'),
                 style: type.script.copyWith(fontSize: 19),
+              ),
+              _IconTap(
+                key: const ValueKey('starred-only'),
+                icon: starredOnly ? Icons.star_rounded : Icons.star_outline_rounded,
+                label: starredOnly ? 'All' : 'Starred',
+                onTap: () {
+                  starredOnly = !starredOnly;
+                  runSearch(searchField.text);
+                },
               ),
               _IconTap(icon: Icons.keyboard_arrow_up_rounded, label: 'Older', onTap: () => stepSearch(1)),
               _IconTap(icon: Icons.keyboard_arrow_down_rounded, label: 'Newer', onTap: () => stepSearch(-1)),
@@ -611,6 +741,10 @@ class ThreadViewState extends State<ThreadView> {
                   ],
                 ),
               ),
+              if (widget.onCall != null) ...[
+                _IconTap(key: const ValueKey('voice-call'), icon: Icons.call_outlined, label: 'Voice call', onTap: () => widget.onCall!(false)),
+                _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video call', onTap: () => widget.onCall!(true)),
+              ],
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
@@ -628,6 +762,13 @@ class ThreadViewState extends State<ThreadView> {
 
   Widget _row(BuildContext context, List<Line> ls, int i) {
     final l = ls[i];
+    if (l.isNote) {
+      return Padding(
+        key: ValueKey('row-${l.id}'),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Center(child: _CallNote(line: l, onCall: widget.onCall)),
+      );
+    }
     final key = _keys.putIfAbsent(l.id, () => GlobalKey());
     final pos = groupPos(ls, i);
     final quoted = l.replyTo == null ? null : t.byId(l.replyTo!);
@@ -685,6 +826,29 @@ class ThreadViewState extends State<ThreadView> {
                       t.unsend(l.id);
                       setState(() => menuFor = null);
                     },
+                    pinned: t.isPinned(l.id),
+                    onPin: () {
+                      HapticFeedback.selectionClick();
+                      t.pin(l.id, !t.isPinned(l.id));
+                      setState(() => menuFor = null);
+                    },
+                    onStar: () {
+                      HapticFeedback.selectionClick();
+                      t.star(l.id, !l.starred);
+                      setState(() => menuFor = null);
+                    },
+                    onForward: () {
+                      HapticFeedback.lightImpact();
+                      t.forward(l.id);
+                      setState(() => menuFor = null);
+                      jumpToLatest();
+                    },
+                    onInfo: () {
+                      setState(() {
+                        menuFor = null;
+                        infoFor = l.id;
+                      });
+                    },
                   )
                 : null,
           ),
@@ -694,6 +858,44 @@ class ThreadViewState extends State<ThreadView> {
   }
 
   bool recording = false;
+
+  /// Hold-to-record (5.8): the mic is held down; where the finger went down, and how far it has moved since.
+  bool held = false;
+  Offset _holdFrom = Offset.zero, _holdDrag = Offset.zero;
+  final _recorder = GlobalKey<RecorderBarState>();
+
+  void holdStart(Offset at) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      recording = true;
+      held = true;
+      _holdFrom = at;
+      _holdDrag = Offset.zero;
+    });
+  }
+
+  void _holdMove(PointerMoveEvent e) {
+    if (!held) return;
+    final d = e.position - _holdFrom;
+    if (d.dx <= -RecorderBar.cancelAt) {
+      HapticFeedback.heavyImpact();
+      setState(() => held = false);
+      unawaited(_recorder.currentState?.cancel().catchError((_) {}));
+      return;
+    }
+    if (d.dy <= -RecorderBar.lockAt) {
+      HapticFeedback.selectionClick(); // the padlock clicks shut: recording carries on hands-free
+      setState(() => held = false);
+      return;
+    }
+    setState(() => _holdDrag = d);
+  }
+
+  void _holdEnd(PointerEvent e) {
+    if (!held) return;
+    setState(() => held = false);
+    unawaited(_recorder.currentState?.stopAndSend().catchError((_) {}));
+  }
 
   Future<void> attach(MediaKit kit) async {
     final pick = kit.pick;
@@ -717,7 +919,16 @@ class ThreadViewState extends State<ThreadView> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: RecorderBar(kit: kit, onClose: () => setState(() => recording = false)),
+          child: RecorderBar(
+            key: _recorder,
+            kit: kit,
+            held: held,
+            drag: _holdDrag,
+            onClose: () => setState(() {
+              recording = false;
+              held = false;
+            }),
+          ),
         ),
       );
     }
@@ -785,6 +996,23 @@ class ThreadViewState extends State<ThreadView> {
                                   )
                                 : const SizedBox(width: double.infinity),
                           ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
+                            child: editing == null && (previewLoading || draftPreview != null)
+                                ? Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+                                    child: _PreviewCard(
+                                      key: const ValueKey('draft-preview'),
+                                      preview: draftPreview,
+                                      loading: previewLoading,
+                                      color: p.ink,
+                                      onClose: _dropPreview,
+                                    ),
+                                  )
+                                : const SizedBox(width: double.infinity),
+                          ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 2, 10, 6),
                             child: Row(
@@ -817,6 +1045,7 @@ class ThreadViewState extends State<ThreadView> {
                                         ),
                                         onChanged: (v) {
                                           t.setDraft(v);
+                                          _watchLink(v);
                                           setState(() {});
                                         },
                                       ),
@@ -840,7 +1069,11 @@ class ThreadViewState extends State<ThreadView> {
                 if (kit != null && kit.recorder != null && !hasText && editing == null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6, right: 6),
-                    child: _IconTap(key: const ValueKey('mic'), icon: Icons.mic_none_rounded, label: 'Record a voice note', onTap: () => setState(() => recording = true)),
+                    // Tap to record hands-free (review before sending), or hold to talk and let go to send.
+                    child: GestureDetector(
+                      onLongPressStart: (d) => holdStart(d.globalPosition),
+                      child: _IconTap(key: const ValueKey('mic'), icon: Icons.mic_none_rounded, label: 'Record a voice note', onTap: () => setState(() => recording = true)),
+                    ),
                   ),
                 // The rubber stamp: inked when there is something to send, resting and faded otherwise.
                 Padding(
@@ -875,6 +1108,15 @@ class _JumpIntent extends Intent {
 
 class _LockIntent extends Intent {
   const _LockIntent();
+}
+
+class _RecordIntent extends Intent {
+  const _RecordIntent();
+}
+
+class _CallIntent extends Intent {
+  const _CallIntent(this.video);
+  final bool video;
 }
 
 class _CancelIntent extends Intent {
@@ -1131,6 +1373,11 @@ class _LineRow extends StatelessWidget {
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (l.starred && !l.gone)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Icon(Icons.star_rounded, key: const ValueKey('starred'), size: 13, color: jumbo > 0 ? p.pencil : stamp, semanticLabel: 'Starred'),
+          ),
         if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: 17, color: (jumbo > 0 ? p.pencil : stamp))),
         StampText(clockLabel(l.at).toUpperCase(), color: jumbo > 0 || l.gone ? p.pencil : stamp, seed: seed),
         if (out && !l.gone) ...[
@@ -1224,6 +1471,11 @@ class _LineRow extends StatelessWidget {
                 child: Text('Forwarded', style: type.script.copyWith(fontSize: 18, color: fg.withValues(alpha: 0.7))),
               ),
             if (hasQuote) _Quote(line: quoted, otherName: otherName, color: fg, onTap: onQuoteTap),
+            if (l.preview != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: _PreviewCard(preview: l.preview, color: fg),
+              ),
             // The stamped time sits on the last line when it has room, else on its own line (11.2).
             Wrap(
               alignment: WrapAlignment.end,
@@ -1560,11 +1812,17 @@ class _Menu extends StatelessWidget {
     required this.onEdit,
     required this.onDeleteForMe,
     required this.onUnsend,
+    this.pinned = false,
+    this.onPin,
+    this.onStar,
+    this.onForward,
+    this.onInfo,
   });
   final Line line;
-  final bool canEdit, canUnsend;
+  final bool canEdit, canUnsend, pinned;
   final ValueChanged<String> onReact;
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
+  final VoidCallback? onPin, onStar, onForward, onInfo;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
@@ -1649,6 +1907,11 @@ class _Menu extends StatelessWidget {
                       if (!line.gone) item('reply', Icons.reply_rounded, 'Reply', onReply),
                       if (!line.gone) item('copy', Icons.copy_rounded, 'Copy', onCopy),
                       if (canEdit) item('edit', Icons.edit_outlined, 'Edit', onEdit),
+                      if (!line.gone && onPin != null) item('pin', pinned ? Icons.push_pin : Icons.push_pin_outlined, pinned ? 'Unpin' : 'Pin', onPin!),
+                      if (!line.gone && !line.once && onForward != null) item('forward', Icons.shortcut_rounded, 'Forward', onForward!),
+                      if (line.mine && !line.gone && onInfo != null) item('info', Icons.info_outline_rounded, 'Info', onInfo!),
+                      if (!line.gone && onStar != null)
+                        item('star', line.starred ? Icons.star_rounded : Icons.star_outline_rounded, line.starred ? 'Unstar' : 'Star', onStar!),
                       if (!line.gone)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -1663,6 +1926,244 @@ class _Menu extends StatelessWidget {
               seedOf('${line.text}m'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A call in the timeline (11.25): small centred pencil text on a strip of tape; a missed call offers to call back.
+class _CallNote extends StatelessWidget {
+  const _CallNote({required this.line, this.onCall});
+  final Line line;
+  final void Function(bool video)? onCall;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final c = line.call!;
+    final video = c['v'] == true;
+    final how = c['h'] as String? ?? 'done';
+    final ms = c['ms'] as int?;
+    final kind = video ? 'Video call' : 'Voice call';
+    final missed = how == 'missed' && !line.mine;
+    String mins(int ms) {
+      final m = (ms / 60000).round();
+      if (m >= 60) return '${m ~/ 60} h ${m % 60} min';
+      return m < 1 ? '${(ms / 1000).round()} s' : '$m min';
+    }
+    final text = switch (how) {
+      'missed' => line.mine ? '$kind · no answer' : 'Missed ${kind.toLowerCase()}',
+      'declined' => '$kind · declined',
+      'busy' => '$kind · busy',
+      'failed' => "$kind · couldn't connect",
+      _ => ms == null ? kind : '$kind · ${mins(ms)}',
+    };
+    return Tape(
+      color: missed ? p.rust.withValues(alpha: 0.22) : null,
+      seed: seedOf(line.id),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(video ? Icons.videocam_outlined : (missed ? Icons.phone_missed_outlined : Icons.call_outlined), size: 15, color: missed ? p.rust : p.pencil),
+          const SizedBox(width: 7),
+          Text(text, key: ValueKey('note-${line.id}'), style: type.small.copyWith(fontSize: 13.5, color: missed ? p.rust : p.ink)),
+          const SizedBox(width: 6),
+          Text(clockLabel(line.at), style: type.small.copyWith(fontSize: 12, color: p.pencil)),
+          if (missed && onCall != null) ...[
+            const SizedBox(width: 6),
+            GestureDetector(
+              key: const ValueKey('call-back'),
+              onTap: () => onCall!(video),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text('Call back', style: type.small.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.rust)),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// A link preview (11.17): a small clipped card with the site, title, two lines of description and the picture.
+/// In the composer it shows a pencil-grey skeleton while loading, with a close button.
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({super.key, required this.preview, required this.color, this.loading = false, this.onClose});
+  final LinkPreview? preview;
+  final Color color;
+  final bool loading;
+  final VoidCallback? onClose;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final pv = preview;
+    final Widget body = pv == null
+        ? Row(key: const ValueKey('skeleton'), children: [
+            for (final w in [120.0, 70.0])
+              Container(width: w, height: 9, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(4))),
+          ])
+        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (pv.image != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: Image.memory(pv.image!, width: 54, height: 54, fit: BoxFit.cover, gaplessPlayback: true),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Flexible(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                if (pv.site != null)
+                  Text(pv.site!.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: type.stampT.copyWith(fontSize: 10.5, color: color.withValues(alpha: 0.65))),
+                if (pv.title != null)
+                  Text(pv.title!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: type.small.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600, color: color)),
+                if (pv.desc != null)
+                  Text(pv.desc!, maxLines: 2, overflow: TextOverflow.ellipsis, style: type.small.copyWith(fontSize: 13, color: color.withValues(alpha: 0.75))),
+              ]),
+            ),
+          ]);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.06),
+          border: Border(left: BorderSide(color: p.rust.withValues(alpha: 0.7), width: 2.5)),
+        ),
+        child: Row(children: [
+          Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 200), child: body)),
+          if (onClose != null) _IconTap(key: const ValueKey('drop-preview'), icon: Icons.close_rounded, label: 'Remove preview', onTap: onClose),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Info for one of my lines (11.23): when it was sent, delivered and read.
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.line, required this.onClose});
+  final Line line;
+  final VoidCallback onClose;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    String when(DateTime? t) {
+      if (t == null) return '—';
+      final now = DateTime.now();
+      final day = dayLabel(t, now);
+      return '$day, ${clockLabel(t)}';
+    }
+
+    Widget row(String label, DateTime? t, IconData icon) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: t == null ? p.pencil : p.ink),
+            const SizedBox(width: 10),
+            SizedBox(width: 82, child: Text(label, style: type.small.copyWith(fontWeight: FontWeight.w600))),
+            Text(when(t), key: ValueKey('info-$label'), style: type.small.copyWith(color: t == null ? p.pencil : p.ink)),
+          ]),
+        );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.9, end: 1),
+      duration: const Duration(milliseconds: 320),
+      curve: SpringCurve(Motion.sheet),
+      builder: (c, v, child) => Transform.scale(scale: v, child: Opacity(opacity: ((v - 0.9) * 10).clamp(0.0, 1.0), child: child)),
+      child: GestureDetector(
+        onTap: () {},
+        child: Transform.rotate(
+          angle: -0.8 * math.pi / 180,
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+            CustomPaint(
+              key: const ValueKey('info-card'),
+              painter: NotePainter(face: p.strip, seed: seedOf(line.id), p: p, lift: 2.4),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 14, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Info', style: type.name.copyWith(fontSize: 22)),
+                    const SizedBox(width: 60),
+                    _IconTap(icon: Icons.close_rounded, label: 'Close', onTap: onClose),
+                  ]),
+                  const SizedBox(height: 6),
+                  row('Sent', line.sentAt, Icons.done_rounded),
+                  row('Delivered', line.deliveredAt, Icons.done_all_rounded),
+                  row('Read', line.readAt, Icons.visibility_outlined),
+                  if (line.editedAt != null) row('Edited', line.editedAt, Icons.edit_outlined),
+                ]),
+              ),
+            ),
+            const Positioned(top: -8, child: Tape(width: 52, height: 14, angle: 0.04, seed: 21)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The pinned strip under the header (11.19): the newest pin; a tap scrolls to it and moves to the next pin.
+class _PinStrip extends StatelessWidget {
+  const _PinStrip({required this.lines, required this.index, required this.onTap, required this.onUnpin, required this.otherName});
+  final List<Line> lines;
+  final int index;
+  final VoidCallback onTap, onUnpin;
+  final String otherName;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final l = lines[index % lines.length];
+    final what = l.text.isNotEmpty
+        ? l.text.replaceAll('\n', ' ')
+        : (l.att.isEmpty ? '' : switch (l.att.first.kind.name) { 'voice' => 'Voice note', 'photo' => 'Photo', _ => 'File' });
+    return GestureDetector(
+      key: const ValueKey('pin-strip'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: PaperSlip(
+        seed: 11,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+          child: Row(children: [
+            Transform.rotate(angle: 0.5, child: Icon(Icons.push_pin, size: 16, color: p.rust)),
+            const SizedBox(width: 10),
+            if (lines.length > 1) ...[
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < lines.length; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 2.5,
+                    height: 7,
+                    margin: const EdgeInsets.symmetric(vertical: 1),
+                    color: i == index % lines.length ? p.rust : p.pencil.withValues(alpha: 0.35),
+                  ),
+              ]),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c),
+                ),
+                child: Column(
+                  key: ValueKey(l.id),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l.mine ? 'You' : otherName, style: type.small.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.rust)),
+                    Text(what, maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(fontSize: 14)),
+                  ],
+                ),
+              ),
+            ),
+            _IconTap(key: const ValueKey('unpin'), icon: Icons.close_rounded, label: 'Unpin', onTap: onUnpin),
+          ]),
         ),
       ),
     );

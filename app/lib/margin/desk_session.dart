@@ -23,6 +23,7 @@ import 'media.dart';
 import 'media_kit.dart';
 import 'voice.dart';
 import '../sync/blobs.dart';
+import 'call.dart';
 import '../health/health.dart';
 import '../health/report.dart' show Labelled, label;
 
@@ -83,7 +84,7 @@ enum DeskStep { notConfigured, welcome, waiting, safety, consent, phrase, ready,
 class DeskSession extends ChangeNotifier {
   DeskSession({required this.dir, required this.key, required this.config, this.platform = 'macos', this.deviceName = 'This device', this.onRemoved,
       this.secure, this.onWatch, this.cueChoices = const [], this.onEraseEverything, this.health, this.voicePlayer, this.voiceRecorder,
-      this.pickFiles, this.exportFile});
+      this.pickFiles, this.exportFile, this.callMedia});
 
   final Directory dir;
   final Uint8List key;
@@ -110,6 +111,10 @@ class DeskSession extends ChangeNotifier {
   final Future<List<Picked>> Function()? pickFiles;
   final Future<bool> Function(String name, Uint8List bytes)? exportFile;
   MediaKit? media;
+
+  /// Calls (15): how this platform makes a call's media. Null means calls are not offered.
+  final CallMedia Function()? callMedia;
+  CallSession? call;
 
   /// This device's health recorder (24); its log is kept sealed in the private folder as `h.bin`.
   final Health? health;
@@ -430,6 +435,7 @@ class DeskSession extends ChangeNotifier {
     l.thread = t;
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
+    _startCalls(l, s);
     await t.restore();
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
@@ -438,6 +444,28 @@ class DeskSession extends ChangeNotifier {
     await pr.publishIndex(s);
     await _saveWatch(mine);
     notifyListeners();
+  }
+
+  void _startCalls(OpsLink l, PairState s) {
+    final make = callMedia;
+    if (make == null) return;
+    final c = call = CallSession(
+      deviceId: s.deviceId,
+      ownDevices: () => l.ownDevices,
+      send: (signal, {to, ping = false}) => l.sendCall(signal, to: to, ping: ping),
+      media: make,
+      health: health,
+    );
+    c.onSummary = (x) {
+      final how = switch (x.how) {
+        CallEnd.missed => 'missed',
+        CallEnd.declined || CallEnd.theyDeclined => x.mine ? 'busy' : 'declined',
+        CallEnd.failed || CallEnd.noMedia => 'failed',
+        _ => x.length == null ? 'missed' : 'done',
+      };
+      thread?.addCallNote(video: x.video, mine: x.mine, how: how, length: x.length, at: c.startedAt);
+    };
+    l.onCall = (signal, from, at) => unawaited(c.receive(signal, from: from, sentAt: at).catchError((_) {}));
   }
 
   String? _readMark;
@@ -642,6 +670,7 @@ class DeskSession extends ChangeNotifier {
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
+    call?.dispose(); // quick hide and lock end a call at once (15)
     media?.deck.dispose(); // lock and quick hide stop a playing voice note at once (11.16, leak row 24)
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);

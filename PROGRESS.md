@@ -78,3 +78,7 @@ Rankwise has a logo: a gold-foil Fell R on green bookcloth inside a double foil 
 - Mock results put the score line under the bar.
 
 Twelve new phone snapshots (412×915) cover every Practice screen. The Mac DMG and the Android APK are built on GitHub's machines (`.github/workflows/build.yml`) and committed to `site/public/dl`, so Vercel serves them at rankwiser.vercel.app. Kira created the Firebase project (rankwiser), turned on anonymous sign-in, published the rules and saved `FIREBASE_CONFIG` as a repository secret, so the builds carry the real sync settings.
+
+## Calls, screen sharing and hold-to-talk (15 December)
+
+Voice and video calls now work between the two of you, with screen sharing inside a call. Press the phone or camera in the header (⌘⇧C / ⌘⇧X on the Mac). The other person's unlocked devices ring together; the first to answer takes the call and the others stop. A video call can be answered with voice only. During a call: mute (M on the Mac), camera on and off, share screen (a picker of screens and windows on the Mac, the system prompt on Android), speaker and camera flip on the phone, end. Their video fills the window; your own view is a taped snapshot you can drag to any corner. Quick hide and lock end a call at once. Voice notes gain hold-to-talk: hold the mic, let go to send, slide left to cancel, slide up to lock and keep recording hands-free (⌘⇧V on the Mac). `call_test.dart` (11 tests, `test_CAL010_…` included), `call_view_test.dart`, `voice_hold_test.dart` and 12 call goldens.
