@@ -89,11 +89,11 @@ The Dart code is the same on Mac and Android; platform files are named where the
 ## CAL-010
 
 - **Row:** Calls
-- **Meaning:** A call failed to connect (ICE failed). Not built yet.
-- **Likely causes:** -
-- **Where to look:** Not built yet.
-- **Reproduce:** `RW_FAULTS=CAL-010`.
-- **Regression test to add:** Added with calls.
+- **Meaning:** A call failed to connect (ICE failed, or no media path within 25 s of answering).
+- **Likely causes:** A strict network (college or office Wi-Fi, some carrier NAT) that needs a TURN relay; one side offline mid set-up.
+- **Where to look:** `app/lib/margin/call.dart` (CallSession), `app/lib/margin/call_rtc.dart` (ICE servers, connection state).
+- **Reproduce:** `RW_FAULTS=CAL-010`, or `CallMedia.connected` emitting false in a test.
+- **Regression test:** `test_CAL010_callThatNeverConnectsFailsAndReports` in `test/call_test.dart`.
 
 ## HIS-011
 

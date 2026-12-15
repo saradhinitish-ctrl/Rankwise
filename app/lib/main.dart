@@ -1,3 +1,4 @@
+import 'margin/call_rtc.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -172,6 +173,7 @@ Future<void> main() async {
             onEraseEverything: eraseEverything,
             health: health,
             voicePlayer: NativeVoicePlayer.new,
+            callMedia: RtcCallMedia.new,
             voiceRecorder: RecordVoiceRecorder.new,
             pickFiles: _pickFiles,
             exportFile: _exportFile,

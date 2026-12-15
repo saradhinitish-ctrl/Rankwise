@@ -643,10 +643,19 @@ Future<void> showAttach(BuildContext context, MediaKit kit, List<Picked> items) 
 /// Replaces the composer while recording (11.16): live waveform, timer, pause and resume, cancel (Esc), stop to
 /// review (play the draft, delete or send). Stops by itself at 15 minutes.
 class RecorderBar extends StatefulWidget {
-  const RecorderBar({super.key, required this.kit, required this.onClose, this.clock});
+  const RecorderBar({super.key, required this.kit, required this.onClose, this.clock, this.held = false, this.drag = Offset.zero});
   final MediaKit kit;
   final VoidCallback onClose;
   final DateTime Function()? clock;
+
+  /// Recording while the mic is held down (5.8): slide left to cancel, slide up to lock, let go to send.
+  final bool held;
+
+  /// How far the held finger has moved from where it pressed.
+  final Offset drag;
+
+  /// How far to slide before letting go cancels or locks.
+  static const cancelAt = 110.0, lockAt = 70.0;
   @override
   State<RecorderBar> createState() => RecorderBarState();
 }
@@ -662,10 +671,24 @@ class RecorderBarState extends State<RecorderBar> {
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
+  late final Future<void> _started;
+
   @override
   void initState() {
     super.initState();
-    _begin();
+    _started = _begin();
+  }
+
+  /// Let go of a held mic: a very short press is a slip and is dropped, anything longer is sent at once.
+  Future<void> stopAndSend() async {
+    await _started;
+    if (!mounted || _since == null) return;
+    if (elapsed < const Duration(milliseconds: 700)) {
+      await cancel();
+      return;
+    }
+    await stop();
+    if (mounted) await send();
   }
 
   Future<void> _begin() async {
@@ -758,8 +781,15 @@ class RecorderBarState extends State<RecorderBar> {
               ],
               Text(durLabel(elapsed.inMilliseconds), key: const ValueKey('rec-time'), style: t.small),
               const SizedBox(width: 10),
-              Expanded(child: SizedBox(height: 28, child: CustomPaint(painter: Waveform(bars, reviewing ? 1 : 0, p.pencil.withValues(alpha: 0.5), p.ink)))),
-              if (!reviewing) ...[
+              Expanded(
+                child: Opacity(
+                  opacity: widget.held ? (1 - (-widget.drag.dx / RecorderBar.cancelAt).clamp(0.0, 0.7)) : 1,
+                  child: SizedBox(height: 28, child: CustomPaint(painter: Waveform(bars, reviewing ? 1 : 0, p.pencil.withValues(alpha: 0.5), p.ink))),
+                ),
+              ),
+              if (widget.held && !reviewing) ...[
+                _SlideHint(drag: widget.drag, color: p.pencil, style: t.small),
+              ] else if (!reviewing) ...[
                 tap('rec-pause', paused ? Icons.mic_rounded : Icons.pause_rounded, paused ? 'Resume' : 'Pause', pauseResume),
                 tap('rec-stop', Icons.stop_rounded, 'Stop', stop),
               ] else ...[
@@ -779,6 +809,37 @@ class RecorderBarState extends State<RecorderBar> {
         ),
       ),
     );
+  }
+}
+
+/// "‹ Slide to cancel" with a padlock above: both follow the held finger, the bin lid lifts as it nears the edge.
+class _SlideHint extends StatelessWidget {
+  const _SlideHint({required this.drag, required this.color, required this.style});
+  final Offset drag;
+  final Color color;
+  final TextStyle style;
+  @override
+  Widget build(BuildContext context) {
+    final left = (-drag.dx).clamp(0.0, RecorderBar.cancelAt);
+    final up = (-drag.dy).clamp(0.0, RecorderBar.lockAt);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Transform.translate(
+        offset: Offset(-left * 0.6, 0),
+        child: Opacity(
+          opacity: 1 - left / RecorderBar.cancelAt * 0.6,
+          child: Text('‹ Slide to cancel', key: const ValueKey('rec-slide'), style: style.copyWith(color: color)),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Transform.translate(
+        offset: Offset(0, -up * 0.5),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(up >= RecorderBar.lockAt * 0.9 ? Icons.lock_rounded : Icons.lock_open_rounded, size: 18, color: color),
+          Icon(Icons.keyboard_arrow_up_rounded, size: 14, color: color.withValues(alpha: 0.5 + 0.5 * up / RecorderBar.lockAt)),
+        ]),
+      ),
+      const SizedBox(width: 8),
+    ]);
   }
 }
 

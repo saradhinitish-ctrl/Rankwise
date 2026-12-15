@@ -19,7 +19,7 @@ const whereToLook = {
   'NTF-007': 'app/lib/practice/os_notices.dart (permission), app/lib/main.dart (Background)',
   'NTF-008': 'app/lib/practice/os_notices.dart (keepAlive), android/app/src/main/AndroidManifest.xml',
   'PRS-009': 'app/lib/sync/signals.dart',
-  'CAL-010': 'not built yet (calls)',
+  'CAL-010': 'app/lib/margin/call.dart (CallSession), app/lib/margin/call_rtc.dart (ICE servers, connection state)',
   'HIS-011': 'app/lib/sync/ops_link.dart (sendHistory), app/lib/margin/desk_session.dart (_refresh)',
   'UPD-012': 'not built yet (updates)',
   'UPD-013': 'not built yet (updates)',

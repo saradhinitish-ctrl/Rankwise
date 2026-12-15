@@ -50,9 +50,19 @@ class MainActivity : FlutterActivity() {
                     (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
                     result.success(true)
                 }
+                // 15: the call's foreground service (microphone, plus screen capture while sharing).
+                "callService" -> {
+                    CallService.set(this, call.argument<Boolean>("on") ?: false, call.argument<Boolean>("screen") ?: false)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onDestroy() {
+        CallService.set(this, false, false)
+        super.onDestroy()
     }
 }
 

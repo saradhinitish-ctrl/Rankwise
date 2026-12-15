@@ -30,6 +30,7 @@ class ThreadView extends StatefulWidget {
     this.onDevices,
     this.clock,
     this.safetySeed = 'rankwise',
+    this.onCall,
   });
   final Thread thread;
   final String name;
@@ -45,6 +46,9 @@ class ThreadView extends StatefulWidget {
 
   /// Picks the avatar gradient (12.1: chosen from the safety code).
   final String safetySeed;
+
+  /// Starts a voice (false) or video (true) call (15); the call buttons are hidden when null.
+  final void Function(bool video)? onCall;
 
   @override
   State<ThreadView> createState() => ThreadViewState();
@@ -485,6 +489,9 @@ class ThreadViewState extends State<ThreadView> {
         SingleActivator(LogicalKeyboardKey.keyL, meta: true): _LockIntent(),
         SingleActivator(LogicalKeyboardKey.keyL, control: true): _LockIntent(),
         SingleActivator(LogicalKeyboardKey.escape): _CancelIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, meta: true, shift: true): _RecordIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true): _CallIntent(false),
+        SingleActivator(LogicalKeyboardKey.keyX, meta: true, shift: true): _CallIntent(true),
       },
       child: Actions(
         actions: {
@@ -492,6 +499,12 @@ class ThreadViewState extends State<ThreadView> {
           _JumpIntent: CallbackAction<_JumpIntent>(onInvoke: (_) => jumpToLatest()),
           _LockIntent: CallbackAction<_LockIntent>(onInvoke: (_) => widget.onLock?.call()),
           _CancelIntent: CallbackAction<_CancelIntent>(onInvoke: (_) => cancelBars()),
+          _RecordIntent: CallbackAction<_RecordIntent>(onInvoke: (_) {
+            final kit = MediaScope.of(context);
+            if (kit?.recorder != null && !recording) setState(() => recording = true);
+            return null;
+          }),
+          _CallIntent: CallbackAction<_CallIntent>(onInvoke: (i) => widget.onCall?.call(i.video)),
         },
         child: Focus(
           autofocus: true,
@@ -527,7 +540,8 @@ class ThreadViewState extends State<ThreadView> {
                       ],
                     ),
                   ),
-                  _composer(context),
+                  // Pointer moves reach here even after the held mic gives way to the recorder bar.
+                  Listener(onPointerMove: _holdMove, onPointerUp: _holdEnd, onPointerCancel: _holdEnd, child: _composer(context)),
                 ],
               ),
               Positioned(left: 0, right: 0, top: 0, child: _header(context)),
@@ -603,6 +617,10 @@ class ThreadViewState extends State<ThreadView> {
                   ],
                 ),
               ),
+              if (widget.onCall != null) ...[
+                _IconTap(key: const ValueKey('voice-call'), icon: Icons.call_outlined, label: 'Voice call', onTap: () => widget.onCall!(false)),
+                _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video call', onTap: () => widget.onCall!(true)),
+              ],
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
               const SizedBox(width: 2),
@@ -686,6 +704,44 @@ class ThreadViewState extends State<ThreadView> {
 
   bool recording = false;
 
+  /// Hold-to-record (5.8): the mic is held down; where the finger went down, and how far it has moved since.
+  bool held = false;
+  Offset _holdFrom = Offset.zero, _holdDrag = Offset.zero;
+  final _recorder = GlobalKey<RecorderBarState>();
+
+  void holdStart(Offset at) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      recording = true;
+      held = true;
+      _holdFrom = at;
+      _holdDrag = Offset.zero;
+    });
+  }
+
+  void _holdMove(PointerMoveEvent e) {
+    if (!held) return;
+    final d = e.position - _holdFrom;
+    if (d.dx <= -RecorderBar.cancelAt) {
+      HapticFeedback.heavyImpact();
+      setState(() => held = false);
+      unawaited(_recorder.currentState?.cancel().catchError((_) {}));
+      return;
+    }
+    if (d.dy <= -RecorderBar.lockAt) {
+      HapticFeedback.selectionClick(); // the padlock clicks shut: recording carries on hands-free
+      setState(() => held = false);
+      return;
+    }
+    setState(() => _holdDrag = d);
+  }
+
+  void _holdEnd(PointerEvent e) {
+    if (!held) return;
+    setState(() => held = false);
+    unawaited(_recorder.currentState?.stopAndSend().catchError((_) {}));
+  }
+
   Future<void> attach(MediaKit kit) async {
     final pick = kit.pick;
     if (pick == null) return;
@@ -708,7 +764,16 @@ class ThreadViewState extends State<ThreadView> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: RecorderBar(kit: kit, onClose: () => setState(() => recording = false)),
+          child: RecorderBar(
+            key: _recorder,
+            kit: kit,
+            held: held,
+            drag: _holdDrag,
+            onClose: () => setState(() {
+              recording = false;
+              held = false;
+            }),
+          ),
         ),
       );
     }
@@ -831,7 +896,11 @@ class ThreadViewState extends State<ThreadView> {
                 if (kit != null && kit.recorder != null && !hasText && editing == null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6, right: 6),
-                    child: _IconTap(key: const ValueKey('mic'), icon: Icons.mic_none_rounded, label: 'Record a voice note', onTap: () => setState(() => recording = true)),
+                    // Tap to record hands-free (review before sending), or hold to talk and let go to send.
+                    child: GestureDetector(
+                      onLongPressStart: (d) => holdStart(d.globalPosition),
+                      child: _IconTap(key: const ValueKey('mic'), icon: Icons.mic_none_rounded, label: 'Record a voice note', onTap: () => setState(() => recording = true)),
+                    ),
                   ),
                 // The rubber stamp: inked when there is something to send, resting and faded otherwise.
                 Padding(
@@ -866,6 +935,15 @@ class _JumpIntent extends Intent {
 
 class _LockIntent extends Intent {
   const _LockIntent();
+}
+
+class _RecordIntent extends Intent {
+  const _RecordIntent();
+}
+
+class _CallIntent extends Intent {
+  const _CallIntent(this.video);
+  final bool video;
 }
 
 class _CancelIntent extends Intent {

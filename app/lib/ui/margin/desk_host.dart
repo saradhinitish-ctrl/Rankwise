@@ -12,6 +12,7 @@ import '../../health/health.dart';
 import '../../health/report.dart';
 import '../../sync/pairing.dart';
 import 'media_view.dart';
+import 'call_view.dart';
 import 'desk_art.dart';
 import 'thread_view.dart';
 
@@ -59,9 +60,11 @@ class _DeskHostState extends State<DeskHost> {
         onLock: widget.onLock,
         onDevices: () => showDevices(context, s),
         safetySeed: s.state?.pid ?? 'rankwise',
+        onCall: s.call == null ? null : (video) => s.call!.start(video: video),
       );
       final kit = s.media;
-      final Widget withMedia = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
+      final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
+      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, child: withKit);
       if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [
