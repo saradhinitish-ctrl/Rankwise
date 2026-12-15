@@ -55,17 +55,34 @@ void main() {
 
   group('face', () {
     const p = ProgressSnapshot(streak: 21, solvedToday: 12, dailyGoal: 20);
+    test('a far exam reads at a glance: months, then weeks, then days to go', () {
+      final exam = DateTime(2028, 1, 20);
+      final f = DeskFace.build(on: true, exam: exam, now: DateTime(2026, 12, 15, 14), p: p, turn: false);
+      expect(f.label, 'JEE MAIN 2028 · SESSION 1');
+      expect((f.figure, f.unit), ('13', ' months to go'));
+      String at(DateTime now) {
+        final g = DeskFace.build(on: true, exam: exam, now: now, p: p, turn: false);
+        return '${g.figure}${g.unit}';
+      }
+      expect(at(DateTime(2027, 12, 21)), '4 weeks to go'); // 30 days
+      expect(at(DateTime(2027, 10, 1)), '3 months to go');
+      expect(at(DateTime(2027, 12, 1)), '7 weeks to go');
+      expect(at(DateTime(2028, 1, 5)), '15 days to go');
+      expect(at(DateTime(2028, 1, 19)), '1 day to go');
+      expect(at(DateTime(2028, 1, 20)), 'Exam day');
+    });
+
     test('counts calendar days to the exam and labels the session', () {
       final exam = DateTime(2027, 1, 22);
       expect(DeskFace.daysTo(exam, DateTime(2026, 12, 15, 23, 59)), 38);
       expect(DeskFace.daysTo(exam, DateTime(2026, 12, 16, 0, 1)), 37);
       final f = DeskFace.build(on: true, exam: exam, now: DateTime(2026, 12, 15, 14), p: p, turn: false);
       expect(f.label, 'JEE MAIN 2027 · SESSION 1');
-      expect((f.figure, f.unit), ('38', ' days'));
+      expect((f.figure, f.unit), ('5', ' weeks to go'));
       expect((f.done, f.goal, f.streak), (12, 20, 21));
       expect(DeskFace.labelFor(DateTime(2027, 4, 2)), 'JEE MAIN 2027 · SESSION 2');
       expect(DeskFace.labelFor(DateTime(2027, 9, 2)), 'JEE MAIN 2027');
-      expect(DeskFace.build(on: true, exam: exam, now: DateTime(2027, 1, 21), p: p, turn: false).unit, ' day');
+      expect(DeskFace.build(on: true, exam: exam, now: DateTime(2027, 1, 21), p: p, turn: false).unit, ' day to go');
       expect(DeskFace.build(on: true, exam: exam, now: DateTime(2027, 1, 22), p: p, turn: false).figure, 'Exam day');
     });
 
@@ -75,9 +92,9 @@ void main() {
       expect(m['turn'], isTrue);
     });
 
-    test('exam date setting round-trips and defaults to 22 January 2027', () {
-      expect(DeskSettings.examFrom(null), DateTime(2027, 1, 22));
-      expect(DeskSettings.examFrom('garbage'), DateTime(2027, 1, 22));
+    test('exam date setting round-trips and defaults to JEE Main 2028 Session 1', () {
+      expect(DeskSettings.examFrom(null), DateTime(2028, 1, 20));
+      expect(DeskSettings.examFrom('garbage'), DateTime(2028, 1, 20));
       expect(DeskSettings.examFrom(DeskSettings.examText(DateTime(2027, 4, 2))), DateTime(2027, 4, 2));
     });
   });
