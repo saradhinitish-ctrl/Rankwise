@@ -70,14 +70,33 @@ class Rtdb {
   /// Push-id style key: time-ordered, collision-safe across devices.
   static final _rnd = Random.secure();
   static const _chars = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  static int _lastPushTime = 0;
+  static List<int> _lastRandom = List.filled(12, 0);
+
+  /// Like Firebase's own push ids: within one millisecond (or if the clock steps back) the random part counts up, so
+  /// ids made one after another on a device always sort in the order they were made.
   static String pushId([DateTime? now]) {
     var t = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    if (now == null && t <= _lastPushTime) {
+      t = _lastPushTime;
+      var i = 11;
+      while (i >= 0 && _lastRandom[i] == 63) {
+        _lastRandom[i] = 0;
+        i--;
+      }
+      if (i >= 0) _lastRandom[i]++;
+    } else if (now == null) {
+      _lastPushTime = t;
+      _lastRandom = List.generate(12, (_) => _rnd.nextInt(64));
+      _lastRandom[0] &= 31; // leaves room to count up
+    }
+    final rand = now == null ? _lastRandom : List.generate(12, (_) => _rnd.nextInt(64));
     final ts = List<String>.filled(8, '');
     for (var i = 7; i >= 0; i--) {
       ts[i] = _chars[t % 64];
       t ~/= 64;
     }
-    return ts.join() + List.generate(12, (_) => _chars[_rnd.nextInt(64)]).join();
+    return ts.join() + rand.map((c) => _chars[c]).join();
   }
 
   /// Server-sent events stream of one path. Emits the whole subtree after each event. Reconnects with

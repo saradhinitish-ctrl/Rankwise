@@ -56,6 +56,10 @@ class Line {
   String? myReaction, theirReaction;
   DateTime? sentAt, deliveredAt, readAt;
 
+  /// Stamps of the last reaction from each person and of the last edit: when two devices change the same thing at
+  /// once, the later stamp wins on every device, whatever order the changes arrive in.
+  String? myReactionStamp, theirReactionStamp, editStamp;
+
   Map<String, Object?> toJson() => {
         'id': id, 'm': mine, 'at': at.millisecondsSinceEpoch, 'x': text, 's': state.index, 'q': replyTo, 'f': forwarded,
         'e': editedAt?.millisecondsSinceEpoch, 'g': gone, 'r1': myReaction, 'r2': theirReaction,
@@ -63,6 +67,8 @@ class Line {
         if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
         if (starred) 'sr': true, if (call != null) 'cn': call, if (preview != null) 'lp': preview!.toJson(),
         if (ttl > 0) 'tt': ttl, if (seenAt != null) 'sa': seenAt!.millisecondsSinceEpoch,
+        if (myReactionStamp != null) 'rk1': myReactionStamp, if (theirReactionStamp != null) 'rk2': theirReactionStamp,
+        if (editStamp != null) 'ek': editStamp,
       };
 
   static List<Att> attOf(Object? v) => [for (final a in (v as List?) ?? const []) Att.fromJson((a as Map).cast<String, dynamic>())];
@@ -84,6 +90,9 @@ class Line {
     ..gone = (j['g'] as bool?) ?? false
     ..myReaction = j['r1'] as String?
     ..theirReaction = j['r2'] as String?
+    ..myReactionStamp = j['rk1'] as String?
+    ..theirReactionStamp = j['rk2'] as String?
+    ..editStamp = j['ek'] as String?
     ..sentAt = _t(j['ts'])
     ..deliveredAt = _t(j['td'])
     ..readAt = _t(j['tr']);
@@ -152,6 +161,47 @@ class Thread extends ChangeNotifier {
   final Set<String> _seenOps = {};
   final Set<String> _hidden = {};
   final Set<String> _readQueue = {};
+
+  /// Changes to a line that has not arrived yet (it is still on its way from another device): kept and applied the
+  /// moment the line arrives, so nothing depends on which device's bundle the relay hands over first.
+  final Map<String, List<({Map<String, Object?> op, bool own})>> _parked = {};
+  static const _maxParked = 2000;
+
+  /// Op ids kept for idempotence: enough to cover any redelivery; older ones are dropped so a long conversation's
+  /// saved file stays small (the relay's message ids are checked too).
+  static const _keepSeen = 20000;
+  void _trimSeen() {
+    if (_seenOps.length <= _keepSeen) return;
+    final drop = _seenOps.take(_seenOps.length - _keepSeen).toList();
+    _seenOps.removeAll(drop);
+  }
+
+  static String _stamp(int at, String u) => '${at.toString().padLeft(15, '0')}|$u';
+
+  /// Whether a change stamped [stamp] is newer than [current]. Changes from older app versions carry no stamp and
+  /// apply in arrival order, as before.
+  static bool _newer(String? stamp, String? current) => stamp == null || current == null || stamp.compareTo(current) > 0;
+
+  static String? _opStamp(Map<String, Object?> op) {
+    final at = op['at'], u = op['u'];
+    return at is int && u is String ? _stamp(at, u) : null;
+  }
+
+  void _park(String id, Map<String, Object?> op, {required bool own}) {
+    if (_parked.values.fold<int>(0, (n, l) => n + l.length) >= _maxParked) return;
+    (_parked[id] ??= []).add((op: op, own: own));
+    final u = op['u'];
+    if (u is String) _seenOps.remove(u); // applied when the line arrives
+  }
+
+  void _unpark(String id) {
+    final waiting = _parked.remove(id);
+    if (waiting == null) return;
+    final theirs = [for (final w in waiting) if (!w.own) w.op], mine = [for (final w in waiting) if (w.own) w.op];
+    if (theirs.isNotEmpty) _receive(theirs);
+    if (mine.isNotEmpty) receiveOwn(mine);
+  }
+
   int _attempt = 0, _seq = 0;
   bool _flying = false, _kick = false, _dead = false;
   Timer? _retry, _readTimer, _draftTimer;
@@ -170,7 +220,7 @@ class Thread extends ChangeNotifier {
     _applySchedule(id, text, at.millisecondsSinceEpoch, replyTo);
     _queue({'o': 'sc', 'id': id, 'x': text, 'at': at.millisecondsSinceEpoch, 'q': replyTo});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   void _applySchedule(String id, String text, int at, String? replyTo) {
@@ -187,7 +237,7 @@ class Thread extends ChangeNotifier {
     if (scheduled.length == before) return;
     _queue({'o': 'scx', 'id': id});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   /// Sends a scheduled line now.
@@ -216,9 +266,18 @@ class Thread extends ChangeNotifier {
   /// Pinned lines (11.19) with when each was pinned, at most [ThreadRules.maxPins]; shared by both people. Ordered by
   /// pin time (then id), so two people pinning at once end up with the same strip.
   final Map<String, int> _pinAt = {};
-  List<String> get pins => (_pinAt.entries.toList()..sort((a, b) => a.value != b.value ? a.value.compareTo(b.value) : a.key.compareTo(b.key)))
-      .map((e) => e.key)
-      .toList();
+  /// The newest [ThreadRules.maxPins] pins. Older ones are unpinned explicitly by the device that pushed them out;
+  /// until that arrives they are simply not shown, so every device shows the same strip at every moment.
+  List<String> get pins {
+    final all = (_pinAt.entries.toList()..sort((a, b) => a.value != b.value ? a.value.compareTo(b.value) : a.key.compareTo(b.key)))
+        .map((e) => e.key)
+        .toList();
+    return all.length <= ThreadRules.maxPins ? all : all.sublist(all.length - ThreadRules.maxPins);
+  }
+
+  /// Stamp of the last pin change per line and of the last disappearing change: the later stamp wins everywhere.
+  final Map<String, String> _pinStamp = {};
+  String? _disappearStamp;
 
   /// Last id of theirs I've marked read; everything after it from them is unread.
   String? readUpTo;
@@ -257,6 +316,16 @@ class Thread extends ChangeNotifier {
       _applySchedule(x['id'] as String, x['x'] as String, x['at'] as int, x['q'] as String?);
     }
     _disappearAt = (j['dma'] as int?) ?? 0;
+    _disappearStamp = j['dmk'] as String?;
+    _pinStamp
+      ..clear()
+      ..addAll(((j['pnk'] as Map?) ?? const {}).cast<String, String>());
+    _parked.clear();
+    for (final e in ((j['pk'] as Map?) ?? const {}).entries) {
+      _parked[e.key as String] = [
+        for (final w in (e.value as List).cast<Map<String, dynamic>>()) (op: (w['op'] as Map).cast<String, Object?>(), own: w['own'] == true)
+      ];
+    }
     _pinAt
       ..clear()
       ..addAll(((j['pn'] as Map?) ?? const {}).cast<String, int>());
@@ -276,9 +345,45 @@ class Thread extends ChangeNotifier {
         'dm': disappearAfter.inSeconds,
         'sc': [for (final x in scheduled) {'id': x.id, 'x': x.text, 'at': x.at.millisecondsSinceEpoch, 'q': x.replyTo}],
         'dma': _disappearAt,
+        if (_disappearStamp != null) 'dmk': _disappearStamp,
+        if (_pinStamp.isNotEmpty) 'pnk': _pinStamp,
+        if (_parked.isNotEmpty)
+          'pk': {
+            for (final e in _parked.entries) e.key: [for (final w in e.value) {'op': w.op, 'own': w.own}]
+          },
       });
 
   Future<void> save() => store.save(snapshot());
+
+  bool _saveQueued = false;
+  Future<void>? _saving;
+
+  /// Saves once the current burst of changes is applied: every change made in one go (a whole relay delivery, a
+  /// burst of sends) shares one save, and a save never overlaps the previous one. A long conversation
+  /// would otherwise be written out several times for every line that arrives.
+  void _saveSoon() {
+    if (_saveQueued) return;
+    _saveQueued = true;
+    scheduleMicrotask(() async {
+      await _saving;
+      _saveQueued = false;
+      final f = _saving = store.save(snapshot()).catchError((Object _) {});
+      await f;
+    });
+  }
+
+  /// Waits until every change so far is saved (before the app locks or closes).
+  Future<void> flush() async {
+    while (_saveQueued || _saving != null) {
+      final f = _saving;
+      if (_saveQueued) {
+        await Future<void>.delayed(Duration.zero);
+      } else {
+        await f;
+        if (identical(f, _saving)) _saving = null;
+      }
+    }
+  }
 
   /// Drafts are saved on every change, debounced 300 ms (11.8).
   void setDraft(String text) {
@@ -318,7 +423,7 @@ class Thread extends ChangeNotifier {
     draft = '';
     _draftTimer?.cancel();
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
     return l;
   }
 
@@ -340,7 +445,7 @@ class Thread extends ChangeNotifier {
       ..staged = false;
     _queue(_tOp(l), l.id);
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   /// Preparing failed (unreadable file): the staged line goes.
@@ -353,7 +458,7 @@ class Thread extends ChangeNotifier {
   }
 
   void _queue(Map<String, Object?> op, [String? lineId]) {
-    op['u'] = _newId();
+    op['u'] ??= _newId();
     _outbox.add(_Out(op, lineId));
     _pump();
   }
@@ -377,7 +482,7 @@ class Thread extends ChangeNotifier {
         }
       }
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     } catch (_) {
       // Lines older than 24 h give up; the rest wait for the backoff.
       final t = _now();
@@ -441,7 +546,7 @@ class Thread extends ChangeNotifier {
     l.opened = true;
     _queue({'o': 'vo', 'id': id});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   /// A voice note of theirs was played here.
@@ -451,7 +556,7 @@ class Thread extends ChangeNotifier {
     l.played = true;
     _queue({'o': 'pl', 'id': id});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   // ---------------------------------------------------------------- pins, stars, call notes (11.19, 11.25)
@@ -467,16 +572,22 @@ class Thread extends ChangeNotifier {
   /// Changes the disappearing default for both people and notes it in the timeline of each.
   void setDisappearing(Duration d) {
     if (d == disappearAfter) return;
-    final at = _now().millisecondsSinceEpoch;
-    _applyDisappear(d.inSeconds, at, mine: true);
-    _queue({'o': 'dm', 'v': d.inSeconds, 'at': at});
+    final at = _now().millisecondsSinceEpoch, u = _newId();
+    _applyDisappear(d.inSeconds, at, u, mine: true);
+    _queue({'o': 'dm', 'v': d.inSeconds, 'at': at, 'u': u});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
-  bool _applyDisappear(int secs, int at, {required bool mine}) {
-    if (at < _disappearAt) return false; // an older change that arrived late
+  bool _applyDisappear(int secs, int at, String? u, {required bool mine}) {
+    final st = u == null ? null : _stamp(at, u);
+    if (st != null && _disappearStamp != null) {
+      if (st.compareTo(_disappearStamp!) <= 0) return false; // older, or the same moment and the other device wins
+    } else if (at < _disappearAt) {
+      return false; // an older change that arrived late
+    }
     _disappearAt = at;
+    if (st != null) _disappearStamp = st;
     if (secs == disappearAfter.inSeconds) return false;
     disappearAfter = Duration(seconds: secs);
     final l = Line(id: _newId(), mine: mine, at: DateTime.fromMillisecondsSinceEpoch(at), text: '', state: LineState.read)
@@ -505,32 +616,39 @@ class Thread extends ChangeNotifier {
     }
     if (gone.isNotEmpty) {
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     }
     return gone.length;
   }
 
-  bool isPinned(String id) => _pinAt.containsKey(id);
+  bool isPinned(String id) => pins.contains(id);
 
   /// Pins or unpins for both people. A fourth pin pushes out the oldest.
   void pin(String id, bool on) {
     final l = _byId[id];
     if (l == null || l.isNote || (on && l.gone)) return;
-    final at = _now().millisecondsSinceEpoch;
-    if (_applyPin(id, on, at)) {
-      _queue({'o': 'pn', 'id': id, 'v': on, 'at': at});
+    final at = _now().millisecondsSinceEpoch, u = _newId();
+    if (_applyPin(id, on, at, u)) {
+      _queue({'o': 'pn', 'id': id, 'v': on, 'at': at, 'u': u});
+      // A fourth pin pushes out the oldest, for both people.
+      final shown = pins.toSet();
+      for (final old in [for (final k in _pinAt.keys) if (!shown.contains(k)) k]) {
+        final u2 = _newId();
+        _applyPin(old, false, at, u2);
+        _queue({'o': 'pn', 'id': old, 'v': false, 'at': at, 'u': u2});
+      }
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     }
   }
 
-  bool _applyPin(String id, bool on, int at) {
+  bool _applyPin(String id, bool on, int at, [String? u]) {
+    final st = u == null ? null : _stamp(at, u);
+    if (!_newer(st, _pinStamp[id])) return false;
+    if (st != null) _pinStamp[id] = st;
     if (on == _pinAt.containsKey(id)) return false;
     if (on) {
       _pinAt[id] = at;
-      while (_pinAt.length > ThreadRules.maxPins) {
-        _pinAt.remove(pins.first);
-      }
     } else {
       _pinAt.remove(id);
     }
@@ -546,7 +664,7 @@ class Thread extends ChangeNotifier {
     l.starred = on;
     _queue({'o': 'sr', 'id': id, 'v': on});
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   List<Line> get starred => [for (final l in lines) if (l.starred && !l.gone) l];
@@ -558,7 +676,7 @@ class Thread extends ChangeNotifier {
       ..call = {'v': video, 'h': how, if (length != null) 'ms': length.inMilliseconds};
     _add(l);
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   bool canEdit(Line l) => !l.isNote && l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.editWindow;
@@ -575,10 +693,13 @@ class Thread extends ChangeNotifier {
   bool edit(String id, String text) {
     final l = _byId[id];
     if (l == null || !canEdit(l) || text.trim().isEmpty || text == l.text) return false;
+    final at = _now().millisecondsSinceEpoch, u = _newId();
     l.text = text;
     l.editedAt = _now();
-    _queue({'o': 'e', 'id': id, 'x': text});
+    l.editStamp = _stamp(at, u);
+    _queue({'o': 'e', 'id': id, 'x': text, 'at': at, 'u': u});
     notifyListeners();
+    _saveSoon();
     return true;
   }
 
@@ -586,13 +707,13 @@ class Thread extends ChangeNotifier {
   void hide(String id) {
     _hidden.add(id);
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   void unhide(String id) {
     _hidden.remove(id);
     notifyListeners();
-    unawaited(save());
+    _saveSoon();
   }
 
   bool unsend(String id) {
@@ -601,6 +722,7 @@ class Thread extends ChangeNotifier {
     _gone(l);
     _queue({'o': 'd', 'id': id});
     notifyListeners();
+    _saveSoon();
     return true;
   }
 
@@ -620,9 +742,12 @@ class Thread extends ChangeNotifier {
   void react(String id, String emoji) {
     final l = _byId[id];
     if (l == null || l.gone) return;
+    final at = _now().millisecondsSinceEpoch, u = _newId();
     l.myReaction = l.myReaction == emoji ? null : emoji;
-    _queue({'o': 'r', 'id': id, 'v': l.myReaction ?? ''});
+    l.myReactionStamp = _stamp(at, u);
+    _queue({'o': 'r', 'id': id, 'v': l.myReaction ?? '', 'at': at, 'u': u});
     notifyListeners();
+    _saveSoon();
   }
 
   // ---------------------------------------------------------------- read receipts
@@ -644,7 +769,7 @@ class Thread extends ChangeNotifier {
     if (l == null || l.mine || l.isNote) return;
     if (l.ttl > 0 && l.seenAt == null) {
       l.seenAt = _now();
-      unawaited(save());
+      _saveSoon();
     }
     final i = _lines.indexOf(l);
     final cur = readUpTo == null ? -1 : _lines.indexWhere((x) => x.id == readUpTo);
@@ -666,85 +791,109 @@ class Thread extends ChangeNotifier {
 
   void _receive(List<Map<String, Object?>> ops) {
     final delivered = <String>[];
+    final arrived = <String>[];
     var changed = false;
     for (final op in ops) {
       final u = op['u'] as String?;
       if (u != null && !_seenOps.add(u)) continue; // idempotent by op id
-      final id = op['id'] as String?;
-      switch (op['o']) {
-        case 't':
-          if (_byId.containsKey(id)) break;
-          _add(Line(id: id!, mine: false, at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), text: op['x'] as String,
-              state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
-              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
-            ..preview = LinkPreview.fromJson(op['lp'])
-            ..ttl = (op['tt'] as int?) ?? 0);
-          delivered.add(id);
-          changed = true;
-        case 'e':
-          final l = _byId[id];
-          if (l != null && !l.mine && !l.gone) {
-            l.text = op['x'] as String;
-            l.editedAt = _now();
-            changed = true;
-          }
-        case 'd':
-          final l = _byId[id];
-          if (l != null && !l.mine) {
-            _gone(l);
-            changed = true;
-          }
-        case 'r':
-          final l = _byId[id];
-          if (l != null && !l.gone) {
-            final v = op['v'] as String;
-            l.theirReaction = v.isEmpty ? null : v;
-            if (l.mine && v.isNotEmpty) reactionNotice = l.id;
-            changed = true;
-          }
-        case 'vo':
-          final l = _byId[id];
-          if (l != null && l.mine && l.once && !l.opened) {
-            l.opened = true;
-            changed = true;
-          }
-        case 'pl':
-          final l = _byId[id];
-          if (l != null && l.mine && !l.played) {
-            l.played = true;
-            changed = true;
-          }
-        case 'pn':
-          if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
-        case 'dm':
-          if (_applyDisappear(op['v'] as int, op['at'] as int, mine: false)) changed = true;
-        case 'k':
-          final s = LineState.values[op['s'] as int];
-          if (s == LineState.read && !readReceipts) break; // reciprocal
-          final t = _now();
-          for (final x in (op['ids'] as List).cast<String>()) {
-            final l = _byId[x];
-            if (l == null || !l.mine || l.state == LineState.failed) continue;
-            // Receipts can name a later line; everything of mine up to it is at least that far.
-            for (final m in _lines) {
-              if (!m.mine || m.state == LineState.failed || m.state.index >= s.index || m.at.isAfter(l.at)) continue;
-              if (m.state == LineState.pending) continue; // never ahead of the send order
-              m.state = s;
-              if (s == LineState.delivered) m.deliveredAt ??= t;
-              if (s == LineState.read) {
-                m.deliveredAt ??= t;
-                m.readAt ??= t;
-              }
-            }
-            changed = true;
-          }
+      try {
+        if (_applyTheirs(op, delivered, arrived)) changed = true;
+      } catch (_) {
+        // One malformed change (a newer or broken app) never stops the ones after it.
       }
     }
     if (delivered.isNotEmpty) _queue({'o': 'k', 's': LineState.delivered.index, 'ids': delivered});
+    for (final id in arrived) {
+      _unpark(id);
+    }
+    _trimSeen();
     if (changed) {
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     }
+  }
+
+  bool _applyTheirs(Map<String, Object?> op, List<String> delivered, List<String> arrived) {
+    final id = op['id'] as String?;
+    final l = id == null ? null : _byId[id];
+    switch (op['o']) {
+      case 't':
+        if (l != null) return false;
+        _add(Line(id: id!, mine: false, at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), text: op['x'] as String,
+            state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
+            att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
+          ..preview = LinkPreview.fromJson(op['lp'])
+          ..ttl = (op['tt'] as int?) ?? 0);
+        delivered.add(id);
+        arrived.add(id);
+        return true;
+      case 'e' || 'd' || 'r' || 'vo' || 'pl' when l == null && id != null:
+        _park(id, op, own: false);
+        return false;
+      case 'pn' when l == null && id != null && op['v'] == true:
+        _park(id, op, own: false);
+        return false;
+      case 'e':
+        final st = _opStamp(op);
+        if (l!.mine || l.gone || !_newer(st, l.editStamp)) return false;
+        l
+          ..text = op['x'] as String
+          ..editedAt = _now()
+          ..editStamp = st ?? l.editStamp;
+        return true;
+      case 'd':
+        if (l!.mine || l.gone) return false;
+        _gone(l);
+        return true;
+      case 'r':
+        final st = _opStamp(op);
+        if (l!.gone || !_newer(st, l.theirReactionStamp)) return false;
+        final v = op['v'] as String;
+        l
+          ..theirReaction = v.isEmpty ? null : v
+          ..theirReactionStamp = st ?? l.theirReactionStamp;
+        if (l.mine && v.isNotEmpty) reactionNotice = l.id;
+        return true;
+      case 'vo':
+        if (!l!.mine || !l.once || l.opened) return false;
+        l.opened = true;
+        return true;
+      case 'pl':
+        if (!l!.mine || l.played) return false;
+        l.played = true;
+        return true;
+      case 'pn':
+        return id != null && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0, op['u'] as String?);
+      case 'dm':
+        return _applyDisappear(op['v'] as int, op['at'] as int, op['u'] as String?, mine: false);
+      case 'k':
+        final s = LineState.values[op['s'] as int];
+        if (s == LineState.read && !readReceipts) return false; // reciprocal
+        final t = _now();
+        var changed = false;
+        // Receipts can name a later line; everything of mine up to it is at least that far.
+        DateTime? upTo;
+        for (final x in (op['ids'] as List).cast<String>()) {
+          final m = _byId[x];
+          if (m == null || !m.mine || m.state == LineState.failed) continue;
+          if (upTo == null || m.at.isAfter(upTo)) upTo = m.at;
+        }
+        if (upTo == null) return false;
+        for (final m in _lines) {
+          if (m.at.isAfter(upTo)) break;
+          if (!m.mine || m.state == LineState.failed || m.state.index >= s.index) continue;
+          if (m.state == LineState.pending) continue; // never ahead of the send order
+          m.state = s;
+          if (s == LineState.delivered) m.deliveredAt ??= t;
+          if (s == LineState.read) {
+            m.deliveredAt ??= t;
+            m.readAt ??= t;
+          }
+          changed = true;
+        }
+        return changed;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- my other devices (10.2)
@@ -752,89 +901,109 @@ class Thread extends ChangeNotifier {
   /// Ops that one of my own other devices sent: they are mine, so they mirror here as mine.
   void receiveOwn(List<Map<String, Object?>> ops) {
     var changed = false;
+    final arrived = <String>[];
     for (final op in ops) {
       final u = op['u'] as String?;
       if (u != null && !_seenOps.add(u)) continue;
-      final id = op['id'] as String?;
-      switch (op['o']) {
-        case 't':
-          if (scheduled.any((x) => x.id == id)) scheduled.removeWhere((x) => x.id == id); // sent by my other device
-          if (_byId.containsKey(id)) break;
-          final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
-          _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
-              att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
-            ..sentAt = at
-            ..preview = LinkPreview.fromJson(op['lp'])
-            ..ttl = (op['tt'] as int?) ?? 0);
-          changed = true;
-        case 'e':
-          final l = _byId[id];
-          if (l != null && l.mine && !l.gone) {
-            l.text = op['x'] as String;
-            l.editedAt = _now();
-            changed = true;
-          }
-        case 'd':
-          final l = _byId[id];
-          if (l != null && l.mine) {
-            _gone(l);
-            changed = true;
-          }
-        case 'r':
-          final l = _byId[id];
-          if (l != null && !l.gone) {
-            final v = op['v'] as String;
-            l.myReaction = v.isEmpty ? null : v;
-            changed = true;
-          }
-        case 'vo':
-          // I looked at it on another device: it's gone here too.
-          final l = _byId[id];
-          if (l != null && !l.mine && l.once && !l.opened) {
-            l.opened = true;
-            openedElsewhere?.call(l);
-            changed = true;
-          }
-        case 'pl':
-          final l = _byId[id];
-          if (l != null && !l.mine) {
-            l.played = true;
-            changed = true;
-          }
-        case 'pn':
-          if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
-        case 'dm':
-          if (_applyDisappear(op['v'] as int, op['at'] as int, mine: true)) changed = true;
-        case 'sc':
-          _applySchedule(id!, op['x'] as String, op['at'] as int, op['q'] as String?);
-          changed = true;
-        case 'scx':
-          scheduled.removeWhere((x) => x.id == id);
-          changed = true;
-        case 'sr':
-          final l = _byId[id];
-          if (l != null && l.starred != (op['v'] == true)) {
-            l.starred = op['v'] == true;
-            changed = true;
-          }
-        case 'k':
-          // What I read on another device counts as read here too.
-          if (op['s'] != LineState.read.index) break;
-          for (final x in (op['ids'] as List).cast<String>()) {
-            final l = _byId[x];
-            if (l == null || l.mine) continue;
-            final cur = readUpTo == null ? -1 : _lines.indexWhere((m) => m.id == readUpTo);
-            if (_lines.indexOf(l) > cur) {
-              readUpTo = l.id;
-              changed = true;
-            }
-          }
+      try {
+        if (_applyOwn(op, arrived)) changed = true;
+      } catch (_) {
+        // As above: one bad change never blocks the rest.
       }
     }
+    for (final id in arrived) {
+      _unpark(id);
+    }
+    _trimSeen();
     if (changed) {
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     }
+  }
+
+  bool _applyOwn(Map<String, Object?> op, List<String> arrived) {
+    final id = op['id'] as String?;
+    final l = id == null ? null : _byId[id];
+    switch (op['o']) {
+      case 't':
+        final wasScheduled = scheduled.any((x) => x.id == id);
+        if (wasScheduled) scheduled.removeWhere((x) => x.id == id); // sent by my other device
+        if (l != null) return wasScheduled;
+        final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
+        _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
+            att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
+          ..sentAt = at
+          ..preview = LinkPreview.fromJson(op['lp'])
+          ..ttl = (op['tt'] as int?) ?? 0);
+        arrived.add(id);
+        return true;
+      case 'e' || 'd' || 'r' || 'vo' || 'pl' || 'sr' when l == null && id != null:
+        _park(id, op, own: true);
+        return false;
+      case 'pn' when l == null && id != null && op['v'] == true:
+        _park(id, op, own: true);
+        return false;
+      case 'e':
+        final st = _opStamp(op);
+        if (!l!.mine || l.gone || !_newer(st, l.editStamp)) return false;
+        l
+          ..text = op['x'] as String
+          ..editedAt = _now()
+          ..editStamp = st ?? l.editStamp;
+        return true;
+      case 'd':
+        if (!l!.mine || l.gone) return false;
+        _gone(l);
+        return true;
+      case 'r':
+        final st = _opStamp(op);
+        if (l!.gone || !_newer(st, l.myReactionStamp)) return false;
+        final v = op['v'] as String;
+        l
+          ..myReaction = v.isEmpty ? null : v
+          ..myReactionStamp = st ?? l.myReactionStamp;
+        return true;
+      case 'vo':
+        // I looked at it on another device: it's gone here too.
+        if (l!.mine || !l.once || l.opened) return false;
+        l.opened = true;
+        openedElsewhere?.call(l);
+        return true;
+      case 'pl':
+        if (l!.mine || l.played) return false;
+        l.played = true;
+        return true;
+      case 'pn':
+        return id != null && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0, op['u'] as String?);
+      case 'dm':
+        return _applyDisappear(op['v'] as int, op['at'] as int, op['u'] as String?, mine: true);
+      case 'sc':
+        if (l != null) return false; // already sent by one of my devices
+        _applySchedule(id!, op['x'] as String, op['at'] as int, op['q'] as String?);
+        return true;
+      case 'scx':
+        scheduled.removeWhere((x) => x.id == id);
+        return true;
+      case 'sr':
+        if (l!.starred == (op['v'] == true)) return false;
+        l.starred = op['v'] == true;
+        return true;
+      case 'k':
+        // What I read on another device counts as read here too.
+        if (op['s'] != LineState.read.index) return false;
+        var changed = false;
+        for (final x in (op['ids'] as List).cast<String>()) {
+          final m = _byId[x];
+          if (m == null || m.mine) continue;
+          final cur = readUpTo == null ? -1 : _lines.indexWhere((y) => y.id == readUpTo);
+          if (_lines.indexOf(m) > cur) {
+            readUpTo = m.id;
+            changed = true;
+          }
+        }
+        return changed;
+    }
+    return false;
   }
 
   /// History from one of my own devices when this device is linked (10.2): lines this device lacks are added.
@@ -856,7 +1025,7 @@ class Thread extends ChangeNotifier {
     }
     if (changed) {
       notifyListeners();
-      unawaited(save());
+      _saveSoon();
     }
   }
 
@@ -868,7 +1037,10 @@ class Thread extends ChangeNotifier {
     ..editedAt = o.editedAt
     ..gone = o.gone
     ..myReaction = o.theirReaction
-    ..theirReaction = o.myReaction;
+    ..theirReaction = o.myReaction
+    ..myReactionStamp = o.theirReactionStamp
+    ..theirReactionStamp = o.myReactionStamp
+    ..editStamp = o.editStamp;
 
   /// The history part of [snapshot], without this device's outbox, draft or hidden lines.
   String history() => jsonEncode({

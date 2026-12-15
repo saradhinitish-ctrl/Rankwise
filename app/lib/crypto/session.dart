@@ -71,6 +71,34 @@ class RecvChain {
     return key;
   }
 
+  /// Like [keyFor], but changes nothing until the returned commit is called: the caller checks the key opens the
+  /// bundle first. Lets a receiver try a fresh chain (the sender's app restarted) without spoiling the current one.
+  Future<({Uint8List key, void Function() commit})> peek(int seq, DateTime now) async {
+    final held = _skipped[seq];
+    if (held != null) return (key: held.key, commit: () => _skipped.remove(seq));
+    if (seq < _next) throw ChainException('replayed or expired sequence $seq');
+    if (seq - _next > maxSkipped) throw ChainException('gap of ${seq - _next} exceeds $maxSkipped');
+    var chain = _chain;
+    final skipped = <int, Uint8List>{};
+    for (var n = _next; n < seq; n++) {
+      skipped[n] = await Prim.hmac(chain, [0x01]);
+      chain = await Prim.hmac(chain, [0x02]);
+    }
+    final key = await Prim.hmac(chain, [0x01]);
+    final after = await Prim.hmac(chain, [0x02]);
+    return (
+      key: key,
+      commit: () {
+        for (final e in skipped.entries) {
+          _skipped[e.key] = (key: e.value, at: now);
+          if (_skipped.length > maxSkipped) _skipped.remove(_skipped.keys.first);
+        }
+        _advance(after);
+        _next = seq + 1;
+      },
+    );
+  }
+
   void _advance(Uint8List n) {
     zero(_chain);
     _chain = n;

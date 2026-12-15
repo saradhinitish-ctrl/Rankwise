@@ -43,7 +43,11 @@ class Messenger {
   Health? health;
 
   final Map<String, SendChain> _tx = {};
-  final Map<String, RecvChain> _rx = {};
+  /// Receiving chains per sending device, newest first. A sender whose app restarted starts a fresh chain; the
+  /// older ones are kept a while for its bundles still on the way.
+  final Map<String, List<RecvChain>> _rx = {};
+  static const _keepChains = 4;
+  Future<void> _sending = Future.value();
   final Set<String> _seen = {};
   final Set<String> _toDelete = {};
   StreamSubscription<dynamic>? _sub;
@@ -53,14 +57,51 @@ class Messenger {
   void Function(Msg)? onMessage;
 
   Future<SendChain> _sendChain(Peer p) async => _tx[p.deviceId] ??= await SendChain.start(await _root(keys.deviceId, p.deviceId, p.agreePublic));
-  Future<RecvChain> _recvChain(String senderDevice, Uint8List senderAgree) async => _rx[senderDevice] ??= await RecvChain.start(await _root(senderDevice, keys.deviceId, senderAgree));
+
+  /// Opens one bundle from [senderDevice]: with the current chain, an older one, or a fresh one when the sender's app
+  /// was restarted (its chain starts again at 1). Only a chain whose key actually opens the bundle moves forward.
+  Future<List<int>> _open(String senderDevice, Uint8List senderAgree, List<int> env) async {
+    final chains = _rx[senderDevice] ??= [];
+    final seq = Bundle.seqOf(env);
+    final now = _now();
+    Future<List<int>?> attempt(RecvChain c) async {
+      try {
+        final k = await c.peek(seq, now);
+        final plain = await Bundle.open(messageKey: k.key, envelope: env, pid: pid, sender: senderDevice, recipient: keys.deviceId);
+        k.commit();
+        return plain;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    for (final c in chains) {
+      final p = await attempt(c);
+      if (p != null) return p;
+    }
+    final fresh = await RecvChain.start(await _root(senderDevice, keys.deviceId, senderAgree));
+    final p = await attempt(fresh);
+    if (p == null) throw ChainException('no chain opens sequence $seq');
+    chains.insert(0, fresh);
+    if (chains.length > _keepChains) chains.removeLast();
+    return p;
+  }
 
   Future<Uint8List> _root(String sender, String recipient, List<int> theirAgree) async =>
       pairRoot(staticShared: await Prim.xShared(keys.agreement, theirAgree), pid: pid, sender: sender, recipient: recipient);
 
   /// Sends several texts as one bundle to every peer. Returns the local copies (optimistic, shown immediately).
   /// Bundles to the devices in [ping] carry the `g` flag: a new line a locked device may announce (14.4).
-  Future<List<Msg>> send(List<String> texts, {List<Peer>? to, Set<String> ping = const {}}) async {
+  ///
+  /// Sends run one at a time: each takes the next key of every chain and its relay slot in order, so bundles sent at
+  /// the same moment (lines, call signals, health) never share or reorder a key.
+  Future<List<Msg>> send(List<String> texts, {List<Peer>? to, Set<String> ping = const {}}) {
+    final run = _sending.catchError((_) {}).then((_) => _send(texts, to: to, ping: ping));
+    _sending = run;
+    return run;
+  }
+
+  Future<List<Msg>> _send(List<String> texts, {List<Peer>? to, Set<String> ping = const {}}) async {
     final ts = _now().millisecondsSinceEpoch;
     final msgs = [for (final t in texts) Msg(id: '${keys.deviceId}-${ts.toRadixString(36)}-${_idx.toRadixString(36)}-${Rtdb.pushId().substring(8)}', sender: keys.deviceId, ts: ts, idx: _idx++, text: t)];
     for (final m in msgs) {
@@ -122,9 +163,7 @@ class Messenger {
         final senderDevice = utf8.decode(f[0]);
         final peer = peers.firstWhere((p) => p.deviceId == senderDevice); // an unlinked device's bundles fail here
         final env = f[1];
-        final chain = await _recvChain(senderDevice, peer.agreePublic);
-        final key = await chain.keyFor(Bundle.seqOf(env), _now());
-        final plain = await Bundle.open(messageKey: key, envelope: env, pid: pid, sender: senderDevice, recipient: keys.deviceId);
+        final plain = await _open(senderDevice, peer.agreePublic, env);
         for (final j in jsonDecode(utf8.decode(plain)) as List) {
           final m = Msg.fromJson(j as Map<String, dynamic>);
           if (store.insert(m)) {
