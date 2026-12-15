@@ -98,7 +98,7 @@ class WatchRecord {
 /// new line), the read cursors of my other devices (I read it elsewhere), and the wipe tombstone.
 class MailboxWatch {
   MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onUnlinked,
-      this.onSignals, this.onFresh, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
+      this.onSignals, this.onFresh, this.pollEvery, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
       : _now = clock ?? DateTime.now;
 
   final Rtdb db;
@@ -110,6 +110,13 @@ class MailboxWatch {
   /// The mailbox keys of the new flagged bundles from the other person (push ids, sortable by time). The desk card's
   /// turn mark uses them to tell new lines from ones it already showed after a relaunch.
   final void Function(List<String> keys)? onFresh;
+
+  /// Besides the live stream, look at the mailbox this often (the Mac desk card asks for every 10 s, Kira's request), so
+  /// a stream that died quietly (sleep, a network change) can't hold a new line back. Null: stream only.
+  final Duration? pollEvery;
+  Timer? _poll;
+  bool _polling = false;
+
   /// Lost device, erase (Kira's kill switch): another of my devices unlinked this one. Checked at start, whenever
   /// this device's entry changes, and every [memberCheckEvery]; the caller erases the private area, no PIN needed.
   final void Function()? onUnlinked;
@@ -144,6 +151,35 @@ class MailboxWatch {
       unawaited(checkMember());
       _member = Timer.periodic(memberCheckEvery, (_) => unawaited(checkMember()));
     }
+    final every = pollEvery;
+    if (every != null) _poll = Timer.periodic(every, (_) => unawaited(poll()));
+  }
+
+  /// One look at the mailbox: its keys only (shallow), then just the bundles not seen yet. Shares the seen set with
+  /// the stream, so a line is announced once whichever finds it first.
+  Future<void> poll() async {
+    if (_polling) return;
+    _polling = true;
+    try {
+      final base = 'p/${record.pid}/m/${record.uid}';
+      final keys = await db.get(base, query: const {'shallow': 'true'});
+      if (keys is! Map) return;
+      final fresh = <String>[];
+      for (final k in keys.keys.cast<String>().toList()..sort()) {
+        if (_seen.contains(k)) continue;
+        final rec = await db.get('$base/$k');
+        if (rec == null || !_seen.add(k)) continue;
+        if (_pings(rec)) fresh.add(k);
+      }
+      if (fresh.isNotEmpty) {
+        onArrival(_now());
+        onFresh?.call(fresh);
+      }
+    } catch (_) {
+      // Offline or signed out for a moment: the next look, or the stream, catches up.
+    } finally {
+      _polling = false;
+    }
   }
 
   /// True if this device is still linked. An entry that is gone, or a read the rules now refuse, means it was
@@ -168,6 +204,8 @@ class MailboxWatch {
 
   Future<void> stop() async {
     _member?.cancel();
+    _poll?.cancel();
+    _poll = null;
     for (final s in _subs) {
       await s.cancel();
     }

@@ -132,12 +132,15 @@ class DeskSettings {
 /// Keeps the native card in step: on every turn change, Settings change, and once a minute (for the date and the
 /// day's questions). Sends only when something changed.
 class DeskCard {
-  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen})
+  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen, this.onQuit})
       : _ch = channel ?? const MethodChannel('in.rankwise/desk');
 
   final DeskTurn turn;
   final Future<DeskFace> Function(bool turn) face;
   final VoidCallback? onOpen;
+
+  /// Quit with the card on closes Rankwise down to just the card: lock the private area first.
+  final VoidCallback? onQuit;
   final MethodChannel _ch;
   Timer? _t;
   DeskFace? _sent;
@@ -145,6 +148,7 @@ class DeskCard {
   void start() {
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'open') onOpen?.call();
+      if (call.method == 'quit') onQuit?.call();
       return null;
     });
     turn.lit.addListener(_poke);

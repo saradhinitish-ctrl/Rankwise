@@ -109,4 +109,23 @@ void main() {
     expect(sent.last['turn'], isFalse);
     card.stop();
   });
+
+  test('Quit with the card on: the Mac asks Dart to lock the private area', () async {
+    const ch = MethodChannel('test/desk2');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async => null);
+    var quits = 0, opens = 0;
+    final card = DeskCard(
+        turn: turnWith({}),
+        channel: ch,
+        onQuit: () => quits++,
+        onOpen: () => opens++,
+        face: (turn) async => DeskFace.build(on: true, exam: DateTime(2027, 1, 22), now: DateTime(2026, 12, 15), p: const ProgressSnapshot(), turn: turn));
+    card.start();
+    final codec = const StandardMethodCodec();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    await messenger.handlePlatformMessage('test/desk2', codec.encodeMethodCall(const MethodCall('quit')), (_) {});
+    await messenger.handlePlatformMessage('test/desk2', codec.encodeMethodCall(const MethodCall('open')), (_) {});
+    expect((quits, opens), (1, 1));
+    card.stop();
+  });
 }

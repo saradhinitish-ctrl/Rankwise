@@ -2,6 +2,7 @@ import AVFoundation
 import Cocoa
 import CoreAudio
 import FlutterMacOS
+import ServiceManagement
 import SwiftUI
 #if canImport(Sparkle)
 import Sparkle
@@ -67,6 +68,9 @@ enum SystemChannel {
   }
 
   static func removeSelf() -> Bool {
+    Quit.allowed = true
+    try? SMAppService.mainApp.unregister()
+    UserDefaults.standard.removeObject(forKey: DeskCard.cardOnlyKey)
     let fm = FileManager.default
     let id = Bundle.main.bundleIdentifier ?? "in.rankwise.practice"
     let home = fm.homeDirectoryForCurrentUser
@@ -176,7 +180,7 @@ enum Updates {
     let info = Bundle.main.infoDictionary ?? [:]
     guard let feed = info["SUFeedURL"] as? String, feed.hasPrefix("https://"),
           let key = info["SUPublicEDKey"] as? String, !key.isEmpty else { return }
-    controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: relaunch, userDriverDelegate: nil)
     // Sparkle's own timer can't be shorter than an hour. Ask quietly every 10 minutes too, so a new build shows up
     // soon after it is published (Kira's request); Sparkle shows its usual "new version" window only when there is one.
     timer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in Updates.controller?.updater.checkForUpdatesInBackground() }
@@ -184,6 +188,14 @@ enum Updates {
   }
 
   static var timer: Timer?
+
+  #if canImport(Sparkle)
+  /// Installing an update quits and relaunches for real, even while Quit only closes to the desk card.
+  static let relaunch = UpdateRelaunch()
+  final class UpdateRelaunch: NSObject, SPUUpdaterDelegate {
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) { Quit.allowed = true }
+  }
+  #endif
 
   /// Settings > Check for updates: Sparkle's own window ("a new version" or "you're up to date").
   static func register(messenger: FlutterBinaryMessenger) {
@@ -217,6 +229,7 @@ enum InstallChannel {
 
   /// Copies this bundle into /Applications (the old copy goes to the Bin), relaunches from there and quits.
   static func moveToApplications() -> Bool {
+    Quit.allowed = true
     let fm = FileManager.default
     let source = Bundle.main.bundleURL
     let target = URL(fileURLWithPath: "/Applications").appendingPathComponent(source.lastPathComponent)
@@ -255,7 +268,8 @@ enum DeskCard {
     ch.setMethodCallHandler { call, result in
       guard call.method == "show" else { result(FlutterMethodNotImplemented); return }
       let a = call.arguments as? [String: Any] ?? [:]
-      guard a["on"] as? Bool == true else {
+      setOn(a["on"] as? Bool == true)
+      guard isOn else {
         panel?.orderOut(nil)
         result(nil)
         return
@@ -299,11 +313,71 @@ enum DeskCard {
   }
 
   static func open() {
+    wake()
+    channel?.invokeMethod("open", arguments: nil)
+  }
+
+  // ------------------------------------------------------------ staying up (Kira, 15 Dec)
+
+  /// While the card is on, Quit (Cmd-Q, Dock > Quit) closes Rankwise as far as anyone can see: the private area
+  /// locks, every window goes, the Dock icon and menu bar go, and only the card stays, still watching. Rankwise
+  /// also opens at login, straight back to just the card if that's how it was left, so it survives a restart.
+  /// Turning the card off in Settings makes Quit quit again.
+  static let cardOnlyKey = "deskCardOnly"
+  static var isOn = false
+  private static var activity: NSObjectProtocol?
+
+  private static var known = false
+
+  static func setOn(_ on: Bool) {
+    guard !known || on != isOn else { return }
+    known = true
+    isOn = on
+    if on {
+      if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+      // No App Nap while the card is up, so its checks keep their pace with every window closed.
+      activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Study countdown")
+    } else {
+      try? SMAppService.mainApp.unregister()
+      if let a = activity { ProcessInfo.processInfo.endActivity(a) }
+      activity = nil
+      if UserDefaults.standard.bool(forKey: cardOnlyKey) { wake() }
+    }
+  }
+
+  /// Quit while the card is on: close down to just the card.
+  static func closeToCard() {
+    channel?.invokeMethod("quit", arguments: nil) // locks the private area and turns Practice back to Today
+    UserDefaults.standard.set(true, forKey: cardOnlyKey)
+    for w in NSApp.windows where w !== panel { w.orderOut(nil) }
+    NSApp.setActivationPolicy(.accessory)
+    panel?.orderFrontRegardless()
+  }
+
+  /// Back from card-only: Dock icon, menu bar and the window.
+  static func wake() {
+    UserDefaults.standard.set(false, forKey: cardOnlyKey)
+    NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
     for w in NSApp.windows where w is MainFlutterWindow {
       w.makeKeyAndOrderFront(nil)
     }
-    channel?.invokeMethod("open", arguments: nil)
+  }
+
+  /// At launch (also at login): if Rankwise was left as just the card, come back the same way.
+  static var startsCardOnly: Bool { UserDefaults.standard.bool(forKey: cardOnlyKey) }
+}
+
+/// When Quit really quits: logging out, restarting or shutting down, installing an update, a self-removal, a move to
+/// Applications, or with the card off.
+enum Quit {
+  static var allowed = false
+
+  static func systemIsEnding() -> Bool {
+    guard let ev = NSAppleEventManager.shared().currentAppleEvent,
+          let why = ev.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.typeCodeValue else { return false }
+    return [kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAEShowShutdownDialog, kAERestart, kAEShutDown]
+      .map { OSType($0) }.contains(why)
   }
 }
 
