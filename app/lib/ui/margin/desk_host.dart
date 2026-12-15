@@ -15,6 +15,7 @@ import '../../health/report.dart';
 import '../../sync/pairing.dart';
 import 'media_view.dart';
 import 'call_view.dart';
+import '../widgets/page_turn.dart' show SettleIn;
 import 'desk_art.dart';
 import 'thread_view.dart';
 
@@ -45,6 +46,7 @@ class _DeskHostState extends State<DeskHost> {
   void initState() {
     super.initState();
     s.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _stepShown = true);
   }
 
   @override
@@ -100,15 +102,21 @@ class _DeskHostState extends State<DeskHost> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: widget.openingStatus == null
-                ? _step(context)
-                : _Note(seed: 5, children: [_Pen(widget.openingStatus!)]),
+            // Each step of linking settles onto the board in place of the last one, rather than cutting over.
+            child: SettleIn(
+              key: ValueKey(widget.openingStatus == null ? s.step : 'opening'),
+              play: _stepShown,
+              child: widget.openingStatus == null ? _step(context) : _Note(seed: 5, children: [_Pen(widget.openingStatus!)]),
+            ),
           ),
         ),
       ),
       Positioned(top: 8, right: 8, child: _Tap(icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock)),
     ]);
   }
+
+  /// True after the first frame, so the step shown when the room opens just shows and later steps settle in.
+  bool _stepShown = false;
 
   Widget _step(BuildContext context) => switch (s.step) {
         DeskStep.notConfigured => _Note(seed: 1, children: [

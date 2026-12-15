@@ -14,6 +14,7 @@ import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
+import '../widgets/page_turn.dart' show SettleIn;
 import 'desk_art.dart';
 import 'media_view.dart';
 
@@ -187,6 +188,7 @@ class ThreadViewState extends State<ThreadView> {
     scroll.addListener(_scrolled);
     widget.theirTyping?.addListener(_rebuild);
     widget.subtitle?.addListener(_rebuild);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _settled = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (firstUnreadId != null) _scrollTo(firstUnreadId!, highlight: false, alignment: 0.3);
       _scheduleSeen();
@@ -776,10 +778,17 @@ class ThreadViewState extends State<ThreadView> {
     return TornStrip(
       child: SizedBox(
         height: 80,
-        child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 10, 12), child: content),
+        // Opening and closing search swaps the header's contents with a short settle, not a cut.
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 10, 12),
+          child: SettleIn(key: ValueKey('header-$searching'), play: _settled, from: Offset(0, searching ? -6 : 6), duration: const Duration(milliseconds: 220), child: content),
+        ),
       ),
     );
   }
+
+  /// True after the first frame: things that appear later settle in; what is there when the chat opens just shows.
+  bool _settled = false;
 
   Widget _row(BuildContext context, List<Line> ls, int i) {
     final l = ls[i];
@@ -940,7 +949,11 @@ class ThreadViewState extends State<ThreadView> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: RecorderBar(
+          child: SettleIn(
+            key: const ValueKey('recorder-in'),
+            from: const Offset(0, 10),
+            duration: const Duration(milliseconds: 220),
+            child: RecorderBar(
             key: _recorder,
             kit: kit,
             held: held,
@@ -949,6 +962,7 @@ class ThreadViewState extends State<ThreadView> {
               recording = false;
               held = false;
             }),
+          ),
           ),
         ),
       );
