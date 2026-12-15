@@ -80,8 +80,12 @@ class DeskFace {
   final int done, goal, streak;
   final bool turn;
 
-  /// The default exam: JEE Main 2027 Session 1 starts 22 January 2027 (NTA calendar). Changeable in Settings.
-  static final defaultExam = DateTime(2027, 1, 22);
+  /// The default exam: JEE Main 2028 Session 1, late January 2028 (Kira's target; NTA hasn't dated it yet, so this is
+  /// an estimate). Changeable in Settings.
+  static final defaultExam = DateTime(2028, 1, 20);
+
+  /// Whole calendar months from today to the exam day.
+  static int monthsTo(DateTime exam, DateTime now) => (exam.year - now.year) * 12 + exam.month - now.month - (exam.day < now.day ? 1 : 0);
 
   static String labelFor(DateTime exam) {
     final s = exam.month <= 2 ? ' · SESSION 1' : (exam.month <= 5 ? ' · SESSION 2' : '');
@@ -93,10 +97,14 @@ class DeskFace {
       DateTime.utc(exam.year, exam.month, exam.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
 
   static DeskFace build({required bool on, required DateTime exam, required DateTime now, required ProgressSnapshot p, required bool turn}) {
+    // Far off, a count anyone reads at a glance: months, then weeks, then days, always "to go".
     final d = daysTo(exam, now);
+    final m = monthsTo(exam, now);
     final (figure, unit) = switch (d) {
-      > 1 => ('$d', ' days'),
-      1 => ('1', ' day'),
+      > 70 when m > 1 => ('$m', ' months to go'),
+      > 21 => ('${d ~/ 7}', ' weeks to go'),
+      > 1 => ('$d', ' days to go'),
+      1 => ('1', ' day to go'),
       0 => ('Exam day', ''),
       _ => ('All the best', ''),
     };
@@ -132,12 +140,15 @@ class DeskSettings {
 /// Keeps the native card in step: on every turn change, Settings change, and once a minute (for the date and the
 /// day's questions). Sends only when something changed.
 class DeskCard {
-  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen})
+  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen, this.onQuit})
       : _ch = channel ?? const MethodChannel('in.rankwise/desk');
 
   final DeskTurn turn;
   final Future<DeskFace> Function(bool turn) face;
   final VoidCallback? onOpen;
+
+  /// Quit with the card on closes Rankwise down to just the card: lock the private area first.
+  final VoidCallback? onQuit;
   final MethodChannel _ch;
   Timer? _t;
   DeskFace? _sent;
@@ -145,6 +156,7 @@ class DeskCard {
   void start() {
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'open') onOpen?.call();
+      if (call.method == 'quit') onQuit?.call();
       return null;
     });
     turn.lit.addListener(_poke);

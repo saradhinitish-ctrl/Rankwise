@@ -243,6 +243,10 @@ class Background {
     DeskCard(
       turn: deskTurn,
       onOpen: () => notices.tapped('today'),
+      onQuit: () {
+        closePrivate.value++;
+        notices.tapped('today');
+      },
       face: (turn) async => DeskFace.build(
         on: await repo.db.setting(DeskSettings.on) != 'off',
         exam: DeskSettings.examFrom(await repo.db.setting(DeskSettings.exam)),
@@ -434,6 +438,7 @@ class Background {
       unawaited(notices.clearPings());
       unawaited(deskTurn.clear());
     }, onFresh: (keys) => unawaited(deskTurn.fresh(keys)),
+        pollEvery: Platform.isMacOS ? const Duration(seconds: 10) : null,
         onTombstone: () => unawaited(_tombstone()),
         onUnlinked: () => unawaited(_unlinked()),
         onSignals: (box) {

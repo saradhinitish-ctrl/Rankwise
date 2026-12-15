@@ -127,6 +127,22 @@ void main() {
     a.thread!.send('again');
     await until(() => turn2.lit.value, what: 'a new line after relaunch turns it green');
     await w2.stop();
+
+    // With no live stream at all (a stream that died in sleep), the 10-second look still finds a new line.
+    final turn3 = newTurn();
+    final w3 = MailboxWatch(db: db, record: rec, onArrival: (_) {}, onFresh: turn3.fresh, onReadElsewhere: () {});
+    await w3.poll();
+    await turn3.clear(); // everything waiting so far is dealt with
+    expect(turn3.lit.value, isFalse);
+    await w3.poll();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(turn3.lit.value, isFalse, reason: 'nothing new, nothing lit');
+    a.thread!.send('third');
+    await until(() {
+      unawaited(w3.poll());
+      return turn3.lit.value;
+    }, what: 'a poll alone turns it green');
+    await w3.stop();
     db.close();
     auth.close();
     a.dispose();
