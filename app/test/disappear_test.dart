@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rankwise/margin/thread.dart';
 
 import 'thread_test.dart' show Pair;
 

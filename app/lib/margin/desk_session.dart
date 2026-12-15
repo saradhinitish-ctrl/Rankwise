@@ -438,7 +438,11 @@ class DeskSession extends ChangeNotifier {
     _startCalls(l, s);
     await t.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
-    _sweeper = Timer.periodic(const Duration(minutes: 1), (_) => t.sweep());
+    t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
+    _sweeper = Timer.periodic(const Duration(seconds: 20), (_) {
+      t.sweep();
+      t.sendDue();
+    });
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
     m.start();

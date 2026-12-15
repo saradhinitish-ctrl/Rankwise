@@ -29,8 +29,10 @@ class OpsLink implements Link {
   @override
   Future<void> push(List<Map<String, Object?>> ops) async {
     // Stars are private (11.19): they go to my own devices only.
-    final mineOnly = [for (final o in ops) if (o['o'] == 'sr') o];
-    final shared = [for (final o in ops) if (o['o'] != 'sr') o];
+    // So are scheduled lines until they are sent (11.27).
+    bool own(Map<String, Object?> o) => const {'sr', 'sc', 'scx'}.contains(o['o']);
+    final mineOnly = [for (final o in ops) if (own(o)) o];
+    final shared = [for (final o in ops) if (!own(o)) o];
     if (mineOnly.isNotEmpty) {
       final own = [for (final p in messenger.peers) if (_own.contains(p.deviceId)) p];
       if (own.isNotEmpty) await messenger.send([jsonEncode({'ops': mineOnly})], to: own);

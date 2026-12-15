@@ -118,6 +118,27 @@ class ThreadViewState extends State<ThreadView> {
     });
   }
 
+  /// The scheduled list above the composer is open (11.27).
+  bool scheduledOpen = false;
+
+  /// Right-click or long-press the stamp: "Send later" with quick picks (11.27).
+  Future<void> _sendLater() async {
+    HapticFeedback.mediumImpact();
+    final now = (widget.clock ?? DateTime.now)();
+    final at = await showSendLater(context, now);
+    if (at == null || !mounted) return;
+    final text = field.text.trimRight();
+    if (text.trim().isEmpty) return;
+    t.schedule(text, at, replyTo: replyTo?.id);
+    field.clear();
+    t.setDraft('');
+    setState(() {
+      replyTo = null;
+      draftPreview = null;
+      _previewFor = null;
+    });
+  }
+
   /// The line whose Info card is open (own lines: sent, delivered, read times).
   String? infoFor;
 
@@ -1000,6 +1021,21 @@ class ThreadViewState extends State<ThreadView> {
                             duration: const Duration(milliseconds: 260),
                             curve: Curves.easeOutCubic,
                             alignment: Alignment.bottomCenter,
+                            child: t.scheduled.isEmpty
+                                ? const SizedBox(width: double.infinity)
+                                : _ScheduledBar(
+                                    key: const ValueKey('scheduled-bar'),
+                                    items: t.scheduled,
+                                    open: scheduledOpen,
+                                    onToggle: () => setState(() => scheduledOpen = !scheduledOpen),
+                                    onSendNow: (id) => t.sendScheduledNow(id),
+                                    onDelete: (id) => t.unschedule(id),
+                                  ),
+                          ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
                             child: editing == null && (previewLoading || draftPreview != null)
                                 ? Padding(
                                     padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
@@ -1078,12 +1114,16 @@ class ThreadViewState extends State<ThreadView> {
                 // The rubber stamp: inked when there is something to send, resting and faded otherwise.
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
-                  child: RubberStamp(
+                  child: GestureDetector(
+                    onLongPress: hasText && editing == null ? _sendLater : null,
+                    onSecondaryTap: hasText && editing == null ? _sendLater : null,
+                    child: RubberStamp(
                     key: ValueKey(hasText ? 'send' : 'send-idle'),
                     icon: editing != null && hasText ? Icons.check_rounded : Icons.arrow_upward_rounded,
                     inked: hasText,
                     onPressed: hasText ? send : fieldFocus.requestFocus,
                     semanticLabel: hasText ? 'Send' : 'Write',
+                  ),
                   ),
                 ),
               ],
@@ -2044,6 +2084,162 @@ class _PreviewCard extends StatelessWidget {
           if (onClose != null) _IconTap(key: const ValueKey('drop-preview'), icon: Icons.close_rounded, label: 'Remove preview', onTap: onClose),
         ]),
       ),
+    );
+  }
+}
+
+/// Quick picks for "Send later" (11.27): in 1 hour, tonight 10 pm, tomorrow 8 am, plus a day and time picker.
+Future<DateTime?> showSendLater(BuildContext context, DateTime now) {
+  final tonight = DateTime(now.year, now.month, now.day, 22);
+  final tomorrow = DateTime(now.year, now.month, now.day + 1, 8);
+  final picks = <(String, DateTime)>[
+    ('In 1 hour', now.add(const Duration(hours: 1))),
+    if (tonight.isAfter(now.add(const Duration(minutes: 10)))) ('Tonight, 10:00 pm', tonight),
+    ('Tomorrow, 8:00 am', tomorrow),
+  ];
+  return showGeneralDialog<DateTime>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close',
+    barrierColor: const Color(0x55000000),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (c, a, b) => _SendLaterSheet(now: now, picks: picks),
+    transitionBuilder: (c, a, b, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: SpringCurve(Motion.sheet))), child: child),
+    ),
+  );
+}
+
+class _SendLaterSheet extends StatefulWidget {
+  const _SendLaterSheet({required this.now, required this.picks});
+  final DateTime now;
+  final List<(String, DateTime)> picks;
+  @override
+  State<_SendLaterSheet> createState() => _SendLaterSheetState();
+}
+
+class _SendLaterSheetState extends State<_SendLaterSheet> {
+  late DateTime custom = DateTime(widget.now.year, widget.now.month, widget.now.day, widget.now.hour + 2);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    Widget pick(String key, String label, DateTime at) => GestureDetector(
+          key: ValueKey('later-$key'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(at),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(children: [
+              Icon(Icons.schedule_rounded, size: 18, color: p.icon),
+              const SizedBox(width: 10),
+              Flexible(child: Text(label, style: type.small.copyWith(fontSize: 16))),
+            ]),
+          ),
+        );
+    Widget step(String key, IconData icon, Duration d) => _IconTap(
+        key: ValueKey('later-$key'),
+        icon: icon,
+        label: key,
+        onTap: () => setState(() {
+              final n = custom.add(d);
+              if (n.isAfter(widget.now)) custom = n;
+            }));
+    return Center(
+      child: Material(
+        type: MaterialType.transparency,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: CustomPaint(
+            painter: NotePainter(face: p.strip, seed: 31, p: p, lift: 2.4),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 16, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('Send later', style: type.name.copyWith(fontSize: 22)),
+                const SizedBox(height: 6),
+                for (final (i, x) in widget.picks.indexed) pick('$i', x.$1, x.$2),
+                const SizedBox(height: 6),
+                PencilRule(color: p.pencil.withValues(alpha: 0.35), seed: 4),
+                const SizedBox(height: 6),
+                Row(children: [
+                  step('day-back', Icons.chevron_left_rounded, const Duration(days: -1)),
+                  Expanded(
+                    child: Text('${dayLabel(custom, widget.now)}, ${clockLabel(custom)}',
+                        key: const ValueKey('later-custom-label'), textAlign: TextAlign.center, style: type.small.copyWith(fontSize: 15)),
+                  ),
+                  step('day-on', Icons.chevron_right_rounded, const Duration(days: 1)),
+                ]),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  step('hour-back', Icons.remove_rounded, const Duration(minutes: -30)),
+                  Text('time', style: type.script.copyWith(fontSize: 18)),
+                  step('hour-on', Icons.add_rounded, const Duration(minutes: 30)),
+                ]),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: GestureDetector(
+                    key: const ValueKey('later-custom'),
+                    onTap: () => Navigator.of(context).pop(custom),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      child: Text('Schedule', style: type.small.copyWith(fontSize: 16, fontWeight: FontWeight.w600, color: p.rust)),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Scheduled (2)" above the composer (11.27); opens to each line with its time, Send now and Delete.
+class _ScheduledBar extends StatelessWidget {
+  const _ScheduledBar({super.key, required this.items, required this.open, required this.onToggle, required this.onSendNow, required this.onDelete});
+  final List<({String id, String text, DateTime at, String? replyTo})> items;
+  final bool open;
+  final VoidCallback onToggle;
+  final ValueChanged<String> onSendNow, onDelete;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final now = DateTime.now();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        GestureDetector(
+          key: const ValueKey('scheduled-toggle'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Row(children: [
+            Icon(Icons.schedule_send_outlined, size: 17, color: p.rust),
+            const SizedBox(width: 8),
+            Text('Scheduled (${items.length})', style: type.small.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.rust)),
+            const Spacer(),
+            AnimatedRotation(turns: open ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.expand_less_rounded, size: 20, color: p.icon)),
+          ]),
+        ),
+        if (open)
+          for (final x in items)
+            Padding(
+              key: ValueKey('scheduled-${x.id}'),
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(children: [
+                SizedBox(
+                  width: 112,
+                  child: Text('${dayLabel(x.at, now)} ${clockLabel(x.at)}', style: type.small.copyWith(fontSize: 12.5, color: p.pencil)),
+                ),
+                Expanded(child: Text(preview(x.text), maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(fontSize: 14))),
+                _IconTap(key: ValueKey('send-now-${x.id}'), icon: Icons.send_rounded, label: 'Send now', onTap: () => onSendNow(x.id)),
+                _IconTap(key: ValueKey('unschedule-${x.id}'), icon: Icons.delete_outline_rounded, label: 'Delete', onTap: () => onDelete(x.id)),
+              ]),
+            ),
+      ]),
     );
   }
 }

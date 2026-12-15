@@ -161,6 +161,53 @@ class Thread extends ChangeNotifier {
   bool online = true;
   String draft = '';
 
+  /// Scheduled lines (11.27), soonest first: synced to my own devices, and sent by whichever of them is awake at
+  /// the time. The line keeps the schedule's id, so if two of my devices both send it, it still shows once.
+  final List<({String id, String text, DateTime at, String? replyTo})> scheduled = [];
+
+  void schedule(String text, DateTime at, {String? replyTo}) {
+    final id = _newId();
+    _applySchedule(id, text, at.millisecondsSinceEpoch, replyTo);
+    _queue({'o': 'sc', 'id': id, 'x': text, 'at': at.millisecondsSinceEpoch, 'q': replyTo});
+    notifyListeners();
+    unawaited(save());
+  }
+
+  void _applySchedule(String id, String text, int at, String? replyTo) {
+    if (scheduled.any((x) => x.id == id) || _byId.containsKey(id)) return;
+    scheduled
+      ..add((id: id, text: text, at: DateTime.fromMillisecondsSinceEpoch(at), replyTo: replyTo))
+      ..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// Deletes a scheduled line on every one of my devices.
+  void unschedule(String id) {
+    final before = scheduled.length;
+    scheduled.removeWhere((x) => x.id == id);
+    if (scheduled.length == before) return;
+    _queue({'o': 'scx', 'id': id});
+    notifyListeners();
+    unawaited(save());
+  }
+
+  /// Sends a scheduled line now.
+  void sendScheduledNow(String id) {
+    final i = scheduled.indexWhere((x) => x.id == id);
+    if (i < 0) return;
+    final x = scheduled.removeAt(i);
+    send(x.text, replyTo: x.replyTo, id: x.id);
+  }
+
+  /// Sends what is due. Run every minute (and at unlock) on each of my devices.
+  int sendDue() {
+    final now = _now();
+    final due = [for (final x in scheduled) if (!x.at.isAfter(now)) x.id];
+    for (final id in due) {
+      sendScheduledNow(id);
+    }
+    return due.length;
+  }
+
   /// Disappearing messages default (11.22): off, 24 hours, 7 days or 90 days. Applies to new lines; shared by both.
   Duration disappearAfter = Duration.zero;
   int _disappearAt = 0;
@@ -205,6 +252,10 @@ class Thread extends ChangeNotifier {
     readUpTo = j['ru'] as String?;
     readReceipts = (j['rr'] as bool?) ?? true;
     disappearAfter = Duration(seconds: (j['dm'] as int?) ?? 0);
+    scheduled.clear();
+    for (final x in ((j['sc'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+      _applySchedule(x['id'] as String, x['x'] as String, x['at'] as int, x['q'] as String?);
+    }
     _disappearAt = (j['dma'] as int?) ?? 0;
     _pinAt
       ..clear()
@@ -223,6 +274,7 @@ class Thread extends ChangeNotifier {
         'rr': readReceipts,
         'pn': _pinAt,
         'dm': disappearAfter.inSeconds,
+        'sc': [for (final x in scheduled) {'id': x.id, 'x': x.text, 'at': x.at.millisecondsSinceEpoch, 'q': x.replyTo}],
         'dma': _disappearAt,
       });
 
@@ -254,11 +306,11 @@ class Thread extends ChangeNotifier {
         if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true,
         if (l.preview != null) 'lp': l.preview!.toJson(), if (l.ttl > 0) 'tt': l.ttl};
 
-  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview}) {
+  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview, String? id}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
     // Kept to the millisecond, as every other device will see it.
     final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
-    final l = Line(id: _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty)
+    final l = Line(id: id ?? _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty)
       ..preview = preview
       ..ttl = disappearAfter.inSeconds;
     _add(l);
@@ -706,6 +758,7 @@ class Thread extends ChangeNotifier {
       final id = op['id'] as String?;
       switch (op['o']) {
         case 't':
+          if (scheduled.any((x) => x.id == id)) scheduled.removeWhere((x) => x.id == id); // sent by my other device
           if (_byId.containsKey(id)) break;
           final at = DateTime.fromMillisecondsSinceEpoch(op['at'] as int);
           _add(Line(id: id!, mine: true, at: at, text: op['x'] as String, state: LineState.sent, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
@@ -752,6 +805,12 @@ class Thread extends ChangeNotifier {
           if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
         case 'dm':
           if (_applyDisappear(op['v'] as int, op['at'] as int, mine: true)) changed = true;
+        case 'sc':
+          _applySchedule(id!, op['x'] as String, op['at'] as int, op['q'] as String?);
+          changed = true;
+        case 'scx':
+          scheduled.removeWhere((x) => x.id == id);
+          changed = true;
         case 'sr':
           final l = _byId[id];
           if (l != null && l.starred != (op['v'] == true)) {
