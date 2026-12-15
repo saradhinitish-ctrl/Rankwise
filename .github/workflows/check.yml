@@ -39,6 +39,17 @@ jobs:
           cd app && flutter pub get && flutter build apk --release --target-platform android-arm,android-arm64
           SIZE=$(stat -c %s build/app/outputs/flutter-apk/app-release.apk); echo "apk $SIZE bytes"
           [ "$SIZE" -lt 95000000 ] || { echo "APK over 95 MB: the website copy would be refused by GitHub"; exit 1; }
+      - name: Classes made by reflection survive R8
+        run: |
+          # Build 58 closed at launch: R8 dropped WorkManager's WorkDatabase_Impl constructor (opened by reflection).
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p /tmp/dex && unzip -o -q app/build/app/outputs/flutter-apk/app-release.apk 'classes*.dex' -d /tmp/dex
+          for f in /tmp/dex/classes*.dex; do "$BT/dexdump" "$f"; done > /tmp/dex/dump.txt
+          for c in androidx/work/impl/WorkDatabase_Impl in/rankwise/practice/DeskCheckWorker; do
+            awk -v c="'L$c;'" -v i="'<init>'" 'index($0, "Class descriptor") {f = index($0, c) > 0} f && index($0, "name") && index($0, i) {ok = 1} END {exit !ok}' /tmp/dex/dump.txt \
+              || { echo "$c lost its constructor in the release APK"; exit 1; }
+            echo "$c keeps its constructor"
+          done
 
   mac:
     if: contains(github.event.pull_request.title, '[mac]')
