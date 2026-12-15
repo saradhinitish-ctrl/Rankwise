@@ -22,6 +22,9 @@ class DeskTurn {
   final ValueNotifier<bool> lit = ValueNotifier(false);
   String? _mark;
   String? _newest;
+
+  /// The newest mailbox key already dealt with (for the Android widget's background check).
+  String? get mark => _mark;
   bool _open = false;
   bool _loaded = false;
 
@@ -140,12 +143,16 @@ class DeskSettings {
 /// Keeps the native card in step: on every turn change, Settings change, and once a minute (for the date and the
 /// day's questions). Sends only when something changed.
 class DeskCard {
-  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen, this.onQuit})
+  DeskCard({required this.turn, required this.face, MethodChannel? channel, this.onOpen, this.onQuit, this.payload})
       : _ch = channel ?? const MethodChannel('in.rankwise/desk');
 
   final DeskTurn turn;
   final Future<DeskFace> Function(bool turn) face;
   final VoidCallback? onOpen;
+
+  /// What to send for a face (Android: the drawn card as PNGs, and the state the background check needs). Default:
+  /// the face's fields, drawn natively (Mac).
+  final Future<Map<String, Object?>> Function(DeskFace f)? payload;
 
   /// Quit with the card on closes Rankwise down to just the card: lock the private area first.
   final VoidCallback? onQuit;
@@ -172,7 +179,7 @@ class DeskCard {
       final f = await face(turn.lit.value);
       if (f == _sent) return;
       _sent = f;
-      await _ch.invokeMethod('show', f.toMap());
+      await _ch.invokeMethod('show', payload == null ? f.toMap() : await payload!(f));
     } catch (e) {
       debugPrint('desk card: $e');
     }

@@ -237,6 +237,21 @@ class MailboxWatch {
     }
   }
 
+  /// Flagged bundles from the other person's devices still waiting in this device's mailbox, newer than [after]:
+  /// their keys and server times only (for the Android widget's background check).
+  Future<List<({String key, int t})>> waitingFromThem({String? after}) async {
+    final base = 'p/${record.pid}/m/${record.uid}';
+    final keys = await db.get(base, query: const {'shallow': 'true'});
+    if (keys is! Map) return const [];
+    final newer = [for (final k in keys.keys.cast<String>()) if (after == null || k.compareTo(after) > 0) k]..sort();
+    final out = <({String key, int t})>[];
+    for (final k in newer.length > 20 ? newer.sublist(newer.length - 20) : newer) {
+      final rec = await db.get('$base/$k');
+      if (_pings(rec) && rec is Map && rec['t'] is int) out.add((key: k, t: rec['t'] as int));
+    }
+    return out;
+  }
+
   /// True if this device is still linked. An entry that is gone, or a read the rules now refuse, means it was
   /// unlinked; a network error means nothing.
   Future<bool> checkMember() async {

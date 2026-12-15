@@ -73,4 +73,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // The desk card widget's background check every 15 minutes.
+    implementation("androidx.work:work-runtime:2.10.0")
 }

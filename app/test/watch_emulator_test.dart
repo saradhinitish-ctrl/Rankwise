@@ -154,6 +154,10 @@ void main() {
     await turn4.clear();
     a.thread!.send('fourth');
     await until(() => turn4.lit.value, what: 'green on arrival with a stale record');
+    // The Android widget's background check sees the same waiting lines, and only newer ones past a mark.
+    final waiting = await w4.waitingFromThem();
+    expect(waiting, isNotEmpty);
+    expect(await w4.waitingFromThem(after: waiting.last.key), isEmpty);
     await w4.stop();
     db.close();
     auth.close();

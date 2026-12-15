@@ -132,7 +132,7 @@ class PracticeShellState extends State<PracticeShell> {
 
   Future<void> _loadDeskCard() async {
     final db = widget.repo?.db;
-    if (db == null || !Platform.isMacOS) return;
+    if (db == null || !(Platform.isMacOS || Platform.isAndroid)) return;
     final on = await db.setting(DeskSettings.on) != 'off';
     final exam = DeskSettings.examFrom(await db.setting(DeskSettings.exam));
     if (mounted) setState(() => deskCard = (on, exam));
