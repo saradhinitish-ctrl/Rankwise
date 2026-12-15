@@ -69,6 +69,9 @@ class EntryGate {
   static const counterKey = 'wrongPinCounter';
   static const pinsKey = 'pins';
 
+  /// Told after too many wrong PINs erased this device (the app stops its background watch).
+  Future<void> Function()? onLocalWipe;
+
   /// Completes when a silent wipe triggered by the last attempt has finished (tests await it; the UI does not).
   Future<void> pendingWipe = Future.value();
 
@@ -115,7 +118,7 @@ class EntryGate {
     // A counter at or above the limit can only mean tampering (a bad MAC reads as the limit) or a wipe that was cut short
     // by a crash. Either way: finish the wipe, whatever was typed.
     if (before >= limit) {
-      _startWipe();
+      _startLocalWipe();
       return const EntryOutcome(showsCorrect: false);
     }
     final after = before + 1;
@@ -151,9 +154,18 @@ class EntryGate {
         _startWipe();
         return const EntryOutcome(showsCorrect: true);
       case PinKind.none:
-        if (after >= limit) _startWipe(); // the sixth wrong attempt in a row; result still looks like any wrong answer
+        // The sixth wrong attempt in a row erases this device only (Kira, 15 Dec): the other devices keep the history.
+        // The result still looks like any wrong answer.
+        if (after >= limit) _startLocalWipe();
         return const EntryOutcome(showsCorrect: false);
     }
+  }
+
+  void _startLocalWipe() {
+    pendingWipe = () async {
+      await wipe.runLocal();
+      await onLocalWipe?.call();
+    }();
   }
 
   void _startWipe() {

@@ -85,6 +85,20 @@ class WipeCoordinator {
     }
   }
 
+  /// Too many wrong PINs (Kira, 15 Dec): the same shred on this device only. Nothing is published, so every other
+  /// device keeps the full history; this install's gesture goes dead like after any wipe (17.4). The device can be
+  /// linked again after a reinstall.
+  Future<void> runLocal() async {
+    if (_running) return;
+    _running = true;
+    try {
+      await _shredOnce();
+      log.addAll(['keys', 'data', 'closed', 'local-only']);
+    } finally {
+      _running = false;
+    }
+  }
+
   Future<void> publishPendingIfAny() async {
     final c = await settings.read(pendingKey);
     if (c == null) return;

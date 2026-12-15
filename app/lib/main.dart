@@ -94,6 +94,14 @@ Future<void> main() async {
   final closePrivate = ValueNotifier<int>(0);
   final background = await Background.start(repo: repo, pool: pool, config: config, secure: secure, door: door, closePrivate: closePrivate,
       onRecord: (w) => record = w, health: health);
+  // Too many wrong PINs erased this device only: stop pinging for lines it can no longer read.
+  door.gate.onLocalWipe = () async {
+    record = null;
+    studyForecast.value = null;
+    await repo.db.setSetting('forecast', '');
+    await background.stopWatch();
+    closePrivate.value++;
+  };
 
   Future<bool> checkPhrase(List<String> words) async {
     final mine = record?.rootId;
