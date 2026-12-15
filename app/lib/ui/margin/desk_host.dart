@@ -385,39 +385,43 @@ class _DevicesState extends State<_Devices> {
     final s = widget.session;
     final mine = s.myRootId;
     final t = context.deskType;
-    Widget row(Member m) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(children: [
-            Icon(m.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_mac_rounded, size: 20, color: context.desk.icon),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}', style: t.small),
-                if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
-              ]),
-            ),
-            if (m.uid != s.state?.uid) ...[
-              GestureDetector(
-                key: ValueKey('reset-${m.uid}'),
-                onTap: () async {
-                  await s.resetPin(m);
-                  if (mounted) setState(() => granted.add(m.uid));
-                },
-                child: Text(granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', style: t.script.copyWith(fontSize: 18, color: context.desk.icon)),
-              ),
-              const SizedBox(width: 12),
-            ],
-            if (m.uid != s.state?.uid)
-              GestureDetector(
-                key: ValueKey('unlink-${m.uid}'),
-                onTap: () async {
-                  await s.unlink(m.uid);
-                  if (mounted) setState(() {});
-                },
-                child: Text('Remove and erase', style: t.script.copyWith(fontSize: 18, color: context.desk.rust)),
-              ),
-          ]),
+    Widget action(String key, String label, Color color, Future<void> Function() onTap) => GestureDetector(
+          key: ValueKey(key),
+          onTap: () async {
+            await onTap();
+            if (mounted) setState(() {});
+          },
+          child: Text(label, style: t.script.copyWith(fontSize: 18, color: color)),
         );
+    Widget row(Member m) {
+      final other = m.uid != s.state?.uid;
+      final myOther = other && m.rootId == mine;
+      final isHeld = s.held.contains(m.uid);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(m.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_mac_rounded, size: 20, color: context.desk.icon),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${m.name ?? m.platform ?? 'Device'}${m.uid == s.state?.uid ? '  (this one)' : ''}${isHeld ? '  (on hold)' : ''}', style: t.small),
+              if (m.lastActive != null) Text(_ago(m.lastActive!), style: t.script.copyWith(fontSize: 17)),
+              if (other)
+                Wrap(spacing: 14, runSpacing: 2, children: [
+                  action('reset-${m.uid}', granted.contains(m.uid) ? 'PIN reset allowed' : 'Reset PIN', context.desk.icon, () async {
+                    await s.resetPin(m);
+                    granted.add(m.uid);
+                  }),
+                  // Lost device (kill switch): hold keeps this device's notes shut even to the right PIN until released.
+                  if (myOther)
+                    action('hold-${m.uid}', isHeld ? 'Release hold' : 'Lost? Hold it', context.desk.icon, () => s.hold(m, !isHeld)),
+                  action('unlink-${m.uid}', myOther ? 'Lost? Remove and erase' : 'Remove and erase', context.desk.rust, () => s.unlink(m.uid)),
+                ]),
+            ]),
+          ),
+        ]),
+      );
+    }
     final own = s.members.where((m) => m.rootId == mine).toList();
     final theirs = s.members.where((m) => m.rootId != mine).toList();
     return GestureDetector(

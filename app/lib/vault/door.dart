@@ -81,7 +81,7 @@ class Door {
 
   /// The area opened without a PIN, or null when no PIN has opened it on this device yet (or after a wipe).
   Future<EntryOutcome?> quickOpen() async {
-    if (!keepQuickKey || gate.pins == null) return null;
+    if (!keepQuickKey || gate.pins == null || await gate.held()) return null;
     final k = await secure.read(quickKeyName);
     if (k == null || k.length != 32) return null;
     return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: Uint8List.fromList(k));

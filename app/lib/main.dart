@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'sync/lost_device.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -267,6 +268,28 @@ class Background {
     await AppRemoval.request();
   }
 
+  /// Lost device, erase: another of my devices unlinked this one. Erase the private area here at once, without a PIN,
+  /// and close it if it is open. Only this device's copy goes; Practice and every other device are untouched.
+  Future<void> _unlinked() async {
+    try {
+      await door.eraseLocal();
+      await door.settings.delete(HoldState.key);
+    } catch (_) {
+      return; // tried again on the next check or launch
+    }
+    health.reset();
+    onRecord(null);
+    await stopWatch();
+    closePrivate.value++;
+  }
+
+  /// Lost device, hold: a signed hold from one of my devices closes the private area here and the main PIN stops
+  /// opening it (the Mac quick key too) until a release arrives.
+  Future<void> _held(LostDeviceCheck lost, Object? box) async {
+    final now = await lost.apply(box).catchError((_) => null);
+    if (now != null && now.on) closePrivate.value++;
+  }
+
   /// Android keeps the connection alive in the background only when "Stay connected" is on (default off), because
   /// Android then shows a small notice for it. Otherwise no service runs and nothing is shown but pings.
   bool _stay = false;
@@ -299,8 +322,17 @@ class Background {
     _db?.close();
     final auth = FirebaseAuthClient(cfg)..restore(uid: w.uid, refreshToken: w.refreshToken);
     final db = _db = Rtdb(cfg, auth);
+    final rid = w.rootId;
+    final lost = rid == null
+        ? null
+        : LostDeviceCheck(
+            db: db, pid: w.pid, uid: w.uid, rootId: rid,
+            read: () async => HoldState.decode(await door.settings.read(HoldState.key)),
+            write: (h) => door.settings.write(HoldState.key, h.encode()));
     _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()),
-        onTombstone: () => unawaited(_tombstone()))
+        onTombstone: () => unawaited(_tombstone()),
+        onUnlinked: () => unawaited(_unlinked()),
+        onSignals: lost == null ? null : (box) => unawaited(_held(lost, box)))
       ..start();
   }
 }

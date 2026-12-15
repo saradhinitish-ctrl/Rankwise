@@ -11,6 +11,7 @@ import '../sync/auth.dart';
 import '../sync/firebase_config.dart';
 import '../sync/messenger.dart';
 import '../sync/ops_link.dart';
+import '../sync/lost_device.dart' show sendHold;
 import '../sync/pairing.dart';
 import '../crypto/identity.dart' show DeviceCert;
 import '../sync/rtdb.dart';
@@ -376,8 +377,29 @@ class DeskSession extends ChangeNotifier {
 
   Future<void> unlink(String uid) => _guard(() async {
         await _pairing!.unlink(state!, uid);
+        held.remove(uid);
+        await _file('lost.bin').write(jsonEncode(held.toList()));
         await _refresh();
       });
+
+  /// My devices I put on hold from this one (lost device). Remembered here only.
+  final Set<String> held = {};
+
+  /// Lost device, hold or release (Kira's kill switch): only for my own other devices. Nothing else changes: the
+  /// device stays linked, and no device's history is touched.
+  Future<void> hold(Member m, bool on) => _guard(() async {
+        final s = state!;
+        if (m.uid == s.uid || m.rootId != myRootId) return;
+        await sendHold(_db!, await s.keys(), pid: s.pid, myUid: s.uid, targetUid: m.uid, on: on);
+        on ? held.add(m.uid) : held.remove(m.uid);
+        await _file('lost.bin').write(jsonEncode(held.toList()));
+        notifyListeners();
+      });
+
+  Future<void> _loadHeld() async {
+    final j = await _file('lost.bin').read();
+    if (j != null) held.addAll((jsonDecode(j) as List).cast<String>());
+  }
 
   void _startPolling() {
     _poll?.cancel();
@@ -428,6 +450,7 @@ class DeskSession extends ChangeNotifier {
     final pr = await _signedIn();
     final mine = await pr.rootId(s);
     members = await pr.members(s);
+    await _loadHeld();
     final m = _messenger = Messenger(db: _db!, pid: s.pid, selfUid: s.uid, keys: await s.keys(), store: RecentIdStore(),
         peers: [for (final x in members) if (x.uid != s.uid) x.peer]);
     final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
