@@ -125,6 +125,8 @@ class DeskPalette {
     this.stampWeight = 700,
     this.stampItalic = false,
     this.dateInk,
+    this.dateCaps = false,
+    this.labelFont,
     this.bookVariations = const [],
   });
   final Color board, strip, her, herInk, mine, mineInk, edge, mineEdge, shadow, stampOnHer, stampOnMine, rust, tape, tapeOnDark, dateTape, script, pencil, icon, ink, glow;
@@ -144,6 +146,12 @@ class DeskPalette {
 
   /// The day label's ink in a look (null: the paper desk's own).
   final Color? dateInk;
+
+  /// Day labels in spaced capitals (Blue Hour's clock face).
+  final bool dateCaps;
+
+  /// A face for small labels (day labels, the header's status line); null: the pen face.
+  final String? labelFont;
   final List<FontVariation> bookVariations;
 
   static const day = DeskPalette(
@@ -523,7 +531,7 @@ class _RubberStampState extends State<RubberStamp> {
           builder: (c, s, child) => Transform.scale(scale: s, child: child),
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 220),
-            opacity: widget.inked ? 1 : 0.62,
+            opacity: widget.inked ? 1 : (p.paper ? 0.62 : 0.82),
             child: Transform.rotate(
               angle: p.paper ? -9 * math.pi / 180 : 0,
               child: SizedBox.square(

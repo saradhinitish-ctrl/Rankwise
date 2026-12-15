@@ -97,13 +97,13 @@ class Looks {
     look: 4,
     board: Color(0xFF0A1630),
     strip: Color(0xCC060C1C),
-    her: Color(0x24CDDCFA),
-    herTo: Color(0x17CDDCFA),
+    her: Color(0xD92E5290),
+    herTo: Color(0xD9284A85),
     herInk: Color(0xFFEEF4FF),
     mine: Color(0xFFF7E3C6),
     mineTo: Color(0xFFECC9A0),
     mineInk: Color(0xFF1F2234),
-    rimHer: Color(0x33BED7FF),
+    rimHer: Color(0x24BED7FF),
     rimMine: Color(0x80FFFFFF),
     glowMine: Color(0x40FFB46E),
     hairline: Color(0x59AAC3EB),
@@ -134,6 +134,8 @@ class Looks {
     textSize: 16,
     penFont: 'InstrumentSans',
     penScale: 0.74,
+    labelFont: 'PlexMono',
+    dateCaps: true,
     stampFont: 'PlexMono',
     stampWeight: 400,
     stampSpacing: 0.2,
@@ -187,10 +189,12 @@ class Looks {
     stampFont: 'Jost',
     stampWeight: 500,
     stampSpacing: 1.6,
+    labelFont: 'Jost',
+    dateCaps: true,
     nameFont: 'Jost',
     nameWeight: 500,
-    nameSize: 19,
-    nameSpacing: 2.2,
+    nameSize: 17,
+    nameSpacing: 5,
     night: false,
   );
 
@@ -403,7 +407,7 @@ void paintLook(Canvas canvas, Size size, DeskPalette p, {required Color face, re
 void paintLookBar(Canvas canvas, Size s, DeskPalette p) {
   if (p.look == 5) {
     canvas.drawRect(Rect.fromLTWH(0, -40, s.width, s.height + 40), Paint()..color = p.strip.withValues(alpha: 0.92));
-    const band = 14.0, w = 26.0;
+    const band = 18.0, w = 26.0;
     final rose = Paint()..color = const Color(0xFFE88AA0);
     final cream = Paint()..color = const Color(0xFFFBF2E3);
     canvas.drawRect(Rect.fromLTWH(0, -40, s.width, 40 + band), cream);
@@ -421,8 +425,9 @@ void paintLookBar(Canvas canvas, Size s, DeskPalette p) {
     canvas.drawRect(Rect.fromLTWH(0, s.height - 1, s.width, 1), Paint()..color = (p.hairline ?? p.edge).withValues(alpha: 0.6));
     return;
   }
+  if (p.look == 4) return; // Blue Hour's header sits on the glass itself.
   final rect = Rect.fromLTWH(0, -40, s.width, s.height + 40);
-  final top = p.strip.withValues(alpha: p.look == 4 ? 0.5 : 1);
+  final top = p.strip;
   canvas.drawRect(rect, Paint()
     ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [top, top, top.withValues(alpha: top.a * 0.75), top.withValues(alpha: 0)], const [0, 0.45, 0.8, 1]));
 }
@@ -713,9 +718,9 @@ class SceneLookPainter extends CustomPainter {
     for (var y = -ch / 2; y < s.height + ch; y += ch / 2) {
       final row = ((y + ch / 2) / (ch / 2)).round();
       for (var x = (row.isOdd ? cw / 2 : 0.0); x < s.width + cw; x += cw) {
-        final lit = (1 - (Offset(x, y) - lamp).distance / (reach * 0.62)).clamp(0.0, 1.0);
+        final lit = (1 - (Offset(x, y) - lamp).distance / (reach * 0.85)).clamp(0.0, 1.0);
         if (lit <= 0) continue;
-        pen.color = Color.fromRGBO(201, 163, 90, 0.22 * lit * lit * k);
+        pen.color = Color.fromRGBO(201, 163, 90, 0.42 * lit * k);
         c.save();
         c.translate(x, y);
         c.drawPath(leaf, pen);
@@ -736,7 +741,7 @@ class SceneLookPainter extends CustomPainter {
     }
     c.restore();
     // The lamp's light on the wall.
-    _glow(c, rect, lamp, reach * 0.62, Color.fromRGBO(255, 176, 96, 0.30 * flick * k));
+    _glow(c, rect, lamp, reach * 0.5, Color.fromRGBO(255, 176, 96, 0.26 * flick * k));
     _glow(c, rect, lamp, reach * 0.22, Color.fromRGBO(255, 200, 140, 0.16 * flick * k));
     if (wide) {
       _sconce(c, lamp, flick * k);
@@ -770,8 +775,8 @@ class SceneLookPainter extends CustomPainter {
       }
       final from = Offset(at.dx, up ? top.dy : top.dy + h);
       c.drawPath(pth, Paint()
-        ..shader = ui.Gradient.radial(from, up ? 240 : 300, [Color.fromRGBO(255, 190, 110, 0.30 * k), Color.fromRGBO(255, 160, 80, 0.07 * k), const Color(0x00FF9F50)], const [0, 0.55, 1])
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16));
+        ..shader = ui.Gradient.radial(from, up ? 240 : 300, [Color.fromRGBO(255, 190, 110, 0.40 * k), Color.fromRGBO(255, 160, 80, 0.12 * k), const Color(0x00FF9F50)], const [0, 0.55, 1])
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
     }
     // Halation: film's red bloom around the brightest thing in frame.
     c.drawCircle(at, 110, Paint()
@@ -807,14 +812,17 @@ class SceneLookPainter extends CustomPainter {
     // The room's lamp, reflected in the glass.
     final refl = Offset(s.width * 0.18, s.height * 0.30);
     _glow(c, rect, refl, s.shortestSide * 0.42 * (1 + 0.03 * math.sin(t * 0.4)), const Color(0x33FFBE78));
+    // The last of the sun: a warm haze just above the horizon.
+    final haze = Rect.fromLTWH(0, s.height * (hz - 0.12), s.width, s.height * 0.125);
+    c.drawRect(haze, Paint()..shader = ui.Gradient.linear(haze.topCenter, haze.bottomCenter, const [Color(0x00E8A078), Color(0x33E8A078), Color(0x8CF0B080)], const [0, 0.6, 1]));
     // The skyline.
     final base = s.height * hz;
     final city = Path()..moveTo(0, s.height);
     var x = 0.0;
     var i = 0;
     while (x < s.width) {
-      final bw = 24 + _h(i, 40) * (wide ? 70 : 44);
-      final bh = 6 + _h(i, 41) * (wide ? 70 : 40);
+      final bw = 30 + _h(i, 40) * (wide ? 110 : 60);
+      final bh = 2 + _h(i, 41) * (wide ? 34 : 20);
       city
         ..lineTo(x, base - bh)
         ..lineTo(x + bw, base - bh);
@@ -827,22 +835,22 @@ class SceneLookPainter extends CustomPainter {
     c.drawPath(city, Paint()..color = const Color(0xFF0A1020));
     // Lights: oval because the lens is anamorphic, warm sodium and white, out of focus; a few drift like traffic.
     const cols = [Color(0xFFFFB460), Color(0xFFFFD59A), Color(0xFFFFFFFF), Color(0xFFFF9D4A), Color(0xFFCFE4FF), Color(0xFFFFC879)];
-    final n = wide ? 46 : 22;
-    final scale = wide ? 1.8 : 1.0;
+    final n = wide ? 34 : 18;
+    const scale = 1.0;
     for (var j = 0; j < n; j++) {
       final drift = j % 5 == 0 ? (t * (6 + _h(j, 51) * 10)) % (s.width + 60) - 30 : 0.0;
       final px = (_h(j, 50) * s.width + drift) % (s.width + 40) - 20;
-      final py = base - 26 * scale + _h(j, 52) * 46 * scale;
-      final w = (6 + _h(j, 53) * 16) * scale;
+      final py = base - 22 + _h(j, 52) * 44;
+      final w = (6 + _h(j, 53) * 13) * scale;
       final tw = 0.8 + 0.2 * math.sin(t * (0.5 + _h(j, 54)) + j);
       final col = cols[j % cols.length];
-      final o = (0.25 + _h(j, 55) * 0.45) * tw;
+      final o = (0.35 + _h(j, 55) * 0.4) * tw;
       c.drawOval(Rect.fromCenter(center: Offset(px, py), width: w, height: w * 1.6), Paint()
         ..shader = ui.Gradient.radial(Offset(px, py), w * 0.8, [col.withValues(alpha: o), col.withValues(alpha: o * 0.8), col.withValues(alpha: 0)], const [0, 0.6, 1])
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.5 + _h(j, 56) * 2.5));
     }
     // An anamorphic streak through the brightest light.
-    final fy = base - 22 * scale;
+    final fy = base + 10;
     c.drawRect(Rect.fromLTWH(-20, fy - 1, s.width + 40, 2), Paint()
       ..shader = ui.Gradient.linear(Offset(0, fy), Offset(s.width, fy), const [Color(0x006EAAFF), Color(0x386EAAFF), Color(0x59AAD2FF), Color(0x386EAAFF), Color(0x006EAAFF)], const [0, 0.3, 0.5, 0.7, 1])
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1));
@@ -858,7 +866,6 @@ class SceneLookPainter extends CustomPainter {
     final mx = (s.width * 0.68).roundToDouble();
     c.drawRect(Rect.fromLTWH(mx - 4, 0, 8, s.height), frame);
     c.drawRect(Rect.fromLTWH(0, (s.height * 0.42).roundToDouble() - 3, s.width, 6), frame);
-    if (wide) c.drawRect(Rect.fromLTWH((s.width * 0.3).roundToDouble() - 4, 0, 8, s.height), frame);
   }
 
   // A pastry shop shot square-on in high-key light: soft from above, pastel walls, an arched panel. On a wide window,
@@ -919,11 +926,6 @@ class SceneLookPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = const Color(0x73FFF8F0));
-    if (wide) {
-      final wains = Rect.fromLTWH(room.left, room.bottom - room.height * 0.09, room.width, room.height * 0.09);
-      c.drawRect(wains, Paint()..shader = ui.Gradient.linear(wains.topCenter, wains.bottomCenter, const [Color(0xFFBCD6B0), Color(0xFFA9C99D)]));
-      c.drawRect(Rect.fromLTWH(wains.left, wains.top, wains.width, 4), Paint()..color = const Color(0xFFFBF2E3));
-    }
     // The key: a large soft source overhead.
     c.drawRect(room, Paint()..shader = ui.Gradient.radial(Offset(room.center.dx, room.top), room.height * 0.62, [Color.fromRGBO(255, 250, 244, 0.55 * glowK), const Color(0x00FFFAF4)]));
     c.restore();
@@ -1012,7 +1014,7 @@ class _VeilPainter extends CustomPainter {
     // Vignette: dark looks fall off hard to black, light looks to a warm or rosy edge.
     final edge = switch (p.look) {
       1 => late ? const Color(0xE6000000) : const Color(0xB3000000),
-      4 => const Color(0x99020612),
+      4 => const Color(0x66020612),
       _ => const Color(0x38AA4664),
     };
     canvas.drawRect(rect, Paint()
