@@ -181,13 +181,26 @@ enum Updates {
     guard let feed = info["SUFeedURL"] as? String, feed.hasPrefix("https://"),
           let key = info["SUPublicEDKey"] as? String, !key.isEmpty else { return }
     controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: relaunch, userDriverDelegate: nil)
-    // Sparkle's own timer can't be shorter than an hour. Ask quietly every 10 minutes too, so a new build shows up
-    // soon after it is published (Kira's request); Sparkle shows its usual "new version" window only when there is one.
-    timer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { _ in Updates.controller?.updater.checkForUpdatesInBackground() }
+    // Sparkle's own timer can't be shorter than an hour. Sparkle shows its usual "new version" window only when there is one.
+    // Kira (15 Dec): every 2 minutes, and each time the app is opened or brought to the front, so the "new version"
+    // window comes up by itself within a couple of minutes of a release, without going to Settings.
+    timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in Updates.soon() }
+    active = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in Updates.soon() }
     #endif
   }
 
   static var timer: Timer?
+  static var active: NSObjectProtocol?
+  static var lastAsk = Date.distantPast
+
+  /// A quiet check, at most every 20 s, and never while Sparkle is already busy with one.
+  static func soon() {
+    #if canImport(Sparkle)
+    guard let u = controller?.updater, Date().timeIntervalSince(lastAsk) > 20, !u.sessionInProgress else { return }
+    lastAsk = Date()
+    u.checkForUpdatesInBackground()
+    #endif
+  }
 
   #if canImport(Sparkle)
   /// Installing an update quits and relaunches for real, even while Quit only closes to the desk card.
