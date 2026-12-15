@@ -123,6 +123,25 @@ class Door {
     await FolderAreaData(privateDir).deleteAll();
   }
 
+  /// Adds, changes or removes the decoy PIN from inside the notes. [room] must be the real PIN (checked with one
+  /// stretch); the database key, the salt and any wipe PIN stay as they are. Returns false for a wrong PIN.
+  Future<bool> changeDecoy({required String room, String? decoy, PinEngine? engine}) async {
+    final set = gate.pins;
+    if (set == null) return false;
+    final e = engine ?? PinEngine();
+    final c = await e.check(room, set, deviceKey);
+    if (c.kind != PinKind.main || c.databaseKey == null) return false;
+    if (decoy != null) {
+      PinPolicy.checkFormat(decoy);
+      if (decoy == room) throw PinPolicyException('The decoy PIN must differ from your main PIN.');
+    }
+    final fresh = await e.create(room: room, decoy: decoy, deviceKey: deviceKey, databaseKey: c.databaseKey!, salt: set.salt, nonce: randomBytes(12));
+    final next = PinSet(salt: fresh.salt, roomBlob: fresh.roomBlob, decoyVerifier: fresh.decoyVerifier, wipeVerifier: set.wipeVerifier);
+    await secure.write(EntryGate.pinsKey, next.encode());
+    gate.pins = next;
+    return true;
+  }
+
   /// Saves the PINs chosen on the first-run screen (and later in PIN settings) with a fresh database key.
   /// Pass the current [databaseKey] when changing PINs; a new one is made the first time. The key is only ever
   /// stored sealed under your main PIN.

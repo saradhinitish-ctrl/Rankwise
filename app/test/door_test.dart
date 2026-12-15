@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:rankwise/ui/margin/margin_area.dart';
+import 'package:rankwise/ui/margin/study_desk.dart';
 import 'package:rankwise/ui/theme.dart';
 import 'package:rankwise/vault/door.dart';
 import 'package:rankwise/vault/entry_gate.dart';
@@ -49,7 +50,9 @@ void main() {
     final door = await Door.open(supportDir: dir, secure: secure, engine: fastEngine);
     final key = await door.setPins(room: '246810', decoy: '135799', engine: fastEngine);
     expect((await door.knock('111111')).showsCorrect, isFalse);
-    expect((await door.knock('135799')).showsCorrect, isTrue);
+    final decoy = await door.knock('135799');
+    expect(decoy.showsCorrect, isFalse);
+    expect(decoy.opensRoom && decoy.decoy && decoy.databaseKey == null, isTrue, reason: 'the decoy opens the study notebook, never the notes');
     final open = await door.knock('246810');
     expect(open.opensRoom, isTrue);
     expect(open.newPin, isNull);
@@ -142,6 +145,46 @@ void main() {
       expect(key.every((b) => b == 0), isTrue, reason: 'locked means keys zeroed (7.3)');
     });
 
+    testWidgets('panic switch: Esc Esc drops to Practice and Shift+Z needs the PIN again; the decoy opens the study notebook', (tester) async {
+      await loadGrain(tester);
+      final secure = MemSecure();
+      late Door door;
+      await tester.runAsync(() async {
+        door = await Door.open(supportDir: dir, secure: secure, engine: fastEngine);
+        door.keepQuickKey = true;
+        await door.setPins(room: '246810', engine: fastEngine);
+      });
+      expect(await tester.runAsync(door.quickOpen), isNotNull);
+      var closed = 0;
+      await tester.pumpWidget(app(MarginArea(
+          door: door, outcome: EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: Uint8List.fromList(List.filled(32, 7))), close: () => closed++)));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(closed, 1);
+      expect(await tester.runAsync(door.quickOpen), isNull, reason: 'whoever saw it can\'t just press Shift+Z');
+
+      // A decoy added from inside the notes, with the real PIN to confirm; the key and Shift+Z come back with the PIN.
+      expect(await tester.runAsync(() => door.changeDecoy(room: '111111', decoy: '135799', engine: fastEngine)), isFalse);
+      expect(await tester.runAsync(() => door.changeDecoy(room: '246810', decoy: '135799', engine: fastEngine)), isTrue);
+      final d = (await tester.runAsync(() => door.knock('135799')))!;
+      expect(d.decoy && d.opensRoom && d.databaseKey == null, isTrue);
+      final real = (await tester.runAsync(() => door.knock('246810')))!;
+      expect(real.databaseKey, isNotNull);
+      expect(await tester.runAsync(door.quickOpen), isNotNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(MarginArea(door: door, outcome: d, close: () => closed++,
+          decoyBody: (c, lock) => StudyDesk(onLock: lock, clock: () => DateTime(2026, 12, 15, 18)))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('Doubt notes'), findsOneWidget, reason: 'titled exactly like the real notes');
+      expect(find.textContaining('ILATE'), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-call')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('idle for the auto-lock time closes it', (tester) async {
       await loadGrain(tester);
       var closed = 0;
@@ -176,6 +219,8 @@ class _FastDoor implements Door {
   final Future<Uint8List> Function(String room, String? decoy) fast;
   @override
   Future<Uint8List> setPins({required String room, String? decoy, String? wipe, Uint8List? databaseKey, PinEngine? engine}) => fast(room, decoy);
+  @override
+  Future<void> forgetQuickKey() => inner.forgetQuickKey();
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

@@ -286,7 +286,7 @@ class _FirstPageState extends State<FirstPage> {
                   child: Text('Add a decoy PIN (optional)', style: t.callout.copyWith(decoration: TextDecoration.underline)),
                 )
               else
-                field('Decoy PIN: a different number that opens nothing and only marks the answer correct. Leave empty if unsure.',
+                field('Decoy PIN: a different number that opens a plain study notebook instead of these notes. Leave empty if unsure.',
                     decoy, const ValueKey('decoy-pin')),
               if (error != null) ...[
                 const SizedBox(height: 12),

@@ -255,13 +255,15 @@ void main() {
       expect(await dev.wipe.isClosed, isTrue, reason: '1 interrupted + 5 more = 6');
     });
 
-    test('6. decoy PIN: shown correct, counter neither increases nor resets', () async {
+    test('6. decoy PIN: opens the study notebook exactly like the real PIN (Kira, 15 Dec), with no key; counter neither increases nor resets', () async {
       for (var i = 0; i < 4; i++) {
         await d.gate.submit('111111');
       }
       final o = await d.gate.submit('135790');
-      expect(o.showsCorrect, isTrue);
-      expect(o.opensRoom, isFalse);
+      expect(o.showsCorrect, isFalse, reason: 'the same as the real PIN to whoever watches');
+      expect(o.opensRoom, isTrue);
+      expect(o.decoy, isTrue);
+      expect(o.databaseKey, isNull, reason: 'nothing real behind it');
       final ok = await d.gate.submit('482913');
       expect(ok.previousWrongAttempts, 4, reason: 'decoy did not reset it');
       for (var i = 0; i < 5; i++) {

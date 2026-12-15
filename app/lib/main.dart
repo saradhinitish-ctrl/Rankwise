@@ -179,6 +179,7 @@ Future<void> main() async {
             voiceRecorder: RecordVoiceRecorder.new,
             pickFiles: _pickFiles,
             exportFile: _exportFile,
+            changeDecoy: (room, decoy) => door.changeDecoy(room: room, decoy: decoy),
           );
         },
       ),
