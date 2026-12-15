@@ -40,10 +40,11 @@ void main() {
   setUp(() => RankwiseAppSide.clock = () => t);
   tearDown(() => RankwiseAppSide.clock = DateTime.now);
 
-  Future<void> shiftZ(WidgetTester tester, {Duration held = const Duration(milliseconds: 400)}) async {
+  Future<void> shiftZ(WidgetTester tester, {Duration held = const Duration(milliseconds: 400), bool a = false}) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft, physicalKey: PhysicalKeyboardKey.shiftLeft);
     t = t.add(held);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ, physicalKey: PhysicalKeyboardKey.keyZ);
+    await tester.sendKeyEvent(a ? LogicalKeyboardKey.keyA : LogicalKeyboardKey.keyZ,
+        physicalKey: a ? PhysicalKeyboardKey.keyA : PhysicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, physicalKey: PhysicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
   }
@@ -81,6 +82,52 @@ void main() {
     expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
     await shiftZ(tester);
     expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'and opens again');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  Future<void> shiftA(WidgetTester tester, {Duration held = const Duration(milliseconds: 400)}) =>
+      shiftZ(tester, held: held, a: true);
+
+  testWidgets('from Practice, Shift+A opens the area full screen without a PIN, and Shift+A again closes it (Kira, 15 Dec)', (tester) async {
+    var asked = 0;
+    await mount(tester, quick: () async {
+      asked++;
+      return const EntryOutcome(showsCorrect: false, opensRoom: true);
+    });
+    await shiftA(tester);
+    expect(asked, 1);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
+    await shiftA(tester);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing, reason: 'closed and locked');
+    await shiftA(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600, reason: 'and opens again');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Shift+Z and Shift+A switch between the quarter panel and full screen', (tester) async {
+    await mount(tester, quick: () async => const EntryOutcome(showsCorrect: false, opensRoom: true));
+    await shiftZ(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400);
+    await shiftA(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600, reason: 'panel → full');
+    await shiftZ(tester);
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 400, reason: 'full → panel');
+    await shiftZ(tester);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('before a PIN has ever opened it on this device, or after a panic drop, Shift+A does nothing', (tester) async {
+    await mount(tester, quick: () async => null);
+    await shiftA(tester);
+    expect(find.byKey(const ValueKey('area'), skipOffstage: false), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('typing a capital A does not open or close it', (tester) async {
+    await mount(tester, opened: const EntryOutcome(showsCorrect: false, opensRoom: true));
+    await shiftA(tester, held: const Duration(milliseconds: 40));
+    expect(tester.getSize(find.byKey(const ValueKey('area'))).width, 1600);
     debugDefaultTargetPlatformOverride = null;
   });
 

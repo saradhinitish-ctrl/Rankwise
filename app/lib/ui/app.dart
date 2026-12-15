@@ -81,8 +81,9 @@ class _RankwiseAppState extends State<RankwiseApp> {
   /// Two ways in on a desk (Kira's request). The PIN opens the area full screen, as always. Shift+Z opens the same
   /// area as a panel a quarter of the window wide on the left, with Practice usable beside it, without a PIN once a
   /// PIN has opened it on this device ([RankwiseApp.quickOpen]); Shift+Z again closes it (a normal lock). Shift+Z on
-  /// an area opened full screen moves it into the panel. Shift has to be held for [shiftHold] before Z, so typing a
-  /// capital Z never counts. It only acts while the area is open,
+  /// an area opened full screen moves it into the panel. Shift+A (Kira, 15 Dec) is the same for full screen: it opens
+  /// the area full screen the same way, moves the panel to full screen, and Shift+A again closes it. Shift has to be
+  /// held for [shiftHold] before Z or A, so typing a capital Z or A never counts. It only acts while the area is open,
   /// so it is never a way in: closing, quick hide and auto-lock work exactly as before, and the next opening is
   /// full size again.
   bool side = false;
@@ -129,23 +130,25 @@ class _RankwiseAppState extends State<RankwiseApp> {
     if (e is! KeyDownEvent || !_desk || widget.privateBuilder == null) return false;
     final k = HardwareKeyboard.instance;
     final at = _shiftAt;
-    if (e.physicalKey == PhysicalKeyboardKey.keyZ && at != null && k.isShiftPressed &&
+    final z = e.physicalKey == PhysicalKeyboardKey.keyZ, a = e.physicalKey == PhysicalKeyboardKey.keyA;
+    if ((z || a) && at != null && k.isShiftPressed &&
         RankwiseAppSide.clock().difference(at) >= RankwiseAppSide.shiftHold && !k.isMetaPressed && !k.isControlPressed && !k.isAltPressed) {
+      final wantSide = z; // Shift+Z: quarter panel. Shift+A: full screen.
       if (opened == null) {
-        unawaited(_quick());
-      } else if (!side) {
-        setState(() => side = true); // full → panel
+        unawaited(_quick(side: wantSide));
+      } else if (side != wantSide) {
+        setState(() => side = wantSide); // full ⇄ panel
       } else {
-        _close(); // panel → closed and locked
+        _close(); // the same keys again → closed and locked
       }
-      return true; // the "Z" is not typed
+      return true; // the letter is not typed
     }
     return false;
   }
 
   bool _opening = false;
 
-  Future<void> _quick() async {
+  Future<void> _quick({required bool side}) async {
     final q = widget.quickOpen;
     if (q == null || _opening) return;
     _opening = true;
@@ -155,7 +158,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
         FocusManager.instance.primaryFocus?.unfocus(); // a half-typed answer in Practice keeps its text, not the keys
         setState(() {
           opened = o;
-          side = true;
+          this.side = side;
         });
       }
     } finally {
