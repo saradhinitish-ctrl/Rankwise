@@ -352,6 +352,16 @@ class Thread extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sends an op that isn't a line's through the same ordered, retried outbox (study pulse, highlights, letters…).
+  void queueOp(Map<String, Object?> op) {
+    _queue(op);
+    unawaited(save());
+  }
+
+  /// Ops this thread doesn't know, after the duplicate check: from the other person ([own] false) or from one of my
+  /// other devices ([own] true). Set by the session, which fans them out to the stores that own them.
+  void Function(Map<String, Object?> op, {required bool own})? onExtraOp;
+
   void _queue(Map<String, Object?> op, [String? lineId]) {
     op['u'] = _newId();
     _outbox.add(_Out(op, lineId));
@@ -738,6 +748,8 @@ class Thread extends ChangeNotifier {
             }
             changed = true;
           }
+        default:
+          onExtraOp?.call(op, own: false);
       }
     }
     if (delivered.isNotEmpty) _queue({'o': 'k', 's': LineState.delivered.index, 'ids': delivered});
@@ -829,6 +841,8 @@ class Thread extends ChangeNotifier {
               changed = true;
             }
           }
+        default:
+          onExtraOp?.call(op, own: true);
       }
     }
     if (changed) {

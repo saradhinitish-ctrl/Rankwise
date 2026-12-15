@@ -9,6 +9,7 @@ import '../../design/tokens.g.dart';
 import '../../vault/door.dart';
 import '../../vault/entry_gate.dart';
 import '../../vault/pin_set.dart';
+import '../drop_watch.dart';
 import '../theme.dart';
 import '../widgets/card.dart';
 import '../widgets/illustrations.dart';
@@ -20,7 +21,8 @@ const idleLock = Duration(minutes: 2);
 
 /// The private area shown over Practice. Locks (drops keys and closes) on quick hide, idle, or leaving the app (7.3, 7.4).
 class MarginArea extends StatefulWidget {
-  const MarginArea({super.key, required this.door, required this.outcome, required this.close, this.idle = idleLock, this.body, this.checkPhrase});
+  const MarginArea({super.key, required this.door, required this.outcome, required this.close, this.idle = idleLock, this.body, this.checkPhrase,
+      this.decoyBody, this.dropWatch});
   final Door door;
   final EntryOutcome outcome;
   final VoidCallback close;
@@ -32,6 +34,12 @@ class MarginArea extends StatefulWidget {
 
   /// True when the words are this device's person root (17A.3). Null when nothing can be checked.
   final Future<bool> Function(List<String> words)? checkPhrase;
+
+  /// What the decoy PIN opens (Kira, 15 Dec): a believable study notebook, with no key and no connection.
+  final Widget Function(BuildContext context, VoidCallback lock)? decoyBody;
+
+  /// Replaceable in tests: the shake, volume and shared-screen watch.
+  final DropWatch Function(VoidCallback onDrop)? dropWatch;
 
   @override
   State<MarginArea> createState() => MarginAreaState();
@@ -55,7 +63,16 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
     resetting = widget.outcome.reset;
     _life = AppLifecycleListener(onHide: lock, onPause: lock, onInactive: _maybeLockOnBlur);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _drop = (widget.dropWatch ?? (f) => DropWatch(onDrop: f))(drop)..start();
     _touch();
+  }
+
+  late final DropWatch _drop;
+
+  /// The panic switch (Kira, 15 Dec): the notes go at once, like quick hide, and Shift+Z needs the PIN again.
+  void drop() {
+    lock();
+    unawaited(widget.door.forgetQuickKey().catchError((_) {}));
   }
 
   void _maybeLockOnBlur() {
@@ -84,14 +101,14 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
     if (e.logicalKey == LogicalKeyboardKey.escape) {
       final now = DateTime.now();
       if (_lastEsc != null && now.difference(_lastEsc!) <= const Duration(milliseconds: 400)) {
-        lock();
+        drop();
         return true;
       }
       _lastEsc = now;
       return false;
     }
     if (e.logicalKey == LogicalKeyboardKey.period && HardwareKeyboard.instance.isMetaPressed) {
-      lock();
+      drop();
       return true;
     }
     return false;
@@ -100,6 +117,7 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
   @override
   void dispose() {
     _idle?.cancel();
+    _drop.stop();
     _life.dispose();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
@@ -109,7 +127,9 @@ class MarginAreaState extends State<MarginArea> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final rw = context.rw;
     Widget child;
-    if (resetting && newPin != null && key == null) {
+    if (widget.outcome.decoy) {
+      child = widget.decoyBody?.call(context, lock) ?? _Unlocked(previousWrong: 0, onLock: lock);
+    } else if (resetting && newPin != null && key == null) {
       child = ResetPage(
         pin: newPin!,
         check: widget.checkPhrase ?? (_) async => false,
