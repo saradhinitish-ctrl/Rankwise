@@ -176,20 +176,19 @@ class MailboxWatch {
       final keys = await db.get(base, query: const {'shallow': 'true'});
       if (keys is! Map) return;
       final fresh = <String>[];
+      final got = <String, Object?>{};
       for (final k in keys.keys.cast<String>().toList()..sort()) {
         if (_seen.contains(k)) continue;
         final rec = await db.get('$base/$k');
         if (rec == null || !_seen.add(k)) continue;
         if (_pings(rec)) {
           fresh.add(k);
+          got[k] = rec;
         } else if (rec is Map && rec['g'] == true) {
           _quiet[k] = rec;
         }
       }
-      if (fresh.isNotEmpty) {
-        onArrival(_now());
-        onFresh?.call(fresh);
-      }
+      _announce(fresh, got);
     } catch (_) {
       // Offline or signed out for a moment: the next look, or the stream, catches up.
     } finally {
@@ -225,16 +224,15 @@ class MailboxWatch {
       if (theirs.isEmpty && own.isEmpty) return;
       record = record.copyWith(theirDevices: {...record.theirDevices, ...theirs}, ownUids: {...record.ownUids, ...own});
       final fresh = <String>[];
+      final got = <String, Object?>{};
       for (final e in _quiet.entries.toList()) {
         if (_pings(e.value)) {
           fresh.add(e.key);
+          got[e.key] = e.value;
           _quiet.remove(e.key);
         }
       }
-      if (fresh.isNotEmpty) {
-        onArrival(_now());
-        onFresh?.call(fresh);
-      }
+      _announce(fresh, got);
     } catch (_) {
       // Offline: the next change or restart tries again.
     }
@@ -287,12 +285,14 @@ class MailboxWatch {
 
   void _mailbox(dynamic tree) {
     final fresh = <String>[];
+    final got = <String, Object?>{};
     if (tree is Map) {
       for (final e in tree.entries) {
         final k = e.key as String;
         if (!_seen.add(k)) continue;
         if (_pings(e.value)) {
           fresh.add(k);
+          got[k] = e.value;
         } else if (e.value is Map && (e.value as Map)['g'] == true) {
           _quiet[k] = e.value;
         }
@@ -304,15 +304,55 @@ class MailboxWatch {
       _quiet.clear();
     }
     // A launch with lines already waiting announces them once, like a burst.
-    if (fresh.isNotEmpty) {
-      onArrival(_now());
-      onFresh?.call(fresh);
-    }
+    _announce(fresh, got);
     _first = false;
     onMailbox?.call();
   }
 
   bool get started => !_first;
+
+  /// How long a heartbeat from one of my other devices counts as "in the notes right now". The open notes write
+  /// one every 25 s (PresenceBeat), so a device that sleeps, locks or quits drops out within this.
+  static const activeWindow = Duration(seconds: 60);
+
+  /// New lines: the desk card hears at once; the ping only if none of my other devices has the notes in front of
+  /// me right now (Kira, 15 Dec: no phone pings while chatting on the Mac).
+  void _announce(List<String> fresh, Map<String, Object?> got) {
+    if (fresh.isEmpty) return;
+    onFresh?.call(fresh);
+    var newest = 0;
+    for (final r in got.values) {
+      final t = r is Map ? r['t'] : null;
+      if (t is int && t > newest) newest = t;
+    }
+    if (record.ownUids.isEmpty || newest == 0) {
+      onArrival(_now());
+      return;
+    }
+    final at = _now();
+    unawaited(activeElsewhere(newest).then((busy) {
+      if (!busy) onArrival(at);
+    }));
+  }
+
+  /// True if one of my other devices had the notes open with its window active (presence 2 or 3) at server time
+  /// [serverMs], by its heartbeat at `p/{pid}/o/{uid}`. Any doubt (offline, no node, an old beat) is false, so a
+  /// ping is never swallowed when nobody is reading.
+  Future<bool> activeElsewhere(int serverMs) async {
+    try {
+      final all = await db.get('p/${record.pid}/o');
+      if (all is! Map) return false;
+      for (final e in all.entries) {
+        if (e.key == record.uid || !record.ownUids.contains(e.key)) continue;
+        final v = e.value;
+        if (v is! Map || v['s'] is! int || v['t'] is! int) continue;
+        if ((v['s'] as int) >= 2 && (v['t'] as int) >= serverMs - activeWindow.inMilliseconds) return true;
+      }
+    } catch (_) {
+      // Can't tell: ping.
+    }
+    return false;
+  }
 
   bool _pings(dynamic rec) {
     if (rec is! Map || rec['g'] != true) return false;

@@ -59,6 +59,8 @@ void main() {
     await b.refreshMembers();
     await b.setPingSettings(cue: "Kirchhoff's laws");
     await until(() => b.watch != null, what: 'b watch record');
+    // b2 has its notes open but in the background (so it doesn't count as reading right now; see the end of the test).
+    b2.foreground(false);
 
     // b's first Mac pings by default; b's watch record knows a's devices and b2's uid, and holds no conversation key.
     final rec = WatchRecord.decode(await stores['b']!.read(WatchRecord.storeKey))!;
@@ -159,6 +161,43 @@ void main() {
     expect(waiting, isNotEmpty);
     expect(await w4.waitingFromThem(after: waiting.last.key), isEmpty);
     await w4.stop();
+
+    // Kira, 15 Dec: while I'm writing in the notes on one device, my other devices don't ping. b2 brings its notes
+    // to the front: the Mac's watch still turns the card green but stays silent; b2 steps away and pings come back.
+    final pid = rec.pid, b2uid = b2.state!.uid;
+    Future<Map?> beat() async => await db.get('p/$pid/o/$b2uid') as Map?;
+    final arrivals5 = <DateTime>[];
+    final fresh5 = <String>[];
+    final w5 = MailboxWatch(db: db, record: rec.copyWith(ownUids: {b2uid}), onArrival: arrivals5.add, onFresh: fresh5.addAll, onReadElsewhere: () {})
+      ..start();
+    await until(() => w5.started, what: 'w5 connected');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    arrivals5.clear();
+    fresh5.clear();
+    b2.foreground(true);
+    final end = DateTime.now().add(const Duration(seconds: 20));
+    while ((await beat())?['s'] != 2) {
+      if (DateTime.now().isAfter(end)) fail('b2 never reported its notes in front');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    a.thread!.send('while you read on the phone');
+    await until(() => fresh5.isNotEmpty, what: 'the card hears the line');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(arrivals5, isEmpty, reason: 'notes in front on my phone: the Mac stays silent');
+    // A heartbeat older than the window never holds a ping back.
+    final t = (await beat())!['t'] as int;
+    expect(await w5.activeElsewhere(t), isTrue);
+    expect(await w5.activeElsewhere(t + MailboxWatch.activeWindow.inMilliseconds + 1000), isFalse);
+    // b2's notes go to the background (or lock): the next line pings again.
+    b2.foreground(false);
+    final end2 = DateTime.now().add(const Duration(seconds: 20));
+    while ((await beat())?['s'] != 1) {
+      if (DateTime.now().isAfter(end2)) fail('b2 never reported stepping away');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    a.thread!.send('and now you are away');
+    await until(() => arrivals5.isNotEmpty, what: 'a ping once nobody is reading');
+    await w5.stop();
     db.close();
     auth.close();
     a.dispose();
