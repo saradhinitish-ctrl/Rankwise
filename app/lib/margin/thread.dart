@@ -151,6 +151,10 @@ class Thread extends ChangeNotifier {
   final List<_Out> _outbox = [];
   final Set<String> _seenOps = {};
   final Set<String> _hidden = {};
+
+  /// Lines deleted for everyone: erased outright, with no placeholder. Their ids are kept (and nothing else) so a
+  /// copy arriving late, or in another device's history, never brings one back.
+  final Set<String> _erased = {};
   final Set<String> _readQueue = {};
   int _attempt = 0, _seq = 0;
   bool _flying = false, _kick = false, _dead = false;
@@ -241,13 +245,19 @@ class Thread extends ChangeNotifier {
     _lines.clear();
     _byId.clear();
     for (final l in (j['l'] as List).cast<Map<String, dynamic>>()) {
-      _add(Line.fromJson(l));
+      final line = Line.fromJson(l);
+      if (line.gone) {
+        _erased.add(line.id); // a placeholder kept by an older version goes now
+        continue;
+      }
+      _add(line);
     }
     _outbox
       ..clear()
       ..addAll([for (final o in (j['o'] as List).cast<Map<String, dynamic>>()) _Out((o['op'] as Map).cast<String, Object?>(), o['l'] as String?)]);
     _seenOps.addAll((j['seen'] as List).cast<String>());
     _hidden.addAll((j['h'] as List).cast<String>());
+    _erased.addAll(((j['er'] as List?) ?? const []).cast<String>());
     draft = (j['d'] as String?) ?? '';
     readUpTo = j['ru'] as String?;
     readReceipts = (j['rr'] as bool?) ?? true;
@@ -269,6 +279,7 @@ class Thread extends ChangeNotifier {
         'o': [for (final o in _outbox) {'op': o.op, 'l': o.lineId}],
         'seen': _seenOps.toList(),
         'h': _hidden.toList(),
+        'er': _erased.toList(),
         'd': draft,
         'ru': readUpTo,
         'rr': readReceipts,
@@ -290,6 +301,7 @@ class Thread extends ChangeNotifier {
   // ---------------------------------------------------------------- sending
 
   void _add(Line l) {
+    if (_erased.contains(l.id)) return;
     _byId[l.id] = l;
     // Insert in time order; arrivals out of order still land in the right place.
     var i = _lines.length;
@@ -562,7 +574,7 @@ class Thread extends ChangeNotifier {
   }
 
   bool canEdit(Line l) => !l.isNote && l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.editWindow;
-  bool canUnsend(Line l) => !l.isNote && l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.unsendWindow;
+  bool canUnsend(Line l) => !l.isNote && l.mine && !l.gone && !l.staged;
 
   /// The last line I sent that can still be edited (↑ in an empty composer, 11.14).
   Line? lastEditable() {
@@ -601,20 +613,53 @@ class Thread extends ChangeNotifier {
     _gone(l);
     _queue({'o': 'd', 'id': id});
     notifyListeners();
+    unawaited(save());
     return true;
   }
 
   /// Delete for everyone: the caller drops the line's media from this device and the relay (11.14).
   void Function(Line l)? onGone;
 
+  /// Deleted for everyone: the line is erased on this device with no trace, as are its media, its pin, its star and
+  /// its scheduled copy. Quotes of it lose their quote.
   void _gone(Line l) {
     if (l.att.isNotEmpty) onGone?.call(l);
     l
       ..gone = true
       ..text = ''
+      ..att = const []
+      ..preview = null
       ..myReaction = null
       ..theirReaction = null;
+    _erased.add(l.id);
+    final i = _lines.indexOf(l);
+    _lines.remove(l);
+    _byId.remove(l.id);
+    _pinAt.remove(l.id);
+    _hidden.remove(l.id);
+    _readQueue.remove(l.id);
+    if (reactionNotice == l.id) reactionNotice = null;
+    if (readUpTo == l.id) {
+      // The read cursor steps back to the line before it, so nothing reads as unread.
+      String? prev;
+      for (var k = i - 1; k >= 0; k--) {
+        if (!_lines[k].mine) {
+          prev = _lines[k].id;
+          break;
+        }
+      }
+      readUpTo = prev ?? (i > 0 && i - 1 < _lines.length ? _lines[i - 1].id : null);
+    }
   }
+
+  /// Whether [id] was deleted for everyone (its quote shows nothing).
+  bool wasErased(String id) => _erased.contains(id);
+
+  /// Ops this thread doesn't know (shared desk, keepsakes): queued with the same order, retry and dedupe as lines.
+  void queueOp(Map<String, Object?> op) => _queue(op);
+
+  /// Called for ops this thread doesn't know, from the other person ([own] false) or my other devices.
+  void Function(Map<String, Object?> op, {required bool own})? onExtraOp;
 
   /// One reaction per person; the same emoji again removes it (11.11).
   void react(String id, String emoji) {
@@ -693,6 +738,8 @@ class Thread extends ChangeNotifier {
           if (l != null && !l.mine) {
             _gone(l);
             changed = true;
+          } else if (l == null && id != null && _erased.add(id)) {
+            changed = true; // the delete overtook the line: it will never show
           }
         case 'r':
           final l = _byId[id];
@@ -738,6 +785,8 @@ class Thread extends ChangeNotifier {
             }
             changed = true;
           }
+        default:
+          onExtraOp?.call(op, own: false);
       }
     }
     if (delivered.isNotEmpty) _queue({'o': 'k', 's': LineState.delivered.index, 'ids': delivered});
@@ -778,6 +827,8 @@ class Thread extends ChangeNotifier {
           final l = _byId[id];
           if (l != null && l.mine) {
             _gone(l);
+            changed = true;
+          } else if (l == null && id != null && _erased.add(id)) {
             changed = true;
           }
         case 'r':
@@ -829,6 +880,8 @@ class Thread extends ChangeNotifier {
               changed = true;
             }
           }
+        default:
+          onExtraOp?.call(op, own: true);
       }
     }
     if (changed) {
@@ -842,9 +895,22 @@ class Thread extends ChangeNotifier {
   void mergeSnapshot(String json, {bool flip = false}) {
     final j = jsonDecode(json) as Map<String, dynamic>;
     var changed = false;
+    for (final id in ((j['er'] as List?) ?? const []).cast<String>()) {
+      final had = _byId[id];
+      if (had != null) {
+        _gone(had);
+        changed = true;
+      } else {
+        _erased.add(id);
+      }
+    }
     for (final l in (j['l'] as List).cast<Map<String, dynamic>>()) {
       final line = flip ? _flipped(Line.fromJson(l)) : Line.fromJson(l);
-      if (_byId.containsKey(line.id) || (flip && line.isNote)) continue;
+      if (line.gone) {
+        _erased.add(line.id);
+        continue;
+      }
+      if (_byId.containsKey(line.id) || _erased.contains(line.id) || (flip && line.isNote)) continue;
       _add(line);
       changed = true;
     }
@@ -873,6 +939,7 @@ class Thread extends ChangeNotifier {
   /// The history part of [snapshot], without this device's outbox, draft or hidden lines.
   String history() => jsonEncode({
         'l': [for (final l in _lines) if (!l.staged) l.toJson()],
+        'er': _erased.toList(),
         'seen': _seenOps.toList(),
         'ru': readUpTo,
       });

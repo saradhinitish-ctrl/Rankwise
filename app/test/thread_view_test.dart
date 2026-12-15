@@ -150,7 +150,7 @@ void main() {
     await finish(tester, d);
   });
 
-  testWidgets('delete for me has a 5 s undo; delete for everyone leaves the placeholder on both sides', (tester) async {
+  testWidgets('delete for me has a 5 s undo; delete for everyone folds the note away and leaves no trace on either side', (tester) async {
     final d = Duo();
     d.me.send('keep me');
     d.me.send('remove me');
@@ -168,9 +168,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const ValueKey('menu-delete-all')));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(find.textContaining('remove me', findRichText: true), findsOneWidget, reason: 'still folding away');
+    await tester.pump(ThreadViewState.eraseTime);
     await tester.pump();
-    expect(find.text(W.gone), findsOneWidget);
-    expect(d.them.lines.last.gone, isTrue);
+    expect(find.textContaining('remove me', findRichText: true), findsNothing);
+    expect(find.text(W.gone), findsNothing);
+    expect(d.them.lines.map((l) => l.text), ['keep me']);
+    expect(d.me.lines.map((l) => l.text), ['keep me']);
     await finish(tester, d);
   });
 

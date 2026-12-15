@@ -413,6 +413,23 @@ class ThreadViewState extends State<ThreadView> {
     });
   }
 
+  /// Lines being erased for everyone: the note folds away, then it is gone on every device with no trace.
+  final Set<String> _erasing = {};
+  static const eraseTime = Duration(milliseconds: 340);
+
+  void eraseForAll(Line l) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      menuFor = null;
+      _erasing.add(l.id);
+    });
+    Timer(eraseTime, () {
+      _erasing.remove(l.id);
+      t.unsend(l.id);
+      if (mounted) setState(() {});
+    });
+  }
+
   void undoDelete() {
     final u = undo;
     if (u == null) return;
@@ -799,7 +816,10 @@ class ThreadViewState extends State<ThreadView> {
     return Padding(
       key: ValueKey('row-${l.id}'),
       padding: EdgeInsets.only(top: starts ? 16 : 6),
-      child: _Arrive(
+      child: _Erase(
+        on: _erasing.contains(l.id),
+        mine: l.mine,
+        child: _Arrive(
         fresh: fresh,
         mine: l.mine,
         fromPencil: _fromPencil.remove(l.id),
@@ -812,7 +832,7 @@ class ThreadViewState extends State<ThreadView> {
             pos: pos,
             quoted: quoted,
             otherName: widget.name,
-            hasQuote: l.replyTo != null,
+            hasQuote: l.replyTo != null && !t.wasErased(l.replyTo!),
             newestMine: l.id == _newestMineId,
             highlight: highlightId == l.id,
             query: hlQuery,
@@ -843,10 +863,7 @@ class ThreadViewState extends State<ThreadView> {
                     },
                     onEdit: () => startEdit(l),
                     onDeleteForMe: () => deleteForMe(l),
-                    onUnsend: () {
-                      t.unsend(l.id);
-                      setState(() => menuFor = null);
-                    },
+                    onUnsend: () => eraseForAll(l),
                     pinned: t.isPinned(l.id),
                     onPin: () {
                       HapticFeedback.selectionClick();
@@ -874,6 +891,7 @@ class ThreadViewState extends State<ThreadView> {
                 : null,
           ),
         ),
+      ),
       ),
     );
   }
@@ -1185,6 +1203,37 @@ class _IconTap extends StatelessWidget {
 /// A note that arrived while the view is open is laid on the page (5.8): hers drops from a little above, turned a
 /// few degrees more, and settles on `receive`; mine slides up out of the slip on `send` and settles to its tilt.
 /// Under Reduce Motion both only fade.
+/// Delete for everyone (5.8): the note folds up and fades as it lifts away, and the rows below close the gap.
+class _Erase extends StatelessWidget {
+  const _Erase({required this.on, required this.mine, required this.child});
+  final bool on, mine;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: ThreadViewState.eraseTime,
+      curve: Curves.easeInCubic,
+      child: child,
+      builder: (c, v, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1 - v,
+          child: Opacity(
+            opacity: (1 - v * 1.4).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset((mine ? 1 : -1) * 18 * v, -10 * v),
+              child: Transform.rotate(angle: (mine ? 1 : -1) * 0.08 * v, child: Transform.scale(scale: 1 - 0.18 * v, child: child)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Arrive extends StatefulWidget {
   const _Arrive({required this.fresh, required this.mine, required this.child, this.fromPencil = false});
   final bool fresh, mine, fromPencil;
