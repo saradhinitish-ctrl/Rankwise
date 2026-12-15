@@ -651,10 +651,15 @@ class ThreadViewState extends State<ThreadView> {
         },
         child: Focus(
           autofocus: true,
-          child: Stack(
+          child: LayoutBuilder(builder: (context, box) {
+          // A wide window stages the notes inside the look's set (a doorway, a window, a centred stage).
+          final stage = context.desk.paper ? EdgeInsets.zero : Looks.stage(context.desk.look, box.biggest);
+          return Stack(
             children: [
               const Positioned.fill(child: DeskBoard()),
-              Column(
+              Padding(
+                padding: stage,
+                child: Column(
                 children: [
                   const SizedBox(height: 72),
                   Expanded(
@@ -722,11 +727,13 @@ class ThreadViewState extends State<ThreadView> {
                   Listener(onPointerMove: _holdMove, onPointerUp: _holdEnd, onPointerCancel: _holdEnd, child: _composer(context)),
                 ],
               ),
-              Positioned(left: 0, right: 0, top: 0, child: _header(context)),
+              ),
+              Positioned(left: stage.left, right: stage.right, top: 0, child: _header(context)),
               // The look's lens: grain, vignette and the scene fading up on opening. Nothing on the paper desk.
               const Positioned.fill(child: LookVeil()),
             ],
-          ),
+          );
+          }),
         ),
       ),
     );
@@ -786,7 +793,9 @@ class ThreadViewState extends State<ThreadView> {
               _IconTap(icon: Icons.close_rounded, label: 'Close search', onTap: cancelBars),
             ],
           )
-        : Row(
+        : p.look == 5
+            ? _parlourHeader(context, sub, typing)
+            : Row(
             children: [
               Polaroid(initial: initial),
               const SizedBox(width: 14),
@@ -801,7 +810,7 @@ class ThreadViewState extends State<ThreadView> {
                       duration: const Duration(milliseconds: 220),
                       transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
                       layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, ?cur]),
-                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: type.penAt(20), color: typing ? p.pencil : p.script)),
+                      child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontFamily: p.labelFont, fontSize: p.labelFont != null ? 11 : type.penAt(20), color: typing ? p.pencil : p.script)),
                     ),
                   ],
                 ),
@@ -834,6 +843,44 @@ class ThreadViewState extends State<ThreadView> {
 
   /// True after the first frame: things that appear later settle in; what is there when the chat opens just shows.
   bool _settled = false;
+
+  /// Sugar Parlour's header, shot square-on: the title centred in spaced capitals under the awning, the chooser and
+  /// search on the left, everything else on the right.
+  Widget _parlourHeader(BuildContext context, String sub, bool typing) {
+    final p = context.desk;
+    final type = context.deskType;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        children: [
+          _IconTap(key: const ValueKey('looks'), icon: Icons.auto_awesome_outlined, label: 'Looks', onTap: () => showLooks(context)),
+          _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(widget.name.toUpperCase(), style: type.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                const SizedBox(height: 3),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
+                  child: Text(sub, key: ValueKey(sub), style: type.script.copyWith(fontSize: type.penAt(17), color: typing ? p.pencil : p.script)),
+                ),
+              ],
+            ),
+          ),
+          ?widget.headerExtras,
+          if (widget.onCall != null) ...[
+            _IconTap(key: const ValueKey('voice-call'), icon: Icons.headphones_outlined, label: 'Voice session', onTap: () => widget.onCall!(false)),
+            _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
+          ],
+          if (widget.onDesk != null) _IconTap(key: const ValueKey('desk'), icon: Icons.auto_stories_outlined, label: 'Desk', onTap: widget.onDesk),
+          if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
+          _IconTap(key: const ValueKey('lock'), icon: Icons.lock_outline_rounded, label: 'Lock', onTap: widget.onLock),
+        ],
+      ),
+    );
+  }
 
   Widget _row(BuildContext context, List<Line> ls, int i) {
     final l = ls[i];
@@ -2634,7 +2681,9 @@ class _DateTape extends StatelessWidget {
           color: p.dateTape,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 3, 18, 1),
-            child: Text(label, style: type.script.copyWith(fontSize: type.penAt(21), color: p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33))),
+            child: Text(p.dateCaps ? label.toUpperCase() : label,
+                style: type.script.copyWith(
+                    fontFamily: p.labelFont, fontStyle: p.labelFont != null ? FontStyle.normal : null, fontSize: p.labelFont != null ? 10.5 : type.penAt(21), letterSpacing: p.dateCaps ? 2 : null, color: p.dateInk ?? (p.night ? const Color(0xFFE8DCC4) : const Color(0xFF5E4A33)))),
           ),
         ),
       ),
