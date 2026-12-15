@@ -18,6 +18,7 @@ import 'call_view.dart';
 import 'desk_art.dart';
 import 'beacon_strip.dart';
 import 'thread_view.dart';
+import 'keepsakes_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
@@ -46,21 +47,33 @@ class _DeskHostState extends State<DeskHost> {
   void initState() {
     super.initState();
     s.addListener(_changed);
+    WidgetsBinding.instance.addObserver(_life);
   }
 
   @override
   void dispose() {
     s.removeListener(_changed);
+    WidgetsBinding.instance.removeObserver(_life);
+    _box.dispose();
     super.dispose();
   }
 
   void _changed() => setState(() {});
 
+  /// The keepsakes box over the notes.
+  final _box = ValueNotifier(false);
+
+  /// The lamp on their side: in the notes (window active) or open in the background.
+  late final _life = _Life((on) => s.foreground(on));
+
   @override
   Widget build(BuildContext context) {
     if (s.step == DeskStep.ready && s.thread != null) {
+      final ks = s.keepsakes;
       final view = ThreadView(
         thread: s.thread!,
+        headerExtras: ks == null ? null : KeepsakeCues(keepsakes: ks, presence: s.presence?.theirs, onOpen: () => _box.value = true),
+        lineActions: ks == null ? null : (l) => keepsakeActions(ks, l),
         // Never a person's name (Kira): the notes are titled like a study notebook.
         name: widget.name.isNotEmpty ? widget.name : DeskHost.title,
         onLock: widget.onLock,
@@ -70,7 +83,8 @@ class _DeskHostState extends State<DeskHost> {
         linkPreviews: fetchPreview,
       );
       final kit = s.media;
-      final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
+      final Widget boxed = ks == null ? view : KeepsakesLayer(keepsakes: ks, thread: s.thread!, open: _box, child: view);
+      final Widget withKit = kit == null ? boxed : MediaScope(kit: kit, child: DropIn(kit: kit, child: boxed));
       final Widget withCall = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
       final inbox = s.beacons;
       final Widget withMedia = inbox == null
@@ -1140,4 +1154,11 @@ class _InkDot extends CustomPainter {
 
   @override
   bool shouldRepaint(_InkDot old) => old.color != color || old.filled != filled;
+}
+
+class _Life with WidgetsBindingObserver {
+  _Life(this.onForeground);
+  final void Function(bool) onForeground;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => onForeground(state == AppLifecycleState.resumed);
 }

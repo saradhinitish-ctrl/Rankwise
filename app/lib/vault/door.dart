@@ -79,6 +79,10 @@ class Door {
   bool keepQuickKey = false;
   static const quickKeyName = 'quickKey';
 
+  /// After a panic drop (Esc Esc, ⌘., volume-down twice, a shake, a shared screen) Shift+Z no longer opens the
+  /// area until the PIN is typed again: whoever caused the panic can't just press it.
+  Future<void> forgetQuickKey() => secure.delete(quickKeyName);
+
   /// The area opened without a PIN, or null when no PIN has opened it on this device yet (or after a wipe).
   Future<EntryOutcome?> quickOpen() async {
     if (!keepQuickKey || gate.pins == null || await gate.held()) return null;

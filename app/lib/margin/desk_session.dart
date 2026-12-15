@@ -21,6 +21,9 @@ import '../sync/watch.dart';
 import '../vault/stores.dart';
 import '../vault/wipe.dart' show WipeCommand;
 import 'thread.dart';
+import 'keepsakes.dart';
+import '../sync/presence_beat.dart';
+import '../sync/signals.dart' show Presence;
 import 'media.dart';
 import 'media_kit.dart';
 import 'voice.dart';
@@ -131,6 +134,12 @@ class DeskSession extends ChangeNotifier {
   ({List<String> emojis, String digits})? safety;
   List<Member> members = const [];
   Thread? thread;
+
+  /// Pulse, highlights, meetup countdown and sealed letters (Kira, 15 Dec), kept sealed in `k.bin`.
+  Keepsakes? keepsakes;
+
+  /// The lamp: whether the other person has their notes open (no words, 11.13 states).
+  PresenceBeat? presence;
 
   FirebaseAuthClient? _auth;
   Rtdb? _db;
@@ -457,15 +466,25 @@ class DeskSession extends ChangeNotifier {
     final l = _link = OpsLink(m, ownDevices: {for (final x in members) if (x.rootId == mine) x.cert.deviceId})..acceptTheirHistory = _restored;
     final t = thread = Thread(link: l, store: SealedThreadStore(_file('t.bin')), deviceId: s.deviceId);
     l.thread = t;
+    final ks = keepsakes = Keepsakes(send: t.queueOp, save: _file('k.bin').write, deviceId: s.deviceId);
+    l.keepsakes = ks;
+    t.onExtraOp = (op, {required own}) {
+      ks.receive(op, own: own);
+    };
+    await ks.restore(await _file('k.bin').read());
+    if (_closed) return;
+    _startPresence(s, mine);
     await _startHealth(m, l, s.deviceId);
     _startMedia(t, s);
     _startCalls(l, s);
     await t.restore();
     t.sweep(); // disappearing lines go at every unlock and every minute (11.22)
     t.sendDue(); // and scheduled lines that came due while this device was locked go out (11.27)
+    ks.releaseDue(); // and the keys of my letters whose day has come
     _sweeper = Timer.periodic(const Duration(seconds: 20), (_) {
       t.sweep();
       t.sendDue();
+      ks.releaseDue();
     });
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
@@ -476,6 +495,20 @@ class DeskSession extends ChangeNotifier {
     await _saveWatch(mine);
     notifyListeners();
   }
+
+  void _startPresence(PairState s, String mine) {
+    final db = _db!;
+    final b = presence = PresenceBeat(
+      myUid: s.uid,
+      isMine: (uid) => members.any((x) => x.uid == uid && x.rootId == mine),
+      write: (state) => db.put('p/${s.pid}/o/${s.uid}', {'s': state, 't': {'.sv': 'timestamp'}}),
+      read: () async => ((await db.get('p/${s.pid}/o')) as Map?)?.cast<String, Object?>(),
+    );
+    unawaited(b.start());
+  }
+
+  /// The notes window became active (true) or went to the background (false).
+  void foreground(bool on) => presence?.set(on ? Presence.inChat : Presence.online);
 
   void _startCalls(OpsLink l, PairState s) {
     final make = callMedia;
@@ -740,13 +773,20 @@ class DeskSession extends ChangeNotifier {
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);
+    // The lamp goes out on their side at once; the connection closes once that write is done (or 2 s passed).
+    final pb = presence, db = _db, auth = _auth;
+    final out = pb == null ? Future<void>.value() : pb.stop().timeout(const Duration(seconds: 2), onTimeout: () {});
+    keepsakes?.dispose();
     call?.dispose(); // quick hide and lock end a call at once (15)
     media?.deck.dispose(); // lock and quick hide stop a playing voice note at once (11.16, leak row 24)
     unawaited(_messenger?.stop());
     thread?.removeListener(_readMoved);
     thread?.dispose();
-    _db?.close();
-    _auth?.close();
+    unawaited(out.whenComplete(() {
+      pb?.dispose();
+      db?.close();
+      auth?.close();
+    }));
     super.dispose();
   }
 }

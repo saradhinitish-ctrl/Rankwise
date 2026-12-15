@@ -17,6 +17,7 @@ class MainFlutterWindow: NSWindow {
     SystemChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     VoiceChannel.register(messenger: flutterViewController.engine.binaryMessenger)
     InstallChannel.register(messenger: flutterViewController.engine.binaryMessenger)
+    ShareWatch.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.register(messenger: flutterViewController.engine.binaryMessenger)
     Updates.start()
     // Closing hides the window; the app (and its connection) keeps running (14.4).
@@ -223,5 +224,40 @@ enum InstallChannel {
     } catch {
       return false
     }
+  }
+}
+
+/// Panic switch (Kira, 15 Dec): the notes close the moment the screen is shared. Asked about once a second, only
+/// while the notes are open. Signals that need no permission: macOS Screen Sharing / Remote Management, a mirrored
+/// or AirPlayed display, Zoom's share helper (it only runs while sharing), and, when the app may read window titles,
+/// a browser or meeting app's "sharing your screen" bar.
+enum ShareWatch {
+  static func register(messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "in.rankwise/share", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "shared" else { result(FlutterMethodNotImplemented); return }
+      result(isShared())
+    }
+  }
+
+  static let shareHelpers: Set<String> = ["CptHost", "caphost", "aomhost"]
+  static let sharingTitles = ["sharing your screen", "is sharing a window", "is sharing your screen", "you are screen sharing",
+                              "you're sharing", "you are sharing", "stop sharing"]
+
+  static func isShared() -> Bool {
+    if let dict = CGSessionCopyCurrentDictionary() as? [String: Any], (dict["CGSSessionScreenIsShared"] as? Bool) == true { return true }
+    if CGDisplayIsInMirrorSet(CGMainDisplayID()) != 0 { return true }
+    for app in NSWorkspace.shared.runningApplications {
+      if let name = app.localizedName, shareHelpers.contains(name) { return true }
+      if let url = app.executableURL, shareHelpers.contains(url.lastPathComponent) { return true }
+    }
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+    let me = ProcessInfo.processInfo.processIdentifier
+    for w in windows {
+      if (w[kCGWindowOwnerPID as String] as? Int32) == me { continue }
+      if let owner = w[kCGWindowOwnerName as String] as? String, shareHelpers.contains(owner) { return true }
+      guard let title = (w[kCGWindowName as String] as? String)?.lowercased(), !title.isEmpty else { continue }
+      if sharingTitles.contains(where: { title.contains($0) }) { return true }
+    }
+    return false
   }
 }

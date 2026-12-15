@@ -19,6 +19,14 @@ import 'media_view.dart';
 
 const reactionChoices = ['👍', '😂', '😮', '😢', '🙏', '❤️'];
 
+/// One extra entry in a line's menu.
+class LineAction {
+  const LineAction({required this.key, required this.icon, required this.label, required this.onTap});
+  final String key, label;
+  final IconData icon;
+  final VoidCallback onTap;
+}
+
 /// The two-person conversation (section 11, 12): header, list, composer. Lives inside the Practice window (12.4).
 class ThreadView extends StatefulWidget {
   const ThreadView({
@@ -33,8 +41,16 @@ class ThreadView extends StatefulWidget {
     this.safetySeed = 'rankwise',
     this.onCall,
     this.linkPreviews,
+    this.headerExtras,
+    this.lineActions,
   });
   final Thread thread;
+
+  /// Small cues beside the title (the lamp, the study pulse, the countdown), and the keepsakes button.
+  final Widget? headerExtras;
+
+  /// More entries for a line's menu (Highlight), given the line.
+  final List<LineAction> Function(Line line)? lineActions;
   final String name;
 
   /// Presence line from the signals layer ("online", "last seen …", "Connecting…").
@@ -762,6 +778,7 @@ class ThreadViewState extends State<ThreadView> {
                   ],
                 ),
               ),
+              ?widget.headerExtras,
               if (widget.onCall != null) ...[
                 _IconTap(key: const ValueKey('voice-call'), icon: Icons.headphones_outlined, label: 'Voice session', onTap: () => widget.onCall!(false)),
                 _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
@@ -870,6 +887,14 @@ class ThreadViewState extends State<ThreadView> {
                         infoFor = l.id;
                       });
                     },
+                    extra: [
+                      for (final a in widget.lineActions?.call(l) ?? const <LineAction>[])
+                        LineAction(key: a.key, icon: a.icon, label: a.label, onTap: () {
+                          HapticFeedback.selectionClick();
+                          a.onTap();
+                          setState(() => menuFor = null);
+                        }),
+                    ],
                   )
                 : null,
           ),
@@ -1862,8 +1887,10 @@ class _Menu extends StatelessWidget {
     this.onStar,
     this.onForward,
     this.onInfo,
+    this.extra = const [],
   });
   final Line line;
+  final List<LineAction> extra;
   final bool canEdit, canUnsend, pinned;
   final ValueChanged<String> onReact;
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
@@ -1957,6 +1984,8 @@ class _Menu extends StatelessWidget {
                       if (line.mine && !line.gone && onInfo != null) item('info', Icons.info_outline_rounded, 'Info', onInfo!),
                       if (!line.gone && onStar != null)
                         item('star', line.starred ? Icons.star_rounded : Icons.star_outline_rounded, line.starred ? 'Unstar' : 'Star', onStar!),
+                      if (!line.gone)
+                        for (final a in extra) item(a.key, a.icon, a.label, a.onTap),
                       if (!line.gone)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
