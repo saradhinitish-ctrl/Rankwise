@@ -92,3 +92,14 @@ Pinned notes (up to 3, shared, a strip under the header that cycles), private st
 - An incoming call is never a call screen: it is a "Live doubt session" slip with a countdown over the notes (SessionCard). No ringtone, no vibration pattern, no phone icons. A plain tap drops back to Practice; "Not now" declines; only long-press on the countdown then two taps within 2.5 s answers (SessionKnock). An unanswered one disappears with no missed screen.
 - While the area is locked the invite arrives as an ordinary cue-word ping (the mailbox has no call flag and the rules allow none), so the person opens the area first and then answers on the slip.
 - Wording: sessions, not calls (header buttons, timeline notes, end states). Android's foreground notice was already "Focus session".
+
+## Multi-device stress test and the combined release (15 December)
+
+The conversation was stress-tested across two people with a Mac and a phone each, through the Firebase emulators, the real encryption and the real conversation logic (`test/stress_emulator_test.dart`, now part of `npm run test:sync`). Seven scenarios: bursts from all four devices with connections cut at random; reactions, edits, deletes, pins and stars racing; apps closed and reopened mid-conversation; a phone away for 450 lines that then catches up; a 3,000-line conversation with a call set up and running beside it; send later fired by two devices at once with both people changing disappearing notes; and the desk, highlights, countdown and moods changed from all four devices beside a busy chat. It found real faults, all fixed with regression tests in `test/multi_device_test.dart`:
+- Lines, call signals and health summaries sent at the same moment shared or skipped encryption keys and could not be opened. Sends now go one at a time.
+- After an app was reopened, the devices that stayed open rejected what it sent. They now try a fresh chain and keep it only if it opens the bundle.
+- Several shared settings could end differently on different devices when two changed them at once: disappearing notes, pins, reactions and edits from my own two devices, highlights, the countdown and moods. The later change now wins everywhere, with a fixed tie-break.
+- A change that arrives before its line is kept until the line arrives; one malformed change no longer stops the rest.
+- On a 3,000-line conversation each arriving line cost about 42 ms of saving; saves are now coalesced.
+- Merging the feature work found two features writing the same file (`k.bin`); the shared desk now has `b.bin`.
+`test/thread_view_stress_test.dart` drives the conversation screen with 3,000 lines and 400 racing arrivals. Real calls between two phones and background behaviour on real devices could not be tested here.
