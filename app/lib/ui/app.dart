@@ -14,6 +14,7 @@ import 'shell.dart';
 import 'theme.dart';
 import 'widgets/move_sheet.dart';
 import 'widgets/update_banner.dart';
+import 'margin/looks.dart' show LookHost;
 
 /// Root widget. Material is used only for app plumbing (overlays, text selection, localisation);
 /// every visible surface is Notebook Pop. Material You is off (6.10).
@@ -181,7 +182,7 @@ class _RankwiseAppState extends State<RankwiseApp> {
           increaseContrast: widget.access.increaseContrast || media.highContrast,
           reduceTransparency: widget.access.reduceTransparency,
         );
-        return RwScope(night: night, access: access, child: child!);
+        return RwScope(night: night, access: access, child: LookHost(child: child!));
       },
       home: Builder(
         builder: (context) => Stack(fit: StackFit.expand, children: [

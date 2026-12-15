@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/tokens.g.dart';
 import '../theme.dart';
 import '../widgets/keycap.dart' show springOf;
+import 'looks.dart';
 
 // The Room's materials: a kraft board, torn paper notes, washi tape, date-stamp ink, die-cut stickers and a rubber
 // stamp. Everything comes from seeded noise, so each note is a little different but never changes between launches.
@@ -93,9 +94,51 @@ class DeskPalette {
     required this.ink,
     required this.glow,
     required this.night,
+    this.look = 0,
+    this.herTo,
+    this.mineTo,
+    this.rimHer,
+    this.rimMine,
+    this.glowHer,
+    this.glowMine,
+    this.radius = 3,
+    this.hairline,
+    this.link = const Color(0xFF8A3B22),
+    this.linkOnMine = const Color(0xFFE9C98F),
+    this.mark = const Color(0xA6F2CF63),
+    this.readTick = const Color(0xFFF2D9A8),
+    this.sendFill,
+    this.sendInk = const Color(0xFFF6ECDC),
+    this.bookFont = 'Newsreader',
+    this.penFont = 'NanumPen',
+    this.stampFont = 'CourierPrime',
+    this.nameFont = 'Newsreader',
+    this.textSize = 16.5,
+    this.penScale = 1,
+    this.bookWeight = 400,
+    this.nameWeight = 500,
+    this.nameSize = 25,
+    this.nameSpacing = -0.3,
+    this.nameItalic = false,
+    this.stampSpacing = 0.6,
+    this.stampWeight = 700,
+    this.bookVariations = const [],
   });
   final Color board, strip, her, herInk, mine, mineInk, edge, mineEdge, shadow, stampOnHer, stampOnMine, rust, tape, tapeOnDark, dateTape, script, pencil, icon, ink, glow;
   final bool night;
+
+  /// Which look this is (see looks.dart); 0 is the paper desk, the only one with tape, tilt and torn edges.
+  final int look;
+  bool get paper => look == 0;
+
+  /// Looks other than paper: a second face colour for a soft top-to-bottom grade, a hairline rim and a coloured glow.
+  final Color? herTo, mineTo, rimHer, rimMine, glowHer, glowMine, hairline, sendFill;
+  final double radius;
+  final Color link, linkOnMine, mark, readTick, sendInk;
+  final String bookFont, penFont, stampFont, nameFont;
+  final double textSize, penScale, bookWeight, nameWeight, nameSize, nameSpacing, stampSpacing, stampWeight;
+  final bool nameItalic;
+  final List<FontVariation> bookVariations;
 
   static const day = DeskPalette(
     board: Color(0xFFE9DFCD),
@@ -145,7 +188,7 @@ class DeskPalette {
     night: true,
   );
 
-  static DeskPalette of(BuildContext context) => context.rw.night ? nightDesk : day;
+  static DeskPalette of(BuildContext context) => LookScope.paletteOf(context) ?? (context.rw.night ? nightDesk : day);
 }
 
 /// The Room's type: a book face for what you write, a pen script in the margins, a date stamp for times.
@@ -156,16 +199,30 @@ class DeskType {
   static const book = 'Newsreader', pen = 'NanumPen', stamp = 'CourierPrime';
   static const _fallback = ['Inter', 'Apple Color Emoji', 'Noto Color Emoji'];
 
-  TextStyle get text => TextStyle(fontFamily: book, fontFamilyFallback: _fallback, fontSize: 16.5 * scale, height: 22 / 16.5, color: p.herInk);
+  FontWeight _w(double w) => FontWeight.values[((w / 100).round() - 1).clamp(0, 8)];
+  List<FontVariation> get _bookVar => p.paper ? const [] : [FontVariation('wght', p.bookWeight), ...p.bookVariations];
+
+  TextStyle get text => TextStyle(
+      fontFamily: p.bookFont, fontFamilyFallback: _fallback, fontSize: p.textSize * scale, height: 22 / 16.5, color: p.herInk,
+      fontWeight: _w(p.bookWeight), fontVariations: _bookVar);
   TextStyle get name => TextStyle(
-      fontFamily: book, fontSize: 25, height: 1.0, fontWeight: FontWeight.w500, fontVariations: const [FontVariation('wght', 500)], letterSpacing: -0.3, color: p.ink);
-  TextStyle get script => TextStyle(fontFamily: pen, fontFamilyFallback: _fallback, fontSize: 21 * scale, height: 1.0, color: p.script);
-  TextStyle get stampT => const TextStyle(
-      fontFamily: stamp, fontSize: 11.5, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: 0.6, fontFeatures: [FontFeature.tabularFigures()]);
-  TextStyle get small => TextStyle(fontFamily: book, fontFamilyFallback: _fallback, fontSize: 14.5 * scale, height: 1.3, color: p.ink);
+      fontFamily: p.nameFont, fontSize: p.nameSize, height: 1.0, fontWeight: _w(p.nameWeight), fontStyle: p.nameItalic ? FontStyle.italic : FontStyle.normal,
+      fontVariations: [FontVariation('wght', p.nameWeight), ...p.bookVariations], letterSpacing: p.nameSpacing, color: p.ink);
+  TextStyle get script => TextStyle(fontFamily: p.penFont, fontFamilyFallback: _fallback, fontSize: 21 * scale * p.penScale, height: 1.0, color: p.script);
+
+  /// A size meant for the pen hand, adjusted for this look's margin face (a script face reads smaller than a mono one).
+  double penAt(double size) => size * p.penScale;
+  TextStyle get stampT => TextStyle(
+      fontFamily: p.stampFont, fontSize: 11.5, height: 1.2, fontWeight: _w(p.stampWeight), fontVariations: p.paper ? const [] : [FontVariation('wght', p.stampWeight)],
+      letterSpacing: p.stampSpacing, fontFeatures: const [FontFeature.tabularFigures()]);
+  TextStyle get small => TextStyle(
+      fontFamily: p.bookFont, fontFamilyFallback: _fallback, fontSize: (p.textSize - 2) * scale, height: 1.3, color: p.ink,
+      fontWeight: _w(p.bookWeight), fontVariations: _bookVar);
   /// Colour emoji, even where the book face has its own black-and-white glyph (☀, ❤).
   TextStyle get emoji => const TextStyle(fontFamily: 'Apple Color Emoji', fontFamilyFallback: ['Noto Color Emoji'], height: 1.1);
-  TextStyle get italic => TextStyle(fontFamily: book, fontFamilyFallback: _fallback, fontStyle: FontStyle.italic, fontSize: 16.5 * scale, height: 22 / 16.5, color: p.ink);
+  TextStyle get italic => TextStyle(
+      fontFamily: p.bookFont, fontFamilyFallback: _fallback, fontStyle: FontStyle.italic, fontSize: p.textSize * scale, height: 22 / 16.5, color: p.ink,
+      fontWeight: _w(p.bookWeight), fontVariations: _bookVar);
 }
 
 bool _emojiChar(String c) => c.runes.any((r) => r == 0xFE0F || r >= 0x1F000 || (r >= 0x2600 && r <= 0x27BF) || (r >= 0x2B00 && r <= 0x2BFF));
@@ -261,6 +318,7 @@ class NotePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!p.paper) return paintLook(canvas, size, p, face: face, mine: dark, ghost: ghost, lift: lift, plain: plain);
     final path = deckled(size, seed, amp: plain ? 0 : amp, radius: radius);
     if (ghost) {
       final pen = Paint()
@@ -312,6 +370,8 @@ class Tape extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
+    // Outside the paper desk there is no tape: a bare strip disappears and a labelled one becomes a small chip.
+    if (!p.paper) return child == null ? const SizedBox.shrink() : LookChip(child: child!);
     return Transform.rotate(
       angle: angle,
       child: CustomPaint(
@@ -370,7 +430,7 @@ class StampText extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Text(text, style: context.deskType.stampT.copyWith(color: color, fontSize: size, letterSpacing: size == null ? null : size! * 0.12));
     final ink = DeskTextures.ink;
-    if (ink == null || context.rw.access.increaseContrast) return t;
+    if (ink == null || context.rw.access.increaseContrast || !context.desk.paper) return t;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (r) => ImageShader(ink, TileMode.repeated, TileMode.repeated,
@@ -388,6 +448,16 @@ class DieCut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
+    // In a look, a big emoji floats in the scene's light instead of being cut out of paper.
+    if (!p.paper) {
+      return Transform.rotate(
+        angle: angle * 0.4,
+        child: DecoratedBox(
+          decoration: BoxDecoration(boxShadow: [BoxShadow(color: p.glowMine ?? p.shadow, blurRadius: 24, spreadRadius: -6)], shape: BoxShape.circle),
+          child: child,
+        ),
+      );
+    }
     final paper = p.night ? const Color(0xFFEDE4D3) : const Color(0xFFFFFCF6);
     Widget tinted(Color c, Offset o) => Transform.translate(
           offset: o,
@@ -447,10 +517,10 @@ class _RubberStampState extends State<RubberStamp> {
             duration: const Duration(milliseconds: 220),
             opacity: widget.inked ? 1 : 0.62,
             child: Transform.rotate(
-              angle: -9 * math.pi / 180,
+              angle: p.paper ? -9 * math.pi / 180 : 0,
               child: SizedBox.square(
                 dimension: widget.size,
-                child: CustomPaint(painter: _StampPainter(p.rust, const Color(0xFFF6ECDC), widget.icon, down)),
+                child: CustomPaint(painter: p.paper ? _StampPainter(p.rust, const Color(0xFFF6ECDC), widget.icon, down) : LookSendPainter(p, widget.icon, down)),
               ),
             ),
           ),
@@ -502,6 +572,7 @@ class _StripPainter extends CustomPainter {
   final DeskPalette p;
   @override
   void paint(Canvas canvas, Size s) {
+    if (!p.paper) return paintLookBar(canvas, s, p);
     final path = Path()..moveTo(-4, -40);
     path.lineTo(s.width + 4, -40);
     for (var x = s.width + 4; x >= -4; x -= 2.2) {
@@ -546,6 +617,7 @@ class _SlipPainter extends CustomPainter {
   final int seed;
   @override
   void paint(Canvas canvas, Size size) {
+    if (!p.paper) return paintLookField(canvas, size, p);
     NotePainter(face: p.strip, seed: seed, p: p, amp: 2.6, lift: 1.1).paint(canvas, size);
     final y = size.height - 14;
     final line = Path();
@@ -568,7 +640,11 @@ class _SlipPainter extends CustomPainter {
 class DeskBoard extends StatelessWidget {
   const DeskBoard({super.key});
   @override
-  Widget build(BuildContext context) => RepaintBoundary(child: CustomPaint(painter: _BoardPainter(context.desk, context.rw.access.increaseContrast), size: Size.infinite));
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    if (!p.paper) return LookBackdrop(palette: p);
+    return RepaintBoundary(child: CustomPaint(painter: _BoardPainter(p, context.rw.access.increaseContrast), size: Size.infinite));
+  }
 }
 
 class _BoardPainter extends CustomPainter {
@@ -640,6 +716,8 @@ class _PencilWritingState extends State<PencilWriting> with SingleTickerProvider
   Widget build(BuildContext context) {
     final t = context.deskType;
     final p = context.desk;
+    // In a look: breath on glass. A patch of fog swells and fades where their note will land, three lights inside.
+    if (!p.paper) return AnimatedBuilder(animation: c, builder: (_, _) => CustomPaint(size: const Size(78, 34), painter: LookBreathPainter(p, c.value)));
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
       Text('writing', style: t.script.copyWith(color: p.pencil)),
       const SizedBox(width: 8),
@@ -719,6 +797,7 @@ class Polaroid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
+    if (!p.paper) return LookMonogram(initial: initial);
     return Transform.rotate(
       angle: -4.5 * math.pi / 180,
       child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [

@@ -32,6 +32,14 @@ Future<void> loadAppFonts() async {
   await family('Caslon', ['assets/fonts/LibreCaslonText.ttf', 'assets/fonts/LibreCaslonText-Italic.ttf']);
   await family('Reenie', ['assets/fonts/ReenieBeanie.ttf']);
   await family('CourierPrime', ['assets/fonts/CourierPrime-Bold.ttf']);
+  await family('CormorantGaramond', ['assets/fonts/CormorantGaramond.ttf']);
+  await family('PinyonScript', ['assets/fonts/PinyonScript-Regular.ttf']);
+  await family('Cinzel', ['assets/fonts/Cinzel.ttf']);
+  await family('SpaceGrotesk', ['assets/fonts/SpaceGrotesk.ttf']);
+  await family('Fraunces', ['assets/fonts/Fraunces.ttf']);
+  await family('Caveat', ['assets/fonts/Caveat.ttf']);
+  await family('InstrumentSerif', ['assets/fonts/InstrumentSerif-Regular.ttf', 'assets/fonts/InstrumentSerif-Italic.ttf']);
+  await family('Jost', ['assets/fonts/Jost.ttf']);
   await family('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
   // The emoji font the Android system provides; goldens use the copy shipped with the Flutter engine or the OS.
   for (final path in ['/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf']) {
