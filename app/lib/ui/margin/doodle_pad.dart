@@ -199,7 +199,9 @@ class DoodleTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
-    return Wrap(
+    return Row(children: [
+      Expanded(
+        child: Wrap(
       spacing: 6,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -236,13 +238,14 @@ class DoodleTools extends StatelessWidget {
               child: Container(width: 3 + w, height: 3 + w, decoration: BoxDecoration(color: p.icon, shape: BoxShape.circle)),
             ),
           ),
-        const SizedBox(width: 6),
+      ],
+        ),
+      ),
         if (onUndo != null) _Tool(key: const ValueKey('doodle-undo'), icon: Icons.undo_rounded, label: 'Undo', onTap: onUndo!),
         if (onClear != null)
           _Tool(key: const ValueKey('doodle-clear'), icon: clearArmed ? Icons.delete_forever_rounded : Icons.delete_outline_rounded,
               label: clearArmed ? 'Tap again to clear' : 'Clear', onTap: onClear!, hot: clearArmed),
-      ],
-    );
+    ]);
   }
 }
 
