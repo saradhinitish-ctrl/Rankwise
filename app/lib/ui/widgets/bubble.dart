@@ -90,9 +90,12 @@ class _WindowGradientPainter extends CustomPainter {
 /// slides in and draws on when delivered, and the colour eases to tickRead when read. A glyph that was already in
 /// its state when it appeared just shows, so nothing moves while scrolling.
 class Ticks extends StatefulWidget {
-  const Ticks({super.key, required this.state, required this.color, required this.readColor});
+  const Ticks({super.key, required this.state, required this.color, required this.readColor, this.shimmer = false});
   final TickState state;
   final Color color, readColor;
+
+  /// One shimmer sweep when this turns read (5.8): only the newest read line asks for it.
+  final bool shimmer;
   @override
   State<Ticks> createState() => _TicksState();
 }
@@ -162,9 +165,20 @@ class _TicksState extends State<Ticks> with TickerProviderStateMixin {
           final from = _from;
           var color = state == TickState.read ? widget.readColor : widget.color;
           if (state == TickState.read && from != null && from != TickState.read) color = Color.lerp(widget.color, widget.readColor, t)!;
-          return CustomPaint(
+          final ticks = CustomPaint(
             size: const Size(18, 12),
             painter: _TickPainter(state, color, from: from, t: _change.isAnimating ? t : 1, spin: _spin.value),
+          );
+          if (!widget.shimmer || state != TickState.read || from == TickState.read || !_change.isAnimating) return ticks;
+          // A 40% white band crosses the ticks once, over the first 0.35 s of the colour change.
+          final band = (_change.value / (350 / 320)).clamp(0.0, 1.0) * 1.6 - 0.3;
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (r) => LinearGradient(
+              colors: const [Color(0x00FFFFFF), Color(0x66FFFFFF), Color(0x00FFFFFF)],
+              stops: [(band - 0.2).clamp(0.0, 1.0), band.clamp(0.0, 1.0), (band + 0.2).clamp(0.0, 1.0)],
+            ).createShader(r),
+            child: ticks,
           );
         },
       ),
