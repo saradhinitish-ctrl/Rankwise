@@ -462,6 +462,7 @@ struct DeskGrain: View {
     .allowsHitTesting(false)
   }
 }
+
 /// Screenshot shield (round 2): while the private area is open, every window of the app is left out of screenshots,
 /// screen recordings and screen sharing (sharingType .none). The Mac has no screenshot notice, so nothing is reported.
 enum ShieldChannel {
@@ -472,6 +473,9 @@ enum ShieldChannel {
       for w in NSApp.windows { w.sharingType = on ? .none : .readOnly }
       result(true)
     }
+  }
+}
+
 /// Panic switch (Kira, 15 Dec): the notes close the moment the screen is shared. Asked about once a second, only
 /// while the notes are open. Signals that need no permission: macOS Screen Sharing / Remote Management, a mirrored
 /// or AirPlayed display, Zoom's share helper (it only runs while sharing), and, when the app may read window titles,
