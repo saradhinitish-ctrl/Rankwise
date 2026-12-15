@@ -36,12 +36,17 @@ class DeskWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         DeskWidgets.render(context)
         DeskWidgets.schedule(context, now = true)
+        DeskLiveService.start(context)
     }
 
-    override fun onEnabled(context: Context) = DeskWidgets.schedule(context, now = true)
+    override fun onEnabled(context: Context) {
+        DeskWidgets.schedule(context, now = true)
+        DeskLiveService.start(context)
+    }
 
     override fun onDisabled(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(DeskWidgets.PERIODIC)
+        DeskLiveService.stop(context)
     }
 }
 

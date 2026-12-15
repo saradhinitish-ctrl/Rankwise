@@ -232,6 +232,14 @@ Future<void> deskWidgetCheck() async {
   await deskWidgetBackgroundCheck(const MethodChannel('in.rankwise/desk'));
 }
 
+/// Android live widget: DeskLiveService keeps this running in its own engine for instant green.
+@pragma('vm:entry-point')
+Future<void> deskWidgetLive() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await deskWidgetLiveRun(const MethodChannel('in.rankwise/desk'));
+}
+
 /// the mailbox watch that turns new lines into pings, and on Android the ongoing study-goal notification.
 class Background {
   Background._(this.repo, this.notices, this.config, this.sink, this.door, this.closePrivate, this.onRecord, this.health);

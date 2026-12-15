@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
                 "show" -> {
                     (call.arguments as? Map<*, *>)?.let { DeskWidgets.save(applicationContext, it) }
                     DeskWidgets.schedule(applicationContext)
+                    DeskLiveService.start(applicationContext) // from the open app, Android allows it
                     result.success(null)
                 }
                 else -> result.notImplemented()

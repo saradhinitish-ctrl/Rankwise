@@ -99,7 +99,7 @@ class WatchRecord {
 /// new line), the read cursors of my other devices (I read it elsewhere), and the wipe tombstone.
 class MailboxWatch {
   MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onUnlinked,
-      this.onSignals, this.onFresh, this.pollEvery, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
+      this.onSignals, this.onFresh, this.onMailbox, this.pollEvery, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
       : _now = clock ?? DateTime.now;
 
   final Rtdb db;
@@ -115,6 +115,9 @@ class MailboxWatch {
   /// Besides the live stream, look at the mailbox this often (the Mac desk card asks for every 10 s, Kira's request), so
   /// a stream that died quietly (sleep, a network change) can't hold a new line back. Null: stream only.
   final Duration? pollEvery;
+
+  /// Any change to this device's mailbox (a line arrived, or it was emptied after being read here).
+  final void Function()? onMailbox;
   Timer? _poll;
   bool _polling = false;
 
@@ -306,6 +309,7 @@ class MailboxWatch {
       onFresh?.call(fresh);
     }
     _first = false;
+    onMailbox?.call();
   }
 
   bool get started => !_first;

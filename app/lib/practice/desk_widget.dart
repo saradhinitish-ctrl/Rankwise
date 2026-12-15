@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -81,6 +82,86 @@ Future<Map<String, Object?>> deskWidgetPayload(DeskFace f) async =>
 bool turnFrom({required List<({String key, int t})> waiting, required String? mark, required int readAt}) =>
     waiting.any((w) => (mark == null || w.key.compareTo(mark) > 0) && w.t > readAt);
 
+/// Whether it's my turn now, from this phone's mailbox and my read cursors (no key, no content).
+Future<bool> deskTurnNow(Rtdb db, MailboxWatch watch, String? mark) async {
+  final w = watch.record;
+  final waiting = await watch.waitingFromThem(after: mark);
+  if (waiting.isEmpty) return false;
+  final c = await db.get('p/${w.pid}/c');
+  var readAt = 0;
+  if (c is Map) {
+    for (final uid in {w.uid, ...w.ownUids}) {
+      final v = c[uid];
+      final t = v is Map ? v['t'] : null;
+      if (t is int && t > readAt) readAt = t;
+    }
+  }
+  return turnFrom(waiting: waiting, mark: mark, readAt: readAt);
+}
+
+/// The live widget (Android, Kira's choice of instant green): runs for as long as DeskLiveService keeps it, in its own
+/// engine, with the mailbox stream open. Every change to the mailbox or to my read cursors, and once a minute, it
+/// decides the turn again and sends a new picture when anything changed.
+Future<void> deskWidgetLiveRun(MethodChannel ch) async {
+  DeskFace? sent;
+  var busy = false, again = false;
+  MailboxWatch? watch;
+  Rtdb? db;
+  Future<void> decide() async {
+    if (busy) {
+      again = true;
+      return;
+    }
+    busy = true;
+    try {
+      do {
+        again = false;
+        final st = await DeskWidgetState.load();
+        if (st == null) continue;
+        var turn = false;
+        final wt = watch, d = db;
+        if (wt != null && d != null) {
+          try {
+            turn = await deskTurnNow(d, wt, st.mark);
+          } catch (_) {
+            turn = sent?.turn ?? false; // offline for a moment: keep what was shown
+          }
+        }
+        final f = st.face(DateTime.now(), turn: turn);
+        if (f == sent) continue;
+        sent = f;
+        await ch.invokeMethod('show', f.on ? await deskWidgetPayload(f) : {'on': false});
+      } while (again);
+    } finally {
+      busy = false;
+    }
+  }
+
+  Timer.periodic(const Duration(minutes: 1), (_) => unawaited(decide()));
+  // Waits for the app to have been set up (pairing, sync settings); checks again every minute until then.
+  while (watch == null) {
+    try {
+      final w = WatchRecord.decode(await PlatformSecureStore().read(WatchRecord.storeKey));
+      final cfg = FirebaseConfig.parse(await rootBundle.loadString('config/firebase.json'));
+      if (w != null && cfg != null) {
+        final auth = FirebaseAuthClient(cfg)..restore(uid: w.uid, refreshToken: w.refreshToken);
+        final d = db = Rtdb(cfg, auth);
+        final wt = watch = MailboxWatch(
+            db: d,
+            record: w,
+            onArrival: (_) => unawaited(decide()),
+            onReadElsewhere: () => unawaited(decide()),
+            onMailbox: () => unawaited(decide()),
+            pollEvery: const Duration(seconds: 30));
+        wt.start();
+        await wt.refreshDevices();
+      }
+    } catch (_) {}
+    await decide();
+    if (watch == null) await Future<void>.delayed(const Duration(minutes: 1));
+  }
+}
+
 /// One background check (Android, every 15 minutes while the app isn't running). Always ends with 'done'.
 Future<void> deskWidgetBackgroundCheck(MethodChannel ch) async {
   try {
@@ -99,17 +180,7 @@ Future<void> deskWidgetBackgroundCheck(MethodChannel ch) async {
       try {
         final watch = MailboxWatch(db: db, record: w, onArrival: (_) {}, onReadElsewhere: () {});
         await watch.refreshDevices();
-        final waiting = await watch.waitingFromThem(after: st.mark);
-        final c = await db.get('p/${w.pid}/c');
-        var readAt = 0;
-        if (c is Map) {
-          for (final uid in {w.uid, ...watch.record.ownUids}) {
-            final v = c[uid];
-            final t = v is Map ? v['t'] : null;
-            if (t is int && t > readAt) readAt = t;
-          }
-        }
-        turn = turnFrom(waiting: waiting, mark: st.mark, readAt: readAt);
+        turn = await deskTurnNow(db, watch, st.mark);
       } finally {
         db.close();
         auth.close();
