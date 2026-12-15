@@ -32,7 +32,7 @@ Future<void> loadAppFonts() async {
   await family('Caslon', ['assets/fonts/LibreCaslonText.ttf', 'assets/fonts/LibreCaslonText-Italic.ttf']);
   await family('Reenie', ['assets/fonts/ReenieBeanie.ttf']);
   await family('CourierPrime', ['assets/fonts/CourierPrime-Bold.ttf']);
-  await family('CormorantGaramond', ['assets/fonts/CormorantGaramond.ttf']);
+  await family('CormorantGaramond', ['assets/fonts/CormorantGaramond.ttf', 'assets/fonts/CormorantGaramond-Italic.ttf']);
   await family('PinyonScript', ['assets/fonts/PinyonScript-Regular.ttf']);
   await family('Cinzel', ['assets/fonts/Cinzel.ttf']);
   await family('InstrumentSerif', ['assets/fonts/InstrumentSerif-Regular.ttf', 'assets/fonts/InstrumentSerif-Italic.ttf']);

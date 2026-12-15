@@ -120,6 +120,7 @@ class DeskPalette {
     this.nameSize = 25,
     this.nameSpacing = -0.3,
     this.nameItalic = false,
+    this.penItalic = false,
     this.stampSpacing = 0.6,
     this.stampWeight = 700,
     this.bookVariations = const [],
@@ -137,7 +138,7 @@ class DeskPalette {
   final Color link, linkOnMine, mark, readTick, sendInk;
   final String bookFont, penFont, stampFont, nameFont;
   final double textSize, penScale, bookWeight, nameWeight, nameSize, nameSpacing, stampSpacing, stampWeight;
-  final bool nameItalic;
+  final bool nameItalic, penItalic;
   final List<FontVariation> bookVariations;
 
   static const day = DeskPalette(
@@ -208,7 +209,9 @@ class DeskType {
   TextStyle get name => TextStyle(
       fontFamily: p.nameFont, fontSize: p.nameSize, height: 1.0, fontWeight: _w(p.nameWeight), fontStyle: p.nameItalic ? FontStyle.italic : FontStyle.normal,
       fontVariations: [FontVariation('wght', p.nameWeight), ...p.bookVariations], letterSpacing: p.nameSpacing, color: p.ink);
-  TextStyle get script => TextStyle(fontFamily: p.penFont, fontFamilyFallback: _fallback, fontSize: 21 * scale * p.penScale, height: 1.0, color: p.script);
+  TextStyle get script => TextStyle(
+      fontFamily: p.penFont, fontFamilyFallback: _fallback, fontSize: 21 * scale * p.penScale, height: 1.0, color: p.script,
+      fontStyle: p.penItalic ? FontStyle.italic : FontStyle.normal);
 
   /// A size meant for the pen hand, adjusted for this look's margin face (a script face reads smaller than a mono one).
   double penAt(double size) => size * p.penScale;
