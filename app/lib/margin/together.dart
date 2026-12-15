@@ -182,6 +182,15 @@ class Together extends ChangeNotifier {
     return n;
   }
 
+  /// Whether both said good night on the night of [key] (for the row of moons).
+  bool nightComplete(String key) => _complete(key);
+
+  /// The last [n] nights, oldest first, ending tonight.
+  List<String> lastNights(int n) {
+    final t = _now().subtract(const Duration(hours: 6));
+    return [for (var i = n - 1; i >= 0; i--) dayKey(DateTime(t.year, t.month, t.day - i, 12))];
+  }
+
   int get longestStreak {
     final done = (_nights.keys.where(_complete).toList()..sort());
     var best = 0, run = 0;

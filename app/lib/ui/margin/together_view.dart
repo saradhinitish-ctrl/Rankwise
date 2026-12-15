@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show Icons, TextField, InputDecora
 import '../../margin/media_kit.dart';
 import '../../margin/thread.dart';
 import '../../margin/together.dart';
+import '../theme.dart';
 import 'desk_art.dart';
 
 /// Where this device is, or null when location is off or refused. Only ever compared on this device.
@@ -126,7 +127,7 @@ class _FocusPulseChipState extends State<FocusPulseChip> with SingleTickerProvid
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
     _start();
   }
 
@@ -168,7 +169,19 @@ class _FocusPulseChipState extends State<FocusPulseChip> with SingleTickerProvid
             animation: _c,
             builder: (context, _) {
               final v = Curves.easeOut.transform(1 - _c.value);
-              return Transform.scale(scale: 1 + 0.28 * v, child: Icon(Icons.timer_outlined, size: 18, color: Color.lerp(p.icon, p.rust, v)));
+              final ring = Curves.easeOut.transform(_c.value);
+              return SizedBox.square(
+                dimension: 22,
+                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                  // A ripple leaves the timer on every beat.
+                  Container(
+                    width: 18 + 22 * ring,
+                    height: 18 + 22 * ring,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.rust.withValues(alpha: 0.5 * (1 - ring)), width: 1.5)),
+                  ),
+                  Transform.scale(scale: 1 + 0.28 * v, child: Icon(Icons.timer_outlined, size: 18, color: Color.lerp(p.icon, p.rust, v))),
+                ]),
+              );
             },
           ),
           const SizedBox(width: 8),
@@ -247,12 +260,12 @@ class _TogetherSheetState extends State<TogetherSheet> {
                 ),
               ]),
               const SizedBox(height: 14),
-              _Card(seed: 1, title: 'Tonight', child: _Goodnight(g: g)),
-              _Card(seed: 2, title: "Today's question", child: _Question(g: g, field: answer)),
-              _Card(seed: 3, title: 'Weather', child: _Weather(g: g)),
-              _Card(seed: 4, title: 'Focus pulse', child: _PulseDial(g: g)),
-              _Card(seed: 5, title: 'Our page', child: _Page(g: g, field: page)),
-              _Card(seed: 6, title: 'Place letters', child: _PlaceLetters(g: g, kit: widget.kit, locate: widget.locate)),
+              _Card(seed: 1, title: 'Tonight', icon: Icons.bedtime_outlined, child: _Goodnight(g: g)),
+              _Card(seed: 2, title: "Today's question", icon: Icons.help_outline_rounded, child: _Question(g: g, field: answer)),
+              _Card(seed: 3, title: 'Weather', icon: Icons.wb_cloudy_outlined, child: _Weather(g: g)),
+              _Card(seed: 4, title: 'Focus pulse', icon: Icons.timer_outlined, child: _PulseDial(g: g)),
+              _Card(seed: 5, title: 'Our page', icon: Icons.menu_book_outlined, child: _Page(g: g, field: page)),
+              _Card(seed: 6, title: 'Place letters', icon: Icons.mark_email_unread_outlined, child: _PlaceLetters(g: g, kit: widget.kit, locate: widget.locate)),
             ]),
           ),
         ),
@@ -261,14 +274,33 @@ class _TogetherSheetState extends State<TogetherSheet> {
   }
 }
 
+/// A note on the Desk. Notes land one after another (a short stagger, as if dealt onto the desk); still with
+/// reduced motion.
 class _Card extends StatelessWidget {
-  const _Card({required this.seed, required this.title, required this.child});
+  const _Card({required this.seed, required this.title, required this.child, this.icon});
   final int seed;
   final String title;
+  final IconData? icon;
   final Widget child;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
+    final still = context.rw.access.reduceMotion || MediaQuery.of(context).disableAnimations;
+    final note = _note(context, p);
+    if (still) return note;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 420 + seed * 70),
+      curve: Interval((seed * 70) / (420 + seed * 70), 1, curve: Curves.easeOutCubic),
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(18 * (1 - v), 10 * (1 - v)), child: Transform.rotate(angle: (1 - v) * 0.03, child: child)),
+      ),
+      child: note,
+    );
+  }
+
+  Widget _note(BuildContext context, DeskPalette p) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Transform.rotate(
@@ -278,8 +310,13 @@ class _Card extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(title.toUpperCase(), style: context.deskType.stampT.copyWith(color: p.rust)),
-              const SizedBox(height: 10),
+              Row(children: [
+                if (icon != null) ...[Icon(icon, size: 14, color: p.rust), const SizedBox(width: 6)],
+                Text(title.toUpperCase(), style: context.deskType.stampT.copyWith(color: p.rust)),
+                const SizedBox(width: 10),
+                Expanded(child: Container(height: 1, color: p.rust.withValues(alpha: 0.18))),
+              ]),
+              const SizedBox(height: 12),
               child,
             ]),
           ),
@@ -338,6 +375,7 @@ class _Goodnight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.deskType;
+    final p = context.desk;
     final s = g.streak;
     final status = g.goodnightDone
         ? 'Both said good night. Sleep well.'
@@ -346,24 +384,63 @@ class _Goodnight extends StatelessWidget {
             : g.theySaidGoodnight
                 ? 'They said good night. Say it back.'
                 : 'When you are both done for the day.';
+    final nights = g.lastNights(7);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-          child: Icon(g.goodnightDone ? Icons.nightlight_round : Icons.nightlight_outlined,
-              key: ValueKey(g.goodnightDone), size: 30, color: g.goodnightDone ? context.desk.rust : context.desk.icon),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: Text(status, style: t.small)),
+        Expanded(child: Text(status, key: const ValueKey('night-status'), style: t.text.copyWith(color: p.ink))),
+        if (g.goodnightDone) const _NightStamp(),
       ]),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       Row(children: [
-        _Btn(key: const ValueKey('goodnight'), label: g.saidGoodnight ? 'Said' : 'Good night', icon: Icons.bedtime_outlined, onTap: g.saidGoodnight ? null : g.sayGoodnight),
+        _Btn(key: const ValueKey('goodnight'), label: g.saidGoodnight ? 'Said' : 'Good night', icon: Icons.bedtime_outlined, onTap: g.saidGoodnight ? null : () {
+          HapticFeedback.lightImpact();
+          g.sayGoodnight();
+        }),
         const SizedBox(width: 14),
         Flexible(child: Text(s == 0 ? 'no streak yet' : '$s ${s == 1 ? 'night' : 'nights'} in a row', key: const ValueKey('streak'), style: t.script)),
       ]),
+      const SizedBox(height: 14),
+      // The last seven nights as moons: full when both said it.
+      Row(children: [
+        for (var i = 0; i < nights.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: c),
+              child: Icon(
+                g.nightComplete(nights[i]) ? Icons.brightness_2 : Icons.brightness_2_outlined,
+                key: ValueKey('${nights[i]}-${g.nightComplete(nights[i])}'),
+                size: i == nights.length - 1 ? 20 : 16,
+                color: g.nightComplete(nights[i]) ? p.rust : p.pencil.withValues(alpha: 0.55),
+              ),
+            ),
+          ),
+      ]),
     ]);
+  }
+}
+
+/// "GOOD NIGHT" pressed onto the note when both have said it: lands with a thunk.
+class _NightStamp extends StatelessWidget {
+  const _NightStamp();
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 520),
+      curve: Curves.easeOutBack,
+      builder: (context, v, child) => Opacity(opacity: v.clamp(0, 1), child: Transform.scale(scale: 1.6 - 0.6 * v, child: child)),
+      child: Transform.rotate(
+        angle: -0.14,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(border: Border.all(color: p.rust.withValues(alpha: 0.8), width: 1.6), borderRadius: BorderRadius.circular(4)),
+          child: StampText('GOOD NIGHT', color: p.rust, seed: 7),
+        ),
+      ),
+    );
   }
 }
 
@@ -381,8 +458,12 @@ class _Question extends StatelessWidget {
     final open = g.revealed(g.today);
     final past = [for (final d in g.answeredDays) if (d != g.today) d].take(5);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(g.todaysQuestion, style: t.text.copyWith(color: p.ink, fontSize: 18)),
-      const SizedBox(height: 10),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('\u201C', style: t.name.copyWith(fontSize: 44, height: 0.9, color: p.rust.withValues(alpha: 0.7))),
+        const SizedBox(width: 6),
+        Expanded(child: Padding(padding: const EdgeInsets.only(top: 4), child: Text(g.todaysQuestion, style: t.italic.copyWith(color: p.ink, fontSize: 19, height: 1.3)))),
+      ]),
+      const SizedBox(height: 12),
       if (a.mine == null) ...[
         _field(context, field, 'Write yours. Theirs opens once you have both answered.', key: const ValueKey('answer-field')),
         const SizedBox(height: 8),
@@ -400,8 +481,8 @@ class _Question extends StatelessWidget {
           child: open
               ? _Said(key: const ValueKey('their-answer'), label: 'Them', text: a.theirs!.text)
               : Row(key: const ValueKey('answer-sealed'), children: [
-                  Icon(Icons.lock_outline_rounded, size: 16, color: p.pencil),
-                  const SizedBox(width: 6),
+                  _Seal(filled: a.theirs != null),
+                  const SizedBox(width: 10),
                   Text(a.theirs == null ? 'Waiting for their answer' : 'Theirs is in', style: t.script.copyWith(fontSize: 18)),
                 ]),
         ),
@@ -412,7 +493,7 @@ class _Question extends StatelessWidget {
       ],
       for (final d in past) ...[
         const SizedBox(height: 12),
-        Text(d, style: t.stampT.copyWith(color: p.pencil)),
+        Text(prettyDay(d).toUpperCase(), style: t.stampT.copyWith(color: p.pencil)),
         Text(g.questionFor(d), style: t.italic.copyWith(fontSize: 14)),
         _Said(label: 'You', text: g.answers[d]!.mine!.text),
         _Said(label: 'Them', text: g.answers[d]!.theirs!.text),
@@ -446,8 +527,18 @@ class _Weather extends StatelessWidget {
     final theirs = g.theirMood;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Icon(theirs == null ? Icons.cloud_off_outlined : weatherIcon(theirs.index), size: 22, color: p.icon),
-        const SizedBox(width: 8),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, -0.3), end: Offset.zero).animate(a), child: c)),
+          child: Container(
+            key: ValueKey(theirs),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: p.glow, border: Border.all(color: p.pencil.withValues(alpha: 0.3))),
+            child: Icon(theirs == null ? Icons.cloud_off_outlined : weatherIcon(theirs.index), size: 22, color: theirs == null ? p.pencil : p.rust),
+          ),
+        ),
+        const SizedBox(width: 12),
         Expanded(child: Text(theirs == null ? 'No weather from them yet' : 'Theirs: ${theirs.label.toLowerCase()} (${theirs.weather})', style: t.small)),
       ]),
       const SizedBox(height: 10),
@@ -488,12 +579,15 @@ class _PulseDial extends StatefulWidget {
   State<_PulseDial> createState() => _PulseDialState();
 }
 
-class _PulseDialState extends State<_PulseDial> with SingleTickerProviderStateMixin {
+class _PulseDialState extends State<_PulseDial> with TickerProviderStateMixin {
   int bpm = 72;
   final List<DateTime> _taps = [];
   bool holding = false;
   Timer? _beat, _limit;
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  /// How much of the 60 s hold has gone, drawn as an arc round the dial.
+  late final AnimationController _held = AnimationController(vsync: this, duration: Together.maxPulse);
 
   void _tap() {
     final now = DateTime.now();
@@ -511,6 +605,8 @@ class _PulseDialState extends State<_PulseDial> with SingleTickerProviderStateMi
     _beat?.cancel();
     _limit?.cancel();
     if (on) {
+      HapticFeedback.mediumImpact();
+      _held.forward(from: 0);
       unawaited(widget.g.pulse(bpm));
       _beat = Timer.periodic(Duration(milliseconds: (60000 / bpm).round()), (_) {
         _c.forward(from: 0);
@@ -518,6 +614,7 @@ class _PulseDialState extends State<_PulseDial> with SingleTickerProviderStateMi
       });
       _limit = Timer(Together.maxPulse, () => _hold(false));
     } else {
+      _held.stop();
       unawaited(widget.g.pulse(0));
     }
   }
@@ -528,6 +625,7 @@ class _PulseDialState extends State<_PulseDial> with SingleTickerProviderStateMi
     _beat?.cancel();
     _limit?.cancel();
     _c.dispose();
+    _held.dispose();
     super.dispose();
   }
 
@@ -543,19 +641,23 @@ class _PulseDialState extends State<_PulseDial> with SingleTickerProviderStateMi
         onLongPressEnd: (_) => _hold(false),
         onLongPressCancel: () => _hold(false),
         child: AnimatedBuilder(
-          animation: _c,
+          animation: Listenable.merge([_c, _held]),
           builder: (context, _) {
             final v = Curves.easeOut.transform(1 - _c.value) * (_c.isAnimating ? 1 : 0);
-            return Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: holding ? p.mine : const Color(0x00000000),
-                border: Border.all(color: Color.lerp(p.pencil, p.rust, v)!, width: 2 + 3 * v),
+            return SizedBox.square(
+              dimension: 96,
+              child: CustomPaint(
+                painter: _DialPainter(p: p, beat: _c.isAnimating ? _c.value : -1, held: holding ? _held.value : 0, holding: holding),
+                child: Center(
+                  child: Transform.scale(
+                    scale: 1 + 0.08 * v,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('$bpm', style: t.name.copyWith(fontSize: 26, color: holding ? p.mineInk : p.ink)),
+                      Text('BPM', style: t.stampT.copyWith(fontSize: 8.5, color: holding ? p.stampOnMine : p.pencil)),
+                    ]),
+                  ),
+                ),
               ),
-              alignment: Alignment.center,
-              child: Text('$bpm', style: t.name.copyWith(fontSize: 24, color: holding ? p.mineInk : p.ink)),
             );
           },
         ),
@@ -599,7 +701,7 @@ class _Page extends StatelessWidget {
           ]),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(g.today, style: t.script.copyWith(fontSize: 18)),
+      Text(prettyDay(g.today), style: t.script.copyWith(fontSize: 18)),
       const SizedBox(height: 6),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         column('YOURS', _field(context, field, 'Today, I…', key: const ValueKey('page-field'), onChanged: g.writePage, lines: 4)),
@@ -608,7 +710,7 @@ class _Page extends StatelessWidget {
       ]),
       for (final d in older) ...[
         const SizedBox(height: 12),
-        Text(d, style: t.stampT.copyWith(color: p.pencil)),
+        Text(prettyDay(d).toUpperCase(), style: t.stampT.copyWith(color: p.pencil)),
         if (g.pages[d]!.mine != null) _Said(label: 'You', text: g.pages[d]!.mine!.text),
         if (g.pages[d]!.theirs != null) _Said(label: 'Them', text: g.pages[d]!.theirs!.text),
       ],
@@ -841,4 +943,117 @@ class CaptureNote extends StatelessWidget {
       Text(rec ? 'They tried to record the screen · $h:$m' : 'They tried to take a screenshot · $h:$m', style: context.deskType.script.copyWith(fontSize: 18)),
     ]);
   }
+}
+
+/// A wax seal: their answer is in, but it stays closed until both have written. Breathes gently while waiting.
+class _Seal extends StatefulWidget {
+  const _Seal({required this.filled});
+  final bool filled;
+  @override
+  State<_Seal> createState() => _SealState();
+}
+
+class _SealState extends State<_Seal> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.filled) _c.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => Transform.scale(
+        scale: 1 + 0.05 * Curves.easeInOut.transform(_c.value),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.filled ? p.rust : const Color(0x00000000),
+            border: Border.all(color: widget.filled ? p.rust : p.pencil, width: 1.4),
+            boxShadow: widget.filled ? [BoxShadow(color: p.shadow, blurRadius: 3, offset: const Offset(0, 1))] : null,
+          ),
+          child: Icon(Icons.lock_outline_rounded, size: 13, color: widget.filled ? const Color(0xFFF6ECDC) : p.pencil),
+        ),
+      ),
+    );
+  }
+}
+
+/// A focus-timer face: 60 ticks, a ripple on every beat, and (while held) a filled face and an arc for the time left.
+class _DialPainter extends CustomPainter {
+  _DialPainter({required this.p, required this.beat, required this.held, required this.holding});
+  final DeskPalette p;
+  final double beat, held;
+  final bool holding;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2 - 4;
+    if (holding) canvas.drawCircle(c, r - 8, Paint()..color = p.mine);
+    for (var i = 0; i < 60; i++) {
+      final a = i * math.pi / 30 - math.pi / 2;
+      final long = i % 5 == 0;
+      final o = Offset(math.cos(a), math.sin(a));
+      canvas.drawLine(c + o * (r - (long ? 7 : 4)), c + o * r,
+          Paint()
+            ..color = p.pencil.withValues(alpha: long ? 0.8 : 0.4)
+            ..strokeWidth = long ? 1.6 : 1
+            ..strokeCap = StrokeCap.round);
+    }
+    if (held > 0) {
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r + 2), -math.pi / 2, 2 * math.pi * (1 - held), false,
+          Paint()
+            ..color = p.rust
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..strokeCap = StrokeCap.round);
+    }
+    if (beat >= 0) {
+      // Two ripples, a lub and a dub.
+      for (final lag in [0.0, 0.22]) {
+        final v = ((beat - lag) / (1 - lag)).clamp(0.0, 1.0);
+        if (v <= 0) continue;
+        canvas.drawCircle(
+            c,
+            r - 10 + 22 * Curves.easeOut.transform(v),
+            Paint()
+              ..color = p.rust.withValues(alpha: 0.45 * (1 - v))
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2);
+      }
+    }
+    canvas.drawCircle(
+        c,
+        r - 10,
+        Paint()
+          ..color = holding ? p.mine : p.pencil.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4);
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter o) => o.beat != beat || o.held != held || o.holding != holding || o.p != p;
+}
+
+const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/// "Tuesday, 15 December" for a day key.
+String prettyDay(String key) {
+  final d = DateTime.tryParse(key);
+  if (d == null) return key;
+  return '${_days[d.weekday - 1]}, ${d.day} ${_monthNames[d.month - 1]}';
 }
