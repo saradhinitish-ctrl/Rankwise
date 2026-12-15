@@ -118,7 +118,8 @@ class ThreadViewState extends State<ThreadView> {
     _lastCount = n;
     // Whatever was not on the page before plays its entrance: new lines, and a line brought back by Undo.
     for (final l in t.lines) {
-      if (_known.add(l.id)) _fresh.add(l.id);
+      // Off screen (scrolled up), a line just takes its place: its entrance would play later, out of context.
+      if (_known.add(l.id) && atBottom) _fresh.add(l.id);
     }
     if (t.reactionNotice != null && !atBottom) heartDot = true;
     // New arrivals while scrolled up never move the list; they count on the jump button (11.7).
@@ -204,6 +205,7 @@ class ThreadViewState extends State<ThreadView> {
       setState(() => editing = null);
     } else {
       t.send(text.trimRight(), replyTo: replyTo?.id);
+      HapticFeedback.lightImpact(); // the stamp coming down (5.11)
       setState(() => replyTo = null);
     }
     field.clear();
@@ -382,12 +384,15 @@ class ThreadViewState extends State<ThreadView> {
     final ls = t.lines;
     final typing = widget.theirTyping?.value ?? false;
 
-    final rows = <Widget>[];
+    // Only the plan of the list is made here (cheap); each note is built when it scrolls into view, so a long
+    // history and a typing signal don't rebuild every note on every change.
+    final rows = <Widget Function()>[];
     for (var i = ls.length - 1; i >= 0; i--) {
       final l = ls[i];
-      rows.add(_row(context, ls, i));
-      if (l.id == firstUnreadId && unreadAtOpen > 0) rows.add(_UnreadDivider(count: unreadAtOpen));
-      if (startsDay(ls, i)) rows.add(_DateTape(label: dayLabel(l.at, now)));
+      final at = i;
+      rows.add(() => _row(context, ls, at));
+      if (l.id == firstUnreadId && unreadAtOpen > 0) rows.add(() => _UnreadDivider(count: unreadAtOpen));
+      if (startsDay(ls, i)) rows.add(() => _DateTape(label: dayLabel(l.at, now)));
     }
 
     final list = ListView.builder(
@@ -407,7 +412,7 @@ class ThreadViewState extends State<ThreadView> {
             ),
           );
         }
-        return rows[i - 1];
+        return rows[i - 1]();
       },
     );
 
@@ -575,8 +580,14 @@ class ThreadViewState extends State<ThreadView> {
             query: hlQuery,
             menuOpen: menuFor == l.id,
             onQuoteTap: quoted == null || quoted.gone ? null : () => _scrollTo(quoted.id),
-            onDoubleTap: () => t.react(l.id, quickReaction),
-            onMenu: () => setState(() => menuFor = menuFor == l.id ? null : l.id),
+            onDoubleTap: () {
+              HapticFeedback.selectionClick();
+              t.react(l.id, quickReaction);
+            },
+            onMenu: () {
+              if (menuFor != l.id) HapticFeedback.mediumImpact(); // the note lifts off the board (5.11)
+              setState(() => menuFor = menuFor == l.id ? null : l.id);
+            },
             onRetry: () => t.retry(l.id),
             menu: menuFor == l.id
                 ? _Menu(
@@ -827,22 +838,46 @@ class _Arrive extends StatefulWidget {
 class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
   late final SpringCurve curve = SpringCurve(widget.mine ? Motion.send : Motion.receive);
   late final AnimationController c = AnimationController(vsync: this, duration: curve.duration, value: widget.fresh ? 0 : 1);
+  // Set once, when the row first appears: a rebuild mid-entrance (a tick changing, a typing signal) must not cut it short.
+  late bool _playing = widget.fresh;
 
   @override
   void initState() {
     super.initState();
-    if (widget.fresh) c.forward();
+    if (_playing) {
+      // Several lines landing at once come in one after another, 30 ms apart (5.8).
+      final delay = widget.mine ? Duration.zero : Duration(milliseconds: 30 * _ArriveState._burst++);
+      _burstReset ??= Timer(const Duration(milliseconds: 120), () {
+        _ArriveState._burst = 0;
+        _burstReset = null;
+      });
+      if (delay == Duration.zero) {
+        c.forward();
+      } else {
+        _wait = Timer(delay, () {
+          if (mounted) c.forward();
+        });
+      }
+      c.addStatusListener((s) {
+        if (s == AnimationStatus.completed && mounted) setState(() => _playing = false);
+      });
+    }
   }
+
+  static int _burst = 0;
+  static Timer? _burstReset;
+  Timer? _wait;
 
   @override
   void dispose() {
+    _wait?.cancel();
     c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.fresh) return widget.child;
+    if (!_playing) return widget.child;
     final still = _still(context);
     return AnimatedBuilder(
       animation: c,
