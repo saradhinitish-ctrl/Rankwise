@@ -45,7 +45,9 @@ class DeskWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(DeskWidgets.PERIODIC)
+        try {
+            WorkManager.getInstance(context).cancelUniqueWork(DeskWidgets.PERIODIC)
+        } catch (t: Throwable) {}
         DeskLiveService.stop(context)
     }
 }
@@ -89,6 +91,14 @@ object DeskWidgets {
 
     /** Every 15 minutes (Android's shortest), with a network, while a card is on the home screen. */
     fun schedule(ctx: Context, now: Boolean = false) {
+        try {
+            scheduleOrThrow(ctx, now)
+        } catch (t: Throwable) {
+            // The live card and the open app still keep it fresh; never let the backup check take the app down.
+        }
+    }
+
+    private fun scheduleOrThrow(ctx: Context, now: Boolean) {
         if (!hasWidgets(ctx)) return
         val wm = WorkManager.getInstance(ctx)
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

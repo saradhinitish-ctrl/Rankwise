@@ -37,9 +37,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "in.rankwise/desk").setMethodCallHandler { call, result ->
             when (call.method) {
                 "show" -> {
-                    (call.arguments as? Map<*, *>)?.let { DeskWidgets.save(applicationContext, it) }
-                    DeskWidgets.schedule(applicationContext)
-                    DeskLiveService.start(applicationContext) // from the open app, Android allows it
+                    try {
+                        (call.arguments as? Map<*, *>)?.let { DeskWidgets.save(applicationContext, it) }
+                        DeskWidgets.schedule(applicationContext)
+                        DeskLiveService.start(applicationContext) // from the open app, Android allows it
+                    } catch (t: Throwable) {
+                        // The home-screen card is extra; it must never close the app.
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
