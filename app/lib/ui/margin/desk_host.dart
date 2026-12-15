@@ -16,6 +16,7 @@ import '../../sync/pairing.dart';
 import 'media_view.dart';
 import 'call_view.dart';
 import 'desk_art.dart';
+import 'beacon_strip.dart';
 import 'thread_view.dart';
 
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
@@ -70,7 +71,14 @@ class _DeskHostState extends State<DeskHost> {
       );
       final kit = s.media;
       final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
-      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
+      final Widget withCall = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
+      final inbox = s.beacons;
+      final Widget withMedia = inbox == null
+          ? withCall
+          : Stack(children: [
+              Positioned.fill(child: withCall),
+              Positioned(top: 56, left: 0, right: 0, child: SafeArea(bottom: false, child: BeaconStrip(inbox: inbox))),
+            ]);
       if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [

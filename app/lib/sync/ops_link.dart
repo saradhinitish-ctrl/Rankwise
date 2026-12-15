@@ -71,6 +71,16 @@ class OpsLink implements Link {
         to: peers, ping: ping ? {for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p.deviceId} : const {});
   }
 
+  /// Silent SOS: the other person's signal keys, as they arrive (device id, key).
+  void Function(String deviceId, String key)? onBeaconKey;
+
+  /// Gives my signal key to the other person's devices only (never to my own: they never receive my signals).
+  Future<void> sendBeaconKey(String deviceId, String key) async {
+    final theirs = [for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p];
+    if (theirs.isEmpty) return;
+    await messenger.send([jsonEncode({'bk': {'d': deviceId, 'k': key}})], to: theirs);
+  }
+
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
 
@@ -94,6 +104,8 @@ class OpsLink implements Link {
     final cl = body['cl'];
     if (cl is Map) onCall?.call(cl.cast<String, Object?>(), m.sender, DateTime.fromMillisecondsSinceEpoch(m.ts));
     if (body.containsKey('hs')) onHealth?.call(body['hs']);
+    final bk = body['bk'];
+    if (bk is Map && !own && bk['d'] == m.sender && bk['k'] is String) onBeaconKey?.call(m.sender, bk['k'] as String);
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
     if (hist is String && !own && body['flip'] == true && acceptTheirHistory) {

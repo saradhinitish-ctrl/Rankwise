@@ -12,6 +12,7 @@ import '../sync/firebase_config.dart';
 import '../sync/messenger.dart';
 import '../sync/ops_link.dart';
 import '../sync/lost_device.dart' show sendHold;
+import '../sync/beacon.dart';
 import '../sync/pairing.dart';
 import '../crypto/identity.dart' show DeviceCert;
 import '../sync/rtdb.dart';
@@ -469,6 +470,7 @@ class DeskSession extends ChangeNotifier {
     _readMark = t.readUpTo;
     t.addListener(_readMoved);
     m.start();
+    await _startBeacons(l, s, mine);
     await pr.publishProfile(s);
     await pr.publishIndex(s);
     await _saveWatch(mine);
@@ -495,6 +497,41 @@ class DeskSession extends ChangeNotifier {
       thread?.addCallNote(video: x.video, mine: x.mine, how: how, length: x.length, at: c.startedAt);
     };
     l.onCall = (signal, from, at) => unawaited(c.receive(signal, from: from, sentAt: at).catchError((_) {}));
+  }
+
+  /// Silent SOS: signals from the other person, newest first (shown as a strip over the notes).
+  BeaconInbox? beacons;
+  StreamSubscription<dynamic>? _beaconSub;
+
+  Future<void> _startBeacons(OpsLink l, PairState s, String mine) async {
+    final saved = await _file('bk.bin').read();
+    final keys = <String, Uint8List>{
+      if (saved != null)
+        for (final e in (jsonDecode(saved) as Map<String, dynamic>).entries) e.key: base64.decode(e.value as String),
+    };
+    final inbox = beacons = BeaconInbox(pid: s.pid, keys: keys);
+    l.onBeaconKey = (device, k) {
+      if (!members.any((x) => x.cert.deviceId == device && x.rootId != myRootId)) return;
+      final b = base64.decode(k);
+      if (b.length != 32 || listEquals(keys[device], b)) return;
+      keys[device] = b;
+      unawaited(_file('bk.bin').write(jsonEncode({for (final e in keys.entries) e.key: base64.encode(e.value)})));
+    };
+    await _shareBeaconKey(mine);
+    _beaconSub = _db!.stream('p/${s.pid}/s/${s.uid}').listen((box) async {
+      for (final k in await inbox.take(box)) {
+        unawaited(_db?.delete('p/${s.pid}/s/${s.uid}/$k').catchError((_) {}));
+      }
+    }, onError: (_) {});
+  }
+
+  /// Keeps my signal key (made once per device) and the other person's device list in the Keychain / Keystore, so
+  /// the signal can go out from Practice while this area is locked; and gives the key to their devices.
+  Future<void> _shareBeaconKey(String mine) async {
+    final st = secure, s = state, l = _link;
+    if (st == null || s == null || l == null) return;
+    final kit = await BeaconKit.ensure(st, pid: s.pid, uid: s.uid, deviceId: s.deviceId, theirUids: [for (final x in members) if (x.rootId != mine) x.uid]);
+    await l.sendBeaconKey(s.deviceId, base64.encode(kit.key)).catchError((_) {});
   }
 
   String? _readMark;
@@ -683,6 +720,7 @@ class DeskSession extends ChangeNotifier {
       } catch (_) {}
     }
     requests = [for (final r in waiting) if (!grants.containsKey(r.rootId)) r];
+    if (now.any((x) => !before.contains(x.uid) && x.rootId != mine)) await _shareBeaconKey(mine);
     await pr.publishProfile(s);
     await _saveWatch(mine);
     notifyListeners();
@@ -698,6 +736,7 @@ class DeskSession extends ChangeNotifier {
     _closed = true;
     _poll?.cancel();
     _sweeper?.cancel();
+    unawaited(_beaconSub?.cancel());
     _healthSend?.cancel();
     _healthSave?.cancel();
     health?.removeListener(_healthChanged);

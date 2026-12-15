@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'sync/lost_device.dart';
+import 'sync/beacon.dart';
+import 'ui/widgets/date_knock.dart' show TodaySignal;
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -244,6 +247,9 @@ class Background {
   }
 
   Future<void> stopWatch() async {
+    _beacon?.dispose();
+    _beacon = null;
+    TodaySignal.fire = null;
     final w = _watch;
     _watch = null;
     await w?.stop();
@@ -290,6 +296,47 @@ class Background {
     if (now != null && now.on) closePrivate.value++;
   }
 
+  /// Silent SOS, receiving while locked: a new signal pings like a new line (nothing more shows outside the private
+  /// area); the first at once, then at most every 5 minutes while it stays on.
+  final Set<Object?> _beaconSeen = {};
+  DateTime? _beaconPingAt;
+  void _beaconPing(Object? box) {
+    if (box is! Map) return;
+    final fresh = [for (final e in box.entries) if (Beacon.isBeacon(e.value) && _beaconSeen.add(e.key)) e.key];
+    if (fresh.isEmpty) return;
+    final now = DateTime.now();
+    if (_beaconPingAt != null && now.difference(_beaconPingAt!) < const Duration(minutes: 5)) return;
+    _beaconPingAt = now;
+    unawaited(notices.arrival(now));
+  }
+
+  /// Silent SOS, sending: the Today gesture. Works with the private area locked.
+  BeaconSender? _beacon;
+  Future<bool?> _fireBeacon(Rtdb db) async {
+    final kit = BeaconKit.decode(await door.secure.read(BeaconKit.storeKey));
+    if (kit == null || kit.theirUids.isEmpty) return null;
+    final old = _beacon;
+    final b = (old != null && old.active) ? old : (_beacon = BeaconSender(db: db, kit: kit, place: _place));
+    return b.toggle();
+  }
+
+  static Future<Place?> _place() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return null;
+      final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)));
+      return (lat: p.latitude, lon: p.longitude, accuracy: p.accuracy);
+    } catch (_) {
+      try {
+        final p = await Geolocator.getLastKnownPosition();
+        return p == null ? null : (lat: p.latitude, lon: p.longitude, accuracy: p.accuracy);
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
   /// Android keeps the connection alive in the background only when "Stay connected" is on (default off), because
   /// Android then shows a small notice for it. Otherwise no service runs and nothing is shown but pings.
   bool _stay = false;
@@ -332,8 +379,12 @@ class Background {
     _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()),
         onTombstone: () => unawaited(_tombstone()),
         onUnlinked: () => unawaited(_unlinked()),
-        onSignals: lost == null ? null : (box) => unawaited(_held(lost, box)))
+        onSignals: (box) {
+          _beaconPing(box);
+          if (lost != null) unawaited(_held(lost, box));
+        })
       ..start();
+    TodaySignal.fire = () => _fireBeacon(db);
   }
 }
 

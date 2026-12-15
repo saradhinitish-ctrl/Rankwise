@@ -9,6 +9,7 @@ import '../widgets/card.dart';
 import '../widgets/keycap.dart';
 import '../widgets/marks.dart';
 import '../widgets/today_entry.dart';
+import '../widgets/date_knock.dart';
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -138,7 +139,7 @@ class _Head extends StatelessWidget {
             ),
             SizedBox(height: wide ? 6 : 12),
             Wrap(spacing: wide ? 0 : 12, runSpacing: 4, children: [
-              Text(longDate(now), style: t.aside.copyWith(fontSize: 17)),
+              DateKnock(key: const ValueKey('today-date'), child: Text(longDate(now), style: t.aside.copyWith(fontSize: 17))),
               if (wide)
                 Text(streakLine, style: t.aside.copyWith(fontSize: 17))
               else if (streak > 0)
