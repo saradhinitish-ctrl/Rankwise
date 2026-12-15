@@ -97,7 +97,8 @@ class WatchRecord {
 /// Listens, without opening anything, to: this device's mailbox (a flagged bundle from the other person means a
 /// new line), the read cursors of my other devices (I read it elsewhere), and the wipe tombstone.
 class MailboxWatch {
-  MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onFresh, DateTime Function()? clock})
+  MailboxWatch({required this.db, required this.record, required this.onArrival, required this.onReadElsewhere, this.onTombstone, this.onUnlinked,
+      this.onSignals, this.onFresh, this.memberCheckEvery = const Duration(seconds: 60), DateTime Function()? clock})
       : _now = clock ?? DateTime.now;
 
   final Rtdb db;
@@ -109,7 +110,16 @@ class MailboxWatch {
   /// The mailbox keys of the new flagged bundles from the other person (push ids, sortable by time). The desk card's
   /// turn mark uses them to tell new lines from ones it already showed after a relaunch.
   final void Function(List<String> keys)? onFresh;
+  /// Lost device, erase (Kira's kill switch): another of my devices unlinked this one. Checked at start, whenever
+  /// this device's entry changes, and every [memberCheckEvery]; the caller erases the private area, no PIN needed.
+  final void Function()? onUnlinked;
+
+  /// Lost device, hold: what is in this device's signal box `p/{pid}/s/{uid}`.
+  final void Function(Object? box)? onSignals;
+  final Duration memberCheckEvery;
   final DateTime Function() _now;
+  Timer? _member;
+  bool _unlinked = false;
 
   final List<StreamSubscription<dynamic>> _subs = [];
   final Set<String> _seen = {};
@@ -122,9 +132,42 @@ class MailboxWatch {
     _subs.add(db.stream('w/${record.pid}').listen((v) {
       if (v != null) onTombstone?.call();
     }));
+    if (onSignals != null) {
+      _subs.add(db.stream('p/${record.pid}/s/${record.uid}').listen((v) {
+        if (v is Map && v.isNotEmpty) onSignals!(v);
+      }));
+    }
+    if (onUnlinked != null) {
+      _subs.add(db.stream('p/${record.pid}/k/${record.uid}').listen((v) {
+        if (v == null) unawaited(checkMember());
+      }));
+      unawaited(checkMember());
+      _member = Timer.periodic(memberCheckEvery, (_) => unawaited(checkMember()));
+    }
+  }
+
+  /// True if this device is still linked. An entry that is gone, or a read the rules now refuse, means it was
+  /// unlinked; a network error means nothing.
+  Future<bool> checkMember() async {
+    if (_unlinked) return false;
+    bool gone;
+    try {
+      gone = await db.get('p/${record.pid}/k/${record.uid}') == null;
+    } on RtdbException catch (e) {
+      // Only the rules' own refusal counts; an expired or bad token (also a 401) must never erase anything.
+      gone = (e.status == 401 || e.status == 403) && e.body.toLowerCase().contains('permission denied');
+    } catch (_) {
+      return true;
+    }
+    if (!gone) return true;
+    _unlinked = true;
+    _member?.cancel();
+    onUnlinked?.call();
+    return false;
   }
 
   Future<void> stop() async {
+    _member?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }

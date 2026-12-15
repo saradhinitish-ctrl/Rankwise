@@ -5,12 +5,14 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../crypto/primitives.dart';
+import 'media.dart' show Att;
 
 /// A letter that stays sealed until a date (25.14, "open when"). The text is encrypted with a key of its own; the
 /// key stays on the writer's devices and is released by whichever of them is awake once [openAt] passes, so not
 /// even the reader's device can open it early.
 class Letter {
-  Letter({required this.id, required this.mine, required this.title, required this.openAt, required this.at, required this.sealed, required this.nonce, this.key, this.text});
+  Letter({required this.id, required this.mine, required this.title, required this.openAt, required this.at, required this.sealed, required this.nonce, this.key, this.text,
+      this.blobs = const []});
   final String id;
   final bool mine;
   final String title;
@@ -23,6 +25,13 @@ class Letter {
   /// The opened text, once [key] is known and it checked out.
   String? text;
 
+  /// Time capsule (Kira, 15 Dec): photos and voice notes sealed in with the text. Their media keys are inside the
+  /// sealed part, so they open only with the letter; [blobs] names the encrypted bytes in the clear so every device
+  /// fetches them at once, before the relay's 7-day sweep, and can show them on the day.
+  final List<String> blobs;
+  List<Att> att = const [];
+  bool get capsule => blobs.isNotEmpty;
+
   /// Mine: the key has gone out to the reader.
   bool released = false;
 
@@ -34,14 +43,14 @@ class Letter {
   Map<String, Object?> toJson() => {
         'id': id, 'm': mine, 'ti': title, 'oa': openAt.millisecondsSinceEpoch, 'at': at.millisecondsSinceEpoch,
         'c': base64.encode(sealed), 'n': base64.encode(nonce), if (key != null) 'k': base64.encode(key!),
-        if (released) 'rl': true, if (read) 'rd': true,
+        if (released) 'rl': true, if (read) 'rd': true, if (blobs.isNotEmpty) 'bl': blobs,
       };
 
   static Letter fromJson(Map<String, dynamic> j) => Letter(
         id: j['id'] as String, mine: j['m'] as bool, title: j['ti'] as String,
         openAt: DateTime.fromMillisecondsSinceEpoch(j['oa'] as int), at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
         sealed: base64.decode(j['c'] as String), nonce: base64.decode(j['n'] as String),
-        key: j['k'] == null ? null : base64.decode(j['k'] as String))
+        key: j['k'] == null ? null : base64.decode(j['k'] as String), blobs: ((j['bl'] as List?) ?? const []).cast<String>())
     ..released = (j['rl'] as bool?) ?? false
     ..read = (j['rd'] as bool?) ?? false;
 }
@@ -213,15 +222,19 @@ class Keepsakes extends ChangeNotifier {
 
   static const maxLetterLength = 4096;
 
-  Future<Letter> write({required String title, required String text, required DateTime openAt}) async {
+  Future<Letter> write({required String title, required String text, required DateTime openAt, List<Att> att = const []}) async {
     final id = _newId();
     final key = _random(32), nonce = _random(12);
-    final sealed = await Prim.seal(key, nonce, utf8.encode(text), aad: utf8.encode('rankwise-letter-$id'));
+    // A capsule seals its media keys with the text; a plain letter stays plain text (older versions read it).
+    final payload = att.isEmpty ? text : jsonEncode({'cap': 1, 'x': text, 'a': [for (final a in att) a.toJson()]});
+    final sealed = await Prim.seal(key, nonce, utf8.encode(payload), aad: utf8.encode('rankwise-letter-$id'));
     final now = _now();
-    final l = Letter(id: id, mine: true, title: title.trim(), openAt: openAt, at: now, sealed: sealed, nonce: nonce, key: key, text: text);
+    final blobs = [for (final a in att) a.blob];
+    final l = Letter(id: id, mine: true, title: title.trim(), openAt: openAt, at: now, sealed: sealed, nonce: nonce, key: key, text: text, blobs: blobs)
+      ..att = att;
     _letters[id] = l;
     send({'o': 'lt', 'id': id, 'ti': l.title, 'oa': openAt.millisecondsSinceEpoch, 'at': now.millisecondsSinceEpoch,
-      'c': base64.encode(sealed), 'n': base64.encode(nonce)});
+      'c': base64.encode(sealed), 'n': base64.encode(nonce), if (blobs.isNotEmpty) 'bl': blobs});
     send({'o': 'lko', 'id': id, 'k': base64.encode(key)});
     _changed();
     releaseDue();
@@ -259,11 +272,28 @@ class Keepsakes extends ChangeNotifier {
     _changed();
   }
 
+  /// The opened payload of a capsule: its text and media.
+  static ({String text, List<Att> att})? capsuleOf(String payload) {
+    try {
+      final j = jsonDecode(payload);
+      if (j is! Map || j['cap'] != 1) return null;
+      return (text: j['x'] as String, att: [for (final a in j['a'] as List) Att.fromJson((a as Map).cast<String, dynamic>())]);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Called with a capsule's blob ids when it arrives here, so the encrypted bytes are fetched and kept now.
+  void Function(List<String> blobs)? onBlobs;
+
   Future<void> _unseal(Letter l) async {
     final k = l.key;
     if (k == null || l.text != null) return;
     try {
-      l.text = utf8.decode(await Prim.open(k, l.nonce, l.sealed, aad: utf8.encode('rankwise-letter-${l.id}')));
+      final payload = utf8.decode(await Prim.open(k, l.nonce, l.sealed, aad: utf8.encode('rankwise-letter-${l.id}')));
+      final cap = l.capsule ? capsuleOf(payload) : null;
+      l.text = cap?.text ?? payload;
+      if (cap != null) l.att = cap.att;
       _changed();
     } catch (_) {
       l.key = null; // a key that doesn't fit is ignored; the right one can still come
@@ -299,8 +329,11 @@ class Keepsakes extends ChangeNotifier {
         if (!_applyCd(v == 0 ? null : Countdown(label: op['x'] as String, at: DateTime.fromMillisecondsSinceEpoch(v)), op['at'] as int)) return true;
       case 'lt':
         if (id == null || _letters.containsKey(id)) return true;
+        final blobs = ((op['bl'] as List?) ?? const []).cast<String>();
         _letters[id] = Letter(id: id, mine: own, title: op['ti'] as String, openAt: DateTime.fromMillisecondsSinceEpoch(op['oa'] as int),
-            at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), sealed: base64.decode(op['c'] as String), nonce: base64.decode(op['n'] as String));
+            at: DateTime.fromMillisecondsSinceEpoch(op['at'] as int), sealed: base64.decode(op['c'] as String), nonce: base64.decode(op['n'] as String),
+            blobs: blobs);
+        if (blobs.isNotEmpty) onBlobs?.call(blobs);
         final early = _early.remove(id);
         if (early != null) {
           _letters[id]!.key = early;
@@ -385,6 +418,7 @@ class Keepsakes extends ChangeNotifier {
       final l = Letter.fromJson(x);
       if (_letters.containsKey(l.id)) continue;
       _letters[l.id] = l;
+      if (l.capsule) onBlobs?.call(l.blobs);
       await _unseal(l);
     }
     _changed();

@@ -81,6 +81,15 @@ class OpsLink implements Link {
 
   /// The round-2 rituals (mood, good night, daily question, page, focus pulse, capture notices) ride beside the ops.
   late final ExtraLink extra = _Extra(this);
+  /// Silent SOS: the other person's signal keys, as they arrive (device id, key).
+  void Function(String deviceId, String key)? onBeaconKey;
+
+  /// Gives my signal key to the other person's devices only (never to my own: they never receive my signals).
+  Future<void> sendBeaconKey(String deviceId, String key) async {
+    final theirs = [for (final p in messenger.peers) if (!_own.contains(p.deviceId)) p];
+    if (theirs.isEmpty) return;
+    await messenger.send([jsonEncode({'bk': {'d': deviceId, 'k': key}})], to: theirs);
+  }
 
   /// Set while this device waits for a restored history from the other person.
   bool acceptTheirHistory = false;
@@ -114,6 +123,8 @@ class OpsLink implements Link {
       desk?.mergeSnapshot(tbh, flip: true);
       _takeTheirDesk = false;
     }
+    final bk = body['bk'];
+    if (bk is Map && !own && bk['d'] == m.sender && bk['k'] is String) onBeaconKey?.call(m.sender, bk['k'] as String);
     final hist = body['hist'];
     if (hist is String && own) thread?.mergeSnapshot(hist);
     final ks = body['ks'];

@@ -72,6 +72,15 @@ class EntryGate {
   final Future<bool> Function()? resetAllowed;
   PinSet? pins;
 
+  /// Lost device, hold (see `sync/lost_device.dart`).
+  Future<bool> held() async {
+    final b = await settings.read(holdKey);
+    return b != null && b.isNotEmpty && b[0] == 1;
+  }
+
+  /// Same key as `HoldState.key`; kept here so the vault does not depend on sync.
+  static const holdKey = 'syncPause';
+
   static const counterKey = 'wrongPinCounter';
   static const pinsKey = 'pins';
 
@@ -150,6 +159,12 @@ class EntryGate {
 
     switch (result.kind) {
       case PinKind.main:
+        // Held from another of my devices (lost device): the main PIN reads as a wrong one, without counting, until
+        // that device releases the hold.
+        if (await held()) {
+          await _store(before);
+          return const EntryOutcome(showsCorrect: false);
+        }
         await _store(0);
         return EntryOutcome(showsCorrect: false, opensRoom: true, databaseKey: result.databaseKey, previousWrongAttempts: before);
       case PinKind.decoy:
