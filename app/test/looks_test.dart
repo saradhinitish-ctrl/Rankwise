@@ -126,14 +126,14 @@ void main() {
     expect(find.byKey(const ValueKey('look-1')), findsOneWidget);
     await expectLater(find.byKey(const ValueKey('shot')), matchesGoldenFile('goldens/look_chooser.png'));
     // Choosing a look switches the whole area and closes the chooser.
-    await tester.tap(find.byKey(const ValueKey('look-2')));
+    await tester.tap(find.byKey(const ValueKey('look-4')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(LookChoice.current.value, 2);
-    expect(find.byKey(const ValueKey('look-2')), findsNothing);
+    expect(LookChoice.current.value, 4);
+    expect(find.byKey(const ValueKey('look-4')), findsNothing);
     final ctx = tester.element(find.byType(ThreadView));
-    expect(DeskPalette.of(ctx).look, 2);
+    expect(DeskPalette.of(ctx).look, 4);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
     me.dispose();
@@ -148,6 +148,18 @@ void main() {
     await LookChoice.load(dir);
     expect(LookChoice.current.value, 4);
     LookChoice.current.value = 0;
+    await dir.delete(recursive: true);
+  });
+
+  test('a retired look falls back to the paper desk', () async {
+    final dir = await Directory.systemTemp.createTemp('look');
+    for (final gone in [2, 3, 9]) {
+      await File('${dir.path}/look').writeAsString('$gone');
+      LookChoice.current.value = 1;
+      await LookChoice.load(dir);
+      expect(LookChoice.current.value, 0);
+      expect(Looks.paletteFor(gone), isNull);
+    }
     await dir.delete(recursive: true);
   });
 
