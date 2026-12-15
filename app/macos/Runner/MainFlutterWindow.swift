@@ -253,7 +253,7 @@ enum InstallChannel {
   }
 }
 
-/// The desk card (Kira, 15 Dec): a small JEE countdown in the Rankwise book style that floats in front of every window
+/// The desk card (Kira, 15 Dec): a small JEE countdown in the Rankwise book style that sits on the desktop like a desktop widget (behind every app window, Kira 15 Dec)
 /// and every Space. Dart (practice/desk_card.dart) sends what to draw; the card never receives anything but study
 /// figures and one flag, `turn`, which only changes the colour of the full stop after the count (coral, or green).
 /// A click (not a drag) brings Rankwise forward on Today.
@@ -291,9 +291,11 @@ enum DeskCard {
       DeskFonts.register()
       let size = NSSize(width: 304, height: 164)
       let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-      p.isFloatingPanel = true
-      p.level = .floating
-      p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+      // Desktop level: above the wallpaper and the desktop icons, below every app window, on every Space, and it stays
+      // put in Mission Control and when windows are swept aside to show the desktop.
+      p.isFloatingPanel = false
+      p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+      p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
       p.hidesOnDeactivate = false
       p.isReleasedWhenClosed = false
       p.backgroundColor = .clear
