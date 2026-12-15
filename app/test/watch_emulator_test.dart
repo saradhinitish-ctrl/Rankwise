@@ -143,6 +143,18 @@ void main() {
       return turn3.lit.value;
     }, what: 'a poll alone turns it green');
     await w3.stop();
+
+    // A watch record made before it knew the other person's devices (paired, or they added a device, while this
+    // Mac was locked): the watch reads the member list itself, so the card still turns green without opening the app.
+    final turn4 = newTurn();
+    final w4 = MailboxWatch(db: db, record: rec.copyWith(theirDevices: {}, ownUids: {}), onArrival: (_) {}, onFresh: turn4.fresh, onReadElsewhere: () {})
+      ..start();
+    await until(() => w4.record.theirDevices.contains(a.state!.deviceId), what: 'their devices learned while locked');
+    expect(w4.record.ownUids, contains(b2.state!.uid));
+    await turn4.clear();
+    a.thread!.send('fourth');
+    await until(() => turn4.lit.value, what: 'green on arrival with a stale record');
+    await w4.stop();
     db.close();
     auth.close();
     a.dispose();
