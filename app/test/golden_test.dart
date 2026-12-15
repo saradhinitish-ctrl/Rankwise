@@ -278,7 +278,7 @@ void main() {
         MaterialApp(
           debugShowCheckedModeBanner: false,
           builder: (context, c) => RwScope(night: night, child: c!),
-          home: ThreadView(thread: me, name: 'Asha', subtitle: ValueNotifier('online'), theirTyping: ValueNotifier(true), clock: () => DateTime(2026, 12, 13, 20, 24)),
+          home: ThreadView(thread: me, name: 'Doubt notes', subtitle: ValueNotifier('online'), theirTyping: ValueNotifier(true), clock: () => DateTime(2026, 12, 13, 20, 24)),
         ),
         name,
       );

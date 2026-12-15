@@ -86,3 +86,9 @@ Voice and video calls now work between the two of you, with screen sharing insid
 ## More for the conversation (15 December)
 
 Pinned notes (up to 3, shared, a strip under the header that cycles), private stars with a Starred filter in search, call notes in the timeline with Call back, Forward, an Info card with sent, delivered and read times, and link previews made by the sender while typing. Disappearing notes (off, 24 hours, 7 days, 90 days; shared, noted in the timeline for both; the sender's timer starts at send, the reader's at read; swept every 20 s and at unlock) are set on the Devices page. Send later: long-press or right-click the stamp for In 1 hour, Tonight 10 pm, Tomorrow 8 am or a chosen time; a "Scheduled (n)" bar above the composer sends now or deletes; any of my unlocked devices sends it when due.
+
+## Disguised sessions and no names (15 Dec, Kira)
+- The notes are titled "Doubt notes"; no person's name or device name appears in the header, call view or quotes (DeskHost.title). Test fixtures and goldens use the same label.
+- An incoming call is never a call screen: it is a "Live doubt session" slip with a countdown over the notes (SessionCard). No ringtone, no vibration pattern, no phone icons. A plain tap drops back to Practice; "Not now" declines; only long-press on the countdown then two taps within 2.5 s answers (SessionKnock). An unanswered one disappears with no missed screen.
+- While the area is locked the invite arrives as an ordinary cue-word ping (the mailbox has no call flag and the rules allow none), so the person opens the area first and then answers on the slip.
+- Wording: sessions, not calls (header buttons, timeline notes, end states). Android's foreground notice was already "Focus session".

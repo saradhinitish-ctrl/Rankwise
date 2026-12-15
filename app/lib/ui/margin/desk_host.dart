@@ -21,6 +21,9 @@ import 'thread_view.dart';
 /// What the private area shows once unlocked: pairing until both people are set up, then the conversation (10).
 class DeskHost extends StatefulWidget {
   const DeskHost({super.key, required this.session, required this.onLock, this.name = '', this.restoreWords, this.openingStatus});
+
+  /// The header title of the notes: a study notebook, not a person.
+  static const title = 'Doubt notes';
   final DeskSession session;
   final VoidCallback onLock;
 
@@ -55,10 +58,10 @@ class _DeskHostState extends State<DeskHost> {
   @override
   Widget build(BuildContext context) {
     if (s.step == DeskStep.ready && s.thread != null) {
-      final theirs = s.members.where((m) => m.rootId != s.myRootId).toList();
       final view = ThreadView(
         thread: s.thread!,
-        name: widget.name.isNotEmpty ? widget.name : (theirs.isEmpty ? '' : (theirs.first.name ?? '')),
+        // Never a person's name (Kira): the notes are titled like a study notebook.
+        name: widget.name.isNotEmpty ? widget.name : DeskHost.title,
         onLock: widget.onLock,
         onDevices: () => showDevices(context, s),
         safetySeed: s.state?.pid ?? 'rankwise',
@@ -67,7 +70,7 @@ class _DeskHostState extends State<DeskHost> {
       );
       final kit = s.media;
       final Widget withKit = kit == null ? view : MediaScope(kit: kit, child: DropIn(kit: kit, child: view));
-      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, child: withKit);
+      final Widget withMedia = s.call == null ? withKit : CallLayer(call: s.call!, name: view.name, onExit: widget.onLock, child: withKit);
       if (s.requests.isEmpty) return withMedia;
       final r = s.requests.first;
       return Stack(children: [

@@ -51,7 +51,7 @@ Future<(Thread, FakeRecorder, MediaKit)> setUpKit(WidgetTester tester) async {
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
     builder: (context, c) => RwScope(night: false, child: c!),
-    home: MediaScope(kit: kit, child: ThreadView(thread: t, name: 'Asha')),
+    home: MediaScope(kit: kit, child: ThreadView(thread: t, name: 'Doubt notes')),
   ));
   await tester.pump();
   return (t, rec, kit);

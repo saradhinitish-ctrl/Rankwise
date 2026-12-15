@@ -103,7 +103,7 @@ void main() {
     p.dispose();
   });
 
-  testWidgets('pin and star from the menu; the pinned strip shows and unpins; a missed call offers call back', (tester) async {
+  testWidgets('pin and star from the menu; the pinned strip shows and unpins; a missed session offers to start again', (tester) async {
     tester.view.physicalSize = const Size(900, 700) * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -116,10 +116,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       builder: (context, c) => RwScope(night: false, child: c!),
-      home: ThreadView(thread: p.me, name: 'Asha', clock: () => p.now, onCall: (v) => calledBack = v),
+      home: ThreadView(thread: p.me, name: 'Doubt notes', clock: () => p.now, onCall: (v) => calledBack = v),
     ));
     await tester.pump();
-    expect(find.text('Missed voice call'), findsOneWidget);
+    expect(find.text('Missed voice session'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('call-back')));
     expect(calledBack, isFalse);
 
@@ -180,7 +180,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
       builder: (context, c) => RwScope(night: false, child: c!),
-      home: ThreadView(thread: p.me, name: 'Asha', clock: () => p.now, linkPreviews: fetch),
+      home: ThreadView(thread: p.me, name: 'Doubt notes', clock: () => p.now, linkPreviews: fetch),
     ));
     await tester.pump();
     await tester.enterText(find.byType(EditableText), 'read https://example.com/es');

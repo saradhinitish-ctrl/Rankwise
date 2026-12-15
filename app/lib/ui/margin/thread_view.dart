@@ -763,8 +763,8 @@ class ThreadViewState extends State<ThreadView> {
                 ),
               ),
               if (widget.onCall != null) ...[
-                _IconTap(key: const ValueKey('voice-call'), icon: Icons.call_outlined, label: 'Voice call', onTap: () => widget.onCall!(false)),
-                _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video call', onTap: () => widget.onCall!(true)),
+                _IconTap(key: const ValueKey('voice-call'), icon: Icons.headphones_outlined, label: 'Voice session', onTap: () => widget.onCall!(false)),
+                _IconTap(key: const ValueKey('video-call'), icon: Icons.videocam_outlined, label: 'Video session', onTap: () => widget.onCall!(true)),
               ],
               if (widget.onDevices != null) _IconTap(key: const ValueKey('devices'), icon: Icons.devices_rounded, label: 'Devices', onTap: widget.onDevices),
               _IconTap(key: const ValueKey('open-search'), icon: Icons.search_rounded, label: 'Search', onTap: () => setState(() => searching = true)),
@@ -1990,7 +1990,7 @@ class _CallNote extends StatelessWidget {
     final video = c['v'] == true;
     final how = c['h'] as String? ?? 'done';
     final ms = c['ms'] as int?;
-    final kind = video ? 'Video call' : 'Voice call';
+    final kind = video ? 'Video session' : 'Voice session';
     final missed = how == 'missed' && !line.mine;
     String mins(int ms) {
       final m = (ms / 60000).round();
@@ -2010,7 +2010,7 @@ class _CallNote extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(video ? Icons.videocam_outlined : (missed ? Icons.phone_missed_outlined : Icons.call_outlined), size: 15, color: missed ? p.rust : p.pencil),
+          Icon(video ? Icons.videocam_outlined : (missed ? Icons.history_rounded : Icons.headphones_outlined), size: 15, color: missed ? p.rust : p.pencil),
           const SizedBox(width: 7),
           Text(text, key: ValueKey('note-${line.id}'), style: type.small.copyWith(fontSize: 13.5, color: missed ? p.rust : p.ink)),
           const SizedBox(width: 6),
@@ -2022,7 +2022,7 @@ class _CallNote extends StatelessWidget {
               onTap: () => onCall!(video),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Text('Call back', style: type.small.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.rust)),
+                child: Text('Start again', style: type.small.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.rust)),
               ),
             ),
           ],
