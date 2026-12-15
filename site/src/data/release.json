@@ -3,11 +3,11 @@
   "minMac": "macOS 15 or later",
   "minAndroid": "Android 10 or later",
   "mac": {
-    "url": "/dl/Rankwise-1.4.3.dmg?b=49444327868",
-    "bytes": 33756584
+    "url": "/dl/Rankwise-1.4.3.dmg?b=49446396803",
+    "bytes": 33761328
   },
   "android": {
-    "url": "/dl/Rankwise-1.4.3.apk?b=49444327868",
+    "url": "/dl/Rankwise-1.4.3.apk?b=49446396803",
     "bytes": 70167509
   }
 }
