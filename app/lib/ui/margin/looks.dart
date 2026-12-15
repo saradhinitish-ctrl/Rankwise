@@ -13,12 +13,10 @@ import '../widgets/paper.dart' show Grain;
 import 'desk_art.dart';
 
 // Looks: whole-screen moods for the notes area, each graded like a film. The paper desk (look 0) is the original;
-// the other five each bring their own light, colour grade, texture, type, note shapes and motion.
+// the other looks each bring their own light, colour grade, texture, type, note shapes and motion.
 //
 //  1 Velvet Noir  — candlelit oxblood and gold leaf against an emerald shadow (the red/green complementary grade of
 //                   Hong Kong lamplit cinema). Engraved capitals, a calligraphic hand and a book serif.
-//  2 Neon Rain    — wet night streets: magenta and cyan practicals, rain streaks, bokeh, a grotesk and a mono HUD.
-//  3 Golden Hour  — magic hour on open fields: a low sun, god rays, an anamorphic flare and drifting dust; a soft serif.
 //  4 Blue Hour    — moonlight grade: cobalt and cyan with a magenta horizon, slow fog and stars; a slim display serif.
 //  5 Sugar Parlour — a pastel confection: striped pink walls, lavender light, symmetric gold framing, geometric caps.
 
@@ -84,110 +82,6 @@ class Looks {
     nameSize: 19,
     nameSpacing: 3.2,
     night: true,
-  );
-
-  static const neon = DeskPalette(
-    look: 2,
-    board: Color(0xFF05070D),
-    strip: Color(0xF00A0E18),
-    her: Color(0xF0101826),
-    herTo: Color(0xF00A0F1A),
-    herInk: Color(0xFFDDF6FF),
-    mine: Color(0xF0300A35),
-    mineTo: Color(0xF01B0622),
-    mineInk: Color(0xFFFFE6F6),
-    rimHer: Color(0xCC2BE3EA),
-    rimMine: Color(0xFFFF4FAE),
-    glowHer: Color(0x552BE3EA),
-    glowMine: Color(0x77FF3EA5),
-    hairline: Color(0x662BE3EA),
-    edge: Color(0x80000000),
-    mineEdge: Color(0xFF12040F),
-    shadow: Color(0xCC000000),
-    stampOnHer: Color(0xB32BE3EA),
-    stampOnMine: Color(0xCCFFA6D8),
-    rust: Color(0xFFFF4FAE),
-    tape: Color(0x00000000),
-    tapeOnDark: Color(0x00000000),
-    dateTape: Color(0x262BE3EA),
-    script: Color(0xFF39E8EE),
-    pencil: Color(0xFF7F8CA6),
-    icon: Color(0xFFA6EEF5),
-    ink: Color(0xFFE6F7FF),
-    glow: Color(0x55FF2E93),
-    link: Color(0xFF7DF9FF),
-    linkOnMine: Color(0xFFFFC2E6),
-    mark: Color(0x66FF3EA5),
-    readTick: Color(0xFF7DF9FF),
-    sendFill: Color(0xFFFF2E93),
-    sendInk: Color(0xFFFFFFFF),
-    radius: 14,
-    bookFont: 'SpaceGrotesk',
-    bookWeight: 400,
-    textSize: 15.5,
-    penFont: 'JetBrainsMono',
-    penScale: 0.64,
-    stampFont: 'JetBrainsMono',
-    stampWeight: 500,
-    stampSpacing: 1.2,
-    nameFont: 'SpaceGrotesk',
-    nameWeight: 600,
-    nameSize: 21,
-    nameSpacing: 0.4,
-    night: true,
-  );
-
-  static const golden = DeskPalette(
-    look: 3,
-    board: Color(0xFFF3CF9C),
-    strip: Color(0xF2FFF6E8),
-    her: Color(0xFFFFFBF2),
-    herTo: Color(0xFFFFF1DC),
-    herInk: Color(0xFF3A2416),
-    mine: Color(0xFFBF6A33),
-    mineTo: Color(0xFF9A4821),
-    mineInk: Color(0xFFFFF3E2),
-    rimHer: Color(0x66FFFFFF),
-    rimMine: Color(0x55FFD9A0),
-    glowHer: Color(0x40B86A2E),
-    glowMine: Color(0x55A04A1C),
-    hairline: Color(0x40A0643A),
-    edge: Color(0x22000000),
-    mineEdge: Color(0xFF7A3616),
-    shadow: Color(0x55823C14),
-    stampOnHer: Color(0xB3A0643A),
-    stampOnMine: Color(0xCCFFE2BC),
-    rust: Color(0xFFB8572A),
-    tape: Color(0x00000000),
-    tapeOnDark: Color(0x00000000),
-    dateTape: Color(0x80FFF4E2),
-    script: Color(0xFF8E4E26),
-    pencil: Color(0xFF9A7458),
-    icon: Color(0xFF6E4126),
-    ink: Color(0xFF3A2416),
-    glow: Color(0x99FFD08A),
-    link: Color(0xFFA6431B),
-    linkOnMine: Color(0xFFFFE4A8),
-    mark: Color(0x80FFD36E),
-    readTick: Color(0xFFFFF0C8),
-    sendFill: Color(0xFFB8572A),
-    sendInk: Color(0xFFFFF3E2),
-    radius: 20,
-    bookFont: 'Fraunces',
-    bookWeight: 400,
-    bookVariations: [FontVariation('SOFT', 100), FontVariation('opsz', 14)],
-    textSize: 16.5,
-    penFont: 'Caveat',
-    penScale: 1.04,
-    stampFont: 'Jost',
-    stampWeight: 500,
-    stampSpacing: 1.4,
-    nameFont: 'Fraunces',
-    nameWeight: 600,
-    nameSize: 26,
-    nameItalic: true,
-    nameSpacing: -0.4,
-    night: false,
   );
 
   static const blue = DeskPalette(
@@ -293,16 +187,19 @@ class Looks {
     night: false,
   );
 
+  /// Neon Rain (2) and Golden Hour (3) were retired on 15 Dec; their numbers are not reused, and a device that had
+  /// one chosen falls back to the paper desk.
   static const all = [
     Look(0, 'Paper Notes', 'The kraft desk, taped notes, a rubber stamp.', null),
     Look(1, 'Velvet Noir', 'Candlelight on oxblood and gold leaf. Deeper after midnight.', velvet),
-    Look(2, 'Neon Rain', 'Wet streets at night, magenta and cyan in the rain.', neon),
-    Look(3, 'Golden Hour', 'A low sun, warm haze and drifting dust.', golden),
     Look(4, 'Blue Hour', 'Moonlight, slow fog and a violet horizon.', blue),
     Look(5, 'Sugar Parlour', 'Pastel stripes, lavender light, gold trim.', parlour),
   ];
 
-  static DeskPalette? paletteFor(int id) => id <= 0 || id >= all.length ? null : all[id].palette;
+  static DeskPalette? paletteFor(int id) => all.where((l) => l.id == id).firstOrNull?.palette;
+
+  /// A look that still exists, else the paper desk.
+  static int known(int id) => all.any((l) => l.id == id) ? id : 0;
 }
 
 // ------------------------------------------------------------------ choice
@@ -317,13 +214,13 @@ class LookChoice {
     try {
       if (await _file!.exists()) {
         final v = int.tryParse((await _file!.readAsString()).trim()) ?? 0;
-        current.value = v.clamp(0, Looks.all.length - 1);
+        current.value = Looks.known(v);
       }
     } catch (_) {}
   }
 
   static Future<void> set(int id) async {
-    current.value = id.clamp(0, Looks.all.length - 1);
+    current.value = Looks.known(id);
     try {
       await _file?.writeAsString('${current.value}');
     } catch (_) {}
@@ -404,7 +301,7 @@ void paintLook(Canvas canvas, Size size, DeskPalette p, {required Color face, re
   if (rim != null) {
     canvas.drawRRect(r.deflate(0.4), Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = p.look == 2 ? 1.1 : 0.8
+      ..strokeWidth = 0.8
       ..shader = ui.Gradient.linear(Offset.zero, Offset(size.width * 0.3, size.height), [rim, rim.withValues(alpha: rim.a * 0.35)]));
   }
 }
@@ -582,10 +479,6 @@ class SceneLookPainter extends CustomPainter {
     switch (p.look) {
       case 1:
         _velvet(canvas, size, time);
-      case 2:
-        _neon(canvas, size, time);
-      case 3:
-        _golden(canvas, size, time);
       case 4:
         _blue(canvas, size, time);
       case 5:
@@ -640,113 +533,6 @@ class SceneLookPainter extends CustomPainter {
     for (var d = -s.height; d < s.width; d += 46) {
       c.drawLine(Offset(d, 0), Offset(d + s.height, s.height), lattice);
       c.drawLine(Offset(d + s.height, 0), Offset(d, s.height), lattice);
-    }
-  }
-
-  // Night street in the rain: two neon practicals, wet reflections, bokeh and falling streaks.
-  void _neon(Canvas c, Size s, double t) {
-    final rect = Offset.zero & s;
-    final big = math.max(s.width, s.height);
-    _vgrad(c, rect, const [Color(0xFF0A0C1C), Color(0xFF06070F), Color(0xFF030409)], const [0, 0.5, 1]);
-    final buzz = (_h((t * 9).floor(), 41) < 0.06) ? 0.45 : 1.0;
-    final pulse = 0.85 + 0.15 * math.sin(t * 1.4);
-    _glow(c, rect, Offset(s.width * -0.05, s.height * 0.12), big * 0.75, Color.fromRGBO(255, 46, 147, 0.38 * buzz * pulse));
-    _glow(c, rect, Offset(s.width * 1.05, s.height * 0.5), big * 0.7, Color.fromRGBO(30, 220, 235, 0.28 * (1.1 - pulse * 0.2)));
-    _glow(c, rect, Offset(s.width * 0.5, s.height * 1.08), big * 0.55, const Color(0x447A2EFF));
-    // Wet street: long vertical smears of the lights below.
-    for (var i = 0; i < 9; i++) {
-      final x = _h(i, 20) * s.width;
-      final cyan = i.isEven;
-      final a = 0.06 + 0.05 * math.sin(t * 0.8 + i);
-      c.drawRect(Rect.fromLTWH(x, s.height * 0.62, 6 + _h(i, 21) * 18, s.height * 0.4), Paint()
-        ..shader = ui.Gradient.linear(Offset(0, s.height * 0.62), Offset(0, s.height), [
-          (cyan ? const Color(0xFF2BE3EA) : const Color(0xFFFF3EA5)).withValues(alpha: 0),
-          (cyan ? const Color(0xFF2BE3EA) : const Color(0xFFFF3EA5)).withValues(alpha: a),
-        ])
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-    }
-    // Bokeh: out-of-focus lights drifting very slowly.
-    for (var i = 0; i < 16; i++) {
-      final x = ((_h(i, 30) + t * 0.004 * (_h(i, 31) - 0.5)) % 1.0) * s.width;
-      final y = _h(i, 32) * s.height;
-      final r = 10 + _h(i, 33) * 34;
-      final col = [const Color(0xFFFF3EA5), const Color(0xFF2BE3EA), const Color(0xFF9B6BFF), const Color(0xFFFFB86B)][i % 4];
-      final a = 0.06 + 0.06 * (0.5 + 0.5 * math.sin(t * 0.5 + i));
-      c.drawCircle(Offset(x, y), r, Paint()
-        ..color = col.withValues(alpha: a)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.25));
-    }
-    // Rain: fast thin streaks, slightly slanted.
-    final rain = Paint()
-      ..strokeWidth = 0.9
-      ..strokeCap = StrokeCap.round;
-    const slant = 0.18;
-    for (var i = 0; i < 110; i++) {
-      final speed = 700 + _h(i, 40) * 500;
-      final len = 12 + _h(i, 42) * 22;
-      final span = s.height + 80;
-      final y = ((t * speed + _h(i, 43) * span) % span) - 40;
-      final x = _h(i, 44) * (s.width + 60) - 30 + (y * slant);
-      rain.color = Color.fromRGBO(190, 230, 255, 0.10 + 0.16 * _h(i, 45));
-      c.drawLine(Offset(x, y), Offset(x - len * slant, y - len), rain);
-    }
-  }
-
-  // Magic hour: the sun just above frame right, god rays, an anamorphic streak, ghosts and floating dust.
-  void _golden(Canvas c, Size s, double t) {
-    final rect = Offset.zero & s;
-    final big = math.max(s.width, s.height);
-    _vgrad(c, rect, const [Color(0xFFFCE3B4), Color(0xFFF6C58E), Color(0xFFEEA88A), Color(0xFFD98B7A)], const [0, 0.4, 0.8, 1]);
-    final sun = Offset(s.width * 0.84, math.max(s.height * 0.13, 118));
-    _glow(c, rect, sun, big * 1.0, const Color(0x88FFD28A));
-    _glow(c, rect, sun, big * 0.32, const Color(0xAAFFE0A0));
-    // The sun itself, burnt out to white with a bloom, the way film clips a light source.
-    c.drawCircle(sun, 46, Paint()
-      ..color = const Color(0xCCFFF8E6)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22));
-    c.drawCircle(sun, 22, Paint()
-      ..color = const Color(0xFFFFFDF6)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-    // God rays fanning down-left, swaying a touch.
-    final sway = 0.04 * math.sin(t * 0.15);
-    for (var i = 0; i < 8; i++) {
-      final a0 = math.pi * 0.52 + i * 0.12 + sway + _h(i, 50) * 0.05;
-      final w = 0.025 + _h(i, 51) * 0.04;
-      final path = Path()
-        ..moveTo(sun.dx, sun.dy)
-        ..lineTo(sun.dx + math.cos(a0 - w) * big * 1.6, sun.dy + math.sin(a0 - w) * big * 1.6)
-        ..lineTo(sun.dx + math.cos(a0 + w) * big * 1.6, sun.dy + math.sin(a0 + w) * big * 1.6)
-        ..close();
-      final a = 0.13 + 0.07 * math.sin(t * 0.3 + i * 1.3);
-      c.drawPath(path, Paint()
-        ..shader = ui.Gradient.radial(sun, big * 1.2, [Color.fromRGBO(255, 246, 220, a), const Color(0x00FFF6DC)])
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
-    }
-    // Anamorphic streak through the sun.
-    c.drawOval(Rect.fromCenter(center: sun, width: s.width * 1.6, height: 7), Paint()
-      ..color = const Color(0x8CFFF0D0)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-    // Lens ghosts on the line through the centre.
-    final centre = s.center(Offset.zero);
-    for (var i = 1; i <= 3; i++) {
-      final f = 0.55 + i * 0.35;
-      final at = Offset.lerp(sun, centre, f)!;
-      c.drawCircle(at, 14.0 + i * 12, Paint()
-        ..color = [const Color(0x33FFB070), const Color(0x26B0FFE0), const Color(0x2EFF9AB0)][i - 1]
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-    }
-    // A warm field haze along the bottom.
-    _vgrad(c, Rect.fromLTWH(0, s.height * 0.72, s.width, s.height * 0.28), const [Color(0x00C8773E), Color(0x33B8622F)]);
-    // Dust motes in the backlight.
-    final mote = Paint();
-    for (var i = 0; i < 46; i++) {
-      final x = ((_h(i, 60) + t * 0.006 * (_h(i, 61) - 0.3)) % 1.0) * s.width + 6 * math.sin(t * 0.7 + i);
-      final y = ((_h(i, 62) - t * 0.004 * _h(i, 63)) % 1.0) * s.height + 5 * math.cos(t * 0.5 + i * 2);
-      final near = 1 - (Offset(x, y) - sun).distance / big;
-      final tw = 0.5 + 0.5 * math.sin(t * (0.8 + _h(i, 64)) + i);
-      mote.color = Color.fromRGBO(255, 248, 225, (0.2 + 0.6 * tw) * near.clamp(0.15, 1));
-      mote.maskFilter = _h(i, 65) > 0.7 ? const MaskFilter.blur(BlurStyle.normal, 1.6) : null;
-      c.drawCircle(Offset(x, y), 0.7 + _h(i, 66) * (_h(i, 65) > 0.7 ? 2.6 : 1.2), mote);
     }
   }
 
@@ -908,8 +694,6 @@ class _VeilPainter extends CustomPainter {
     // Vignette: dark looks fall off hard to black, light looks to a warm or rosy edge.
     final edge = switch (p.look) {
       1 => late ? const Color(0xE6000000) : const Color(0xB3000000),
-      2 => const Color(0x99000000),
-      3 => const Color(0x4D7A3412),
       4 => const Color(0x8C020818),
       _ => const Color(0x40904060),
     };
