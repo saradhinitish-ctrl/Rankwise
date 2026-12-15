@@ -29,15 +29,11 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSLocationUsageDescription</key>
-	<string>Rankwise shares your location only when you ask it to.</string>
+	<string>Rankwise uses your location only when you ask it to, for example to open study notes saved for a place.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rankwise shares your location only when you ask it to.</string>
+	<string>Rankwise uses your location only when you ask it to, for example to open study notes saved for a place.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Rankwise records voice notes on questions.</string>
-	<key>NSLocationUsageDescription</key>
-	<string>Rankwise opens study notes saved for a place, like your library, when you are there.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rankwise opens study notes saved for a place, like your library, when you are there.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Rankwise snaps photos of your handwritten doubts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
