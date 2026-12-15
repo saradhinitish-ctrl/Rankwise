@@ -456,6 +456,15 @@ class DeskSession extends ChangeNotifier {
       media: make,
       health: health,
     );
+    c.onSummary = (x) {
+      final how = switch (x.how) {
+        CallEnd.missed => 'missed',
+        CallEnd.declined || CallEnd.theyDeclined => x.mine ? 'busy' : 'declined',
+        CallEnd.failed || CallEnd.noMedia => 'failed',
+        _ => x.length == null ? 'missed' : 'done',
+      };
+      thread?.addCallNote(video: x.video, mine: x.mine, how: how, length: x.length, at: c.startedAt);
+    };
     l.onCall = (signal, from, at) => unawaited(c.receive(signal, from: from, sentAt: at).catchError((_) {}));
   }
 

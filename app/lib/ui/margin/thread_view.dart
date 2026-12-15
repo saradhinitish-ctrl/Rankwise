@@ -62,6 +62,12 @@ class ThreadViewState extends State<ThreadView> {
   final Map<String, GlobalKey> _keys = {};
 
   Line? replyTo, editing;
+
+  /// Which pin the pinned strip shows (11.19); a tap jumps to it and moves on to the next.
+  int pinIndex = 0;
+
+  /// Search shows only starred lines (11.19: the starred list).
+  bool starredOnly = false;
   String? highlightId, firstUnreadId, menuFor;
   int unreadAtOpen = 0, newWhileUp = 0;
   bool searching = false, showJump = false, heartDot = false;
@@ -307,6 +313,7 @@ class ThreadViewState extends State<ThreadView> {
       menuFor = null;
       if (searching) {
         searching = false;
+        starredOnly = false;
         searchField.clear();
         hits = const [];
         highlightId = null;
@@ -395,7 +402,10 @@ class ThreadViewState extends State<ThreadView> {
 
   void runSearch(String q) {
     setState(() {
-      hits = t.search(q);
+      final s = q.trim().toLowerCase();
+      hits = starredOnly
+          ? [for (final l in t.starred.reversed) if (s.isEmpty || l.text.toLowerCase().contains(s)) l.id]
+          : t.search(q);
       hitIndex = 0;
     });
     if (hits.isNotEmpty) _scrollTo(hits.first);
@@ -533,6 +543,33 @@ class ThreadViewState extends State<ThreadView> {
                           ),
                         ),
                         Positioned(
+                          left: 14,
+                          right: 14,
+                          top: 4,
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: SpringCurve(Motion.layout),
+                            alignment: Alignment.topCenter,
+                            child: t.pinned.isEmpty || searching
+                                ? const SizedBox(width: double.infinity)
+                                : _PinStrip(
+                                    lines: t.pinned,
+                                    index: pinIndex,
+                                    otherName: widget.name,
+                                    onTap: () {
+                                      final ps = t.pinned;
+                                      _scrollTo(ps[pinIndex % ps.length].id);
+                                      setState(() => pinIndex = (pinIndex + 1) % ps.length);
+                                    },
+                                    onUnpin: () {
+                                      final ps = t.pinned;
+                                      t.pin(ps[pinIndex % ps.length].id, false);
+                                      setState(() => pinIndex = 0);
+                                    },
+                                  ),
+                          ),
+                        ),
+                        Positioned(
                           left: 0,
                           right: 0,
                           top: 6,
@@ -596,9 +633,18 @@ class ThreadViewState extends State<ThreadView> {
                 ),
               ),
               Text(
-                hits.isEmpty ? (searchField.text.isEmpty ? '' : 'No results') : '${hitIndex + 1} of ${hits.length}',
+                hits.isEmpty ? (searchField.text.isEmpty && !starredOnly ? '' : (starredOnly ? 'None starred' : 'No results')) : '${hitIndex + 1} of ${hits.length}',
                 key: const ValueKey('search-count'),
                 style: type.script.copyWith(fontSize: 19),
+              ),
+              _IconTap(
+                key: const ValueKey('starred-only'),
+                icon: starredOnly ? Icons.star_rounded : Icons.star_outline_rounded,
+                label: starredOnly ? 'All' : 'Starred',
+                onTap: () {
+                  starredOnly = !starredOnly;
+                  runSearch(searchField.text);
+                },
               ),
               _IconTap(icon: Icons.keyboard_arrow_up_rounded, label: 'Older', onTap: () => stepSearch(1)),
               _IconTap(icon: Icons.keyboard_arrow_down_rounded, label: 'Newer', onTap: () => stepSearch(-1)),
@@ -646,6 +692,13 @@ class ThreadViewState extends State<ThreadView> {
 
   Widget _row(BuildContext context, List<Line> ls, int i) {
     final l = ls[i];
+    if (l.isNote) {
+      return Padding(
+        key: ValueKey('row-${l.id}'),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Center(child: _CallNote(line: l, onCall: widget.onCall)),
+      );
+    }
     final key = _keys.putIfAbsent(l.id, () => GlobalKey());
     final pos = groupPos(ls, i);
     final quoted = l.replyTo == null ? null : t.byId(l.replyTo!);
@@ -701,6 +754,17 @@ class ThreadViewState extends State<ThreadView> {
                     onDeleteForMe: () => deleteForMe(l),
                     onUnsend: () {
                       t.unsend(l.id);
+                      setState(() => menuFor = null);
+                    },
+                    pinned: t.isPinned(l.id),
+                    onPin: () {
+                      HapticFeedback.selectionClick();
+                      t.pin(l.id, !t.isPinned(l.id));
+                      setState(() => menuFor = null);
+                    },
+                    onStar: () {
+                      HapticFeedback.selectionClick();
+                      t.star(l.id, !l.starred);
                       setState(() => menuFor = null);
                     },
                   )
@@ -1209,6 +1273,11 @@ class _LineRow extends StatelessWidget {
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (l.starred && !l.gone)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Icon(Icons.star_rounded, key: const ValueKey('starred'), size: 13, color: jumbo > 0 ? p.pencil : stamp, semanticLabel: 'Starred'),
+          ),
         if (l.editedAt != null && !l.gone) Text('edited ', style: type.script.copyWith(fontSize: 17, color: (jumbo > 0 ? p.pencil : stamp))),
         StampText(clockLabel(l.at).toUpperCase(), color: jumbo > 0 || l.gone ? p.pencil : stamp, seed: seed),
         if (out && !l.gone) ...[
@@ -1638,11 +1707,15 @@ class _Menu extends StatelessWidget {
     required this.onEdit,
     required this.onDeleteForMe,
     required this.onUnsend,
+    this.pinned = false,
+    this.onPin,
+    this.onStar,
   });
   final Line line;
-  final bool canEdit, canUnsend;
+  final bool canEdit, canUnsend, pinned;
   final ValueChanged<String> onReact;
   final VoidCallback onReply, onCopy, onEdit, onDeleteForMe, onUnsend;
+  final VoidCallback? onPin, onStar;
   @override
   Widget build(BuildContext context) {
     final p = context.desk;
@@ -1727,6 +1800,9 @@ class _Menu extends StatelessWidget {
                       if (!line.gone) item('reply', Icons.reply_rounded, 'Reply', onReply),
                       if (!line.gone) item('copy', Icons.copy_rounded, 'Copy', onCopy),
                       if (canEdit) item('edit', Icons.edit_outlined, 'Edit', onEdit),
+                      if (!line.gone && onPin != null) item('pin', pinned ? Icons.push_pin : Icons.push_pin_outlined, pinned ? 'Unpin' : 'Pin', onPin!),
+                      if (!line.gone && onStar != null)
+                        item('star', line.starred ? Icons.star_rounded : Icons.star_outline_rounded, line.starred ? 'Unstar' : 'Star', onStar!),
                       if (!line.gone)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -1741,6 +1817,126 @@ class _Menu extends StatelessWidget {
               seedOf('${line.text}m'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A call in the timeline (11.25): small centred pencil text on a strip of tape; a missed call offers to call back.
+class _CallNote extends StatelessWidget {
+  const _CallNote({required this.line, this.onCall});
+  final Line line;
+  final void Function(bool video)? onCall;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final c = line.call!;
+    final video = c['v'] == true;
+    final how = c['h'] as String? ?? 'done';
+    final ms = c['ms'] as int?;
+    final kind = video ? 'Video call' : 'Voice call';
+    final missed = how == 'missed' && !line.mine;
+    String mins(int ms) {
+      final m = (ms / 60000).round();
+      if (m >= 60) return '${m ~/ 60} h ${m % 60} min';
+      return m < 1 ? '${(ms / 1000).round()} s' : '$m min';
+    }
+    final text = switch (how) {
+      'missed' => line.mine ? '$kind · no answer' : 'Missed ${kind.toLowerCase()}',
+      'declined' => '$kind · declined',
+      'busy' => '$kind · busy',
+      'failed' => "$kind · couldn't connect",
+      _ => ms == null ? kind : '$kind · ${mins(ms)}',
+    };
+    return Tape(
+      color: missed ? p.rust.withValues(alpha: 0.22) : null,
+      seed: seedOf(line.id),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(video ? Icons.videocam_outlined : (missed ? Icons.phone_missed_outlined : Icons.call_outlined), size: 15, color: missed ? p.rust : p.pencil),
+          const SizedBox(width: 7),
+          Text(text, key: ValueKey('note-${line.id}'), style: type.small.copyWith(fontSize: 13.5, color: missed ? p.rust : p.ink)),
+          const SizedBox(width: 6),
+          Text(clockLabel(line.at), style: type.small.copyWith(fontSize: 12, color: p.pencil)),
+          if (missed && onCall != null) ...[
+            const SizedBox(width: 6),
+            GestureDetector(
+              key: const ValueKey('call-back'),
+              onTap: () => onCall!(video),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text('Call back', style: type.small.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.rust)),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// The pinned strip under the header (11.19): the newest pin; a tap scrolls to it and moves to the next pin.
+class _PinStrip extends StatelessWidget {
+  const _PinStrip({required this.lines, required this.index, required this.onTap, required this.onUnpin, required this.otherName});
+  final List<Line> lines;
+  final int index;
+  final VoidCallback onTap, onUnpin;
+  final String otherName;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.desk;
+    final type = context.deskType;
+    final l = lines[index % lines.length];
+    final what = l.text.isNotEmpty
+        ? l.text.replaceAll('\n', ' ')
+        : (l.att.isEmpty ? '' : switch (l.att.first.kind.name) { 'voice' => 'Voice note', 'photo' => 'Photo', _ => 'File' });
+    return GestureDetector(
+      key: const ValueKey('pin-strip'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: PaperSlip(
+        seed: 11,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+          child: Row(children: [
+            Transform.rotate(angle: 0.5, child: Icon(Icons.push_pin, size: 16, color: p.rust)),
+            const SizedBox(width: 10),
+            if (lines.length > 1) ...[
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < lines.length; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 2.5,
+                    height: 7,
+                    margin: const EdgeInsets.symmetric(vertical: 1),
+                    color: i == index % lines.length ? p.rust : p.pencil.withValues(alpha: 0.35),
+                  ),
+              ]),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c),
+                ),
+                child: Column(
+                  key: ValueKey(l.id),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l.mine ? 'You' : otherName, style: type.small.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.rust)),
+                    Text(what, maxLines: 1, overflow: TextOverflow.ellipsis, style: type.small.copyWith(fontSize: 14)),
+                  ],
+                ),
+              ),
+            ),
+            _IconTap(key: const ValueKey('unpin'), icon: Icons.close_rounded, label: 'Unpin', onTap: onUnpin),
+          ]),
         ),
       ),
     );

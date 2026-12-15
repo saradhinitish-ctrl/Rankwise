@@ -33,6 +33,14 @@ class Line {
 
   /// A voice note the other person has played (the mic turns blue in my bubble).
   bool played = false;
+
+  /// Starred (11.19): a private bookmark, shared only with my own devices.
+  bool starred = false;
+
+  /// A call note in the timeline (11.25): `{'v': video, 'h': how it ended, 'ms': length}`. Kept on this device only;
+  /// never sent, never unread, no ticks or menu.
+  Map<String, Object?>? call;
+  bool get isNote => call != null;
   DateTime? editedAt;
   bool gone = false; // deleted for everyone
   String? myReaction, theirReaction;
@@ -43,6 +51,7 @@ class Line {
         'e': editedAt?.millisecondsSinceEpoch, 'g': gone, 'r1': myReaction, 'r2': theirReaction,
         'ts': sentAt?.millisecondsSinceEpoch, 'td': deliveredAt?.millisecondsSinceEpoch, 'tr': readAt?.millisecondsSinceEpoch,
         if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
+        if (starred) 'sr': true, if (call != null) 'cn': call,
       };
 
   static List<Att> attOf(Object? v) => [for (final a in (v as List?) ?? const []) Att.fromJson((a as Map).cast<String, dynamic>())];
@@ -55,6 +64,8 @@ class Line {
         att: attOf(j['a']), once: (j['v1'] as bool?) ?? false)
     ..opened = (j['op'] as bool?) ?? false
     ..played = (j['pl'] as bool?) ?? false
+    ..starred = (j['sr'] as bool?) ?? false
+    ..call = (j['cn'] as Map?)?.cast<String, Object?>()
     ..editedAt = _t(j['e'])
     ..gone = (j['g'] as bool?) ?? false
     ..myReaction = j['r1'] as String?
@@ -96,6 +107,7 @@ class ThreadRules {
   static const counterFrom = 3900;
   static const readBatch = Duration(seconds: 1);
   static const draftDebounce = Duration(milliseconds: 300);
+  static const maxPins = 3;
 
   /// Retry backoff (11.9): 1, 2, 4, 8, 16, 30 s, then every 30 s.
   static Duration backoff(int attempt) => Duration(seconds: attempt < 5 ? 1 << attempt : 30);
@@ -135,6 +147,13 @@ class Thread extends ChangeNotifier {
   bool online = true;
   String draft = '';
 
+  /// Pinned lines (11.19) with when each was pinned, at most [ThreadRules.maxPins]; shared by both people. Ordered by
+  /// pin time (then id), so two people pinning at once end up with the same strip.
+  final Map<String, int> _pinAt = {};
+  List<String> get pins => (_pinAt.entries.toList()..sort((a, b) => a.value != b.value ? a.value.compareTo(b.value) : a.key.compareTo(b.key)))
+      .map((e) => e.key)
+      .toList();
+
   /// Last id of theirs I've marked read; everything after it from them is unread.
   String? readUpTo;
 
@@ -166,6 +185,9 @@ class Thread extends ChangeNotifier {
     draft = (j['d'] as String?) ?? '';
     readUpTo = j['ru'] as String?;
     readReceipts = (j['rr'] as bool?) ?? true;
+    _pinAt
+      ..clear()
+      ..addAll(((j['pn'] as Map?) ?? const {}).cast<String, int>());
     notifyListeners();
     _pump();
   }
@@ -178,6 +200,7 @@ class Thread extends ChangeNotifier {
         'd': draft,
         'ru': readUpTo,
         'rr': readReceipts,
+        'pn': _pinAt,
       });
 
   Future<void> save() => store.save(snapshot());
@@ -353,8 +376,61 @@ class Thread extends ChangeNotifier {
     unawaited(save());
   }
 
-  bool canEdit(Line l) => l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.editWindow;
-  bool canUnsend(Line l) => l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.unsendWindow;
+  // ---------------------------------------------------------------- pins, stars, call notes (11.19, 11.25)
+
+  bool isPinned(String id) => _pinAt.containsKey(id);
+
+  /// Pins or unpins for both people. A fourth pin pushes out the oldest.
+  void pin(String id, bool on) {
+    final l = _byId[id];
+    if (l == null || l.isNote || (on && l.gone)) return;
+    final at = _now().millisecondsSinceEpoch;
+    if (_applyPin(id, on, at)) {
+      _queue({'o': 'pn', 'id': id, 'v': on, 'at': at});
+      notifyListeners();
+      unawaited(save());
+    }
+  }
+
+  bool _applyPin(String id, bool on, int at) {
+    if (on == _pinAt.containsKey(id)) return false;
+    if (on) {
+      _pinAt[id] = at;
+      while (_pinAt.length > ThreadRules.maxPins) {
+        _pinAt.remove(pins.first);
+      }
+    } else {
+      _pinAt.remove(id);
+    }
+    return true;
+  }
+
+  /// Pinned lines that still exist, newest pin first.
+  List<Line> get pinned => [for (final id in pins.reversed) if (_byId[id] case final l? when !l.gone && !_hidden.contains(id)) l];
+
+  void star(String id, bool on) {
+    final l = _byId[id];
+    if (l == null || l.isNote || l.starred == on) return;
+    l.starred = on;
+    _queue({'o': 'sr', 'id': id, 'v': on});
+    notifyListeners();
+    unawaited(save());
+  }
+
+  List<Line> get starred => [for (final l in lines) if (l.starred && !l.gone) l];
+
+  /// Adds a call note at [at] (the call's start). Local to this device.
+  void addCallNote({required bool video, required bool mine, required String how, Duration? length, DateTime? at}) {
+    final when = DateTime.fromMillisecondsSinceEpoch((at ?? _now()).millisecondsSinceEpoch);
+    final l = Line(id: _newId(), mine: mine, at: when, text: '', state: LineState.read)
+      ..call = {'v': video, 'h': how, if (length != null) 'ms': length.inMilliseconds};
+    _add(l);
+    notifyListeners();
+    unawaited(save());
+  }
+
+  bool canEdit(Line l) => !l.isNote && l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.editWindow;
+  bool canUnsend(Line l) => !l.isNote && l.mine && !l.gone && _now().difference(l.at) <= ThreadRules.unsendWindow;
 
   /// The last line I sent that can still be edited (↑ in an empty composer, 11.14).
   Line? lastEditable() {
@@ -427,13 +503,13 @@ class Thread extends ChangeNotifier {
       final i = all.indexWhere((l) => l.id == readUpTo);
       if (i >= 0) start = i + 1;
     }
-    return [for (final l in all.skip(start)) if (!l.mine && !l.gone) l];
+    return [for (final l in all.skip(start)) if (!l.mine && !l.gone && !l.isNote) l];
   }
 
   /// Called by the list when a line of theirs has been visible long enough (11.5). Receipts go out at most once a second.
   void seen(String id) {
     final l = _byId[id];
-    if (l == null || l.mine) return;
+    if (l == null || l.mine || l.isNote) return;
     final i = _lines.indexOf(l);
     final cur = readUpTo == null ? -1 : _lines.indexWhere((x) => x.id == readUpTo);
     if (i > cur) {
@@ -500,6 +576,8 @@ class Thread extends ChangeNotifier {
             l.played = true;
             changed = true;
           }
+        case 'pn':
+          if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
         case 'k':
           final s = LineState.values[op['s'] as int];
           if (s == LineState.read && !readReceipts) break; // reciprocal
@@ -580,6 +658,14 @@ class Thread extends ChangeNotifier {
             l.played = true;
             changed = true;
           }
+        case 'pn':
+          if (id != null && (_byId[id] != null || op['v'] != true) && _applyPin(id, op['v'] == true, (op['at'] as int?) ?? 0)) changed = true;
+        case 'sr':
+          final l = _byId[id];
+          if (l != null && l.starred != (op['v'] == true)) {
+            l.starred = op['v'] == true;
+            changed = true;
+          }
         case 'k':
           // What I read on another device counts as read here too.
           if (op['s'] != LineState.read.index) break;
@@ -607,7 +693,7 @@ class Thread extends ChangeNotifier {
     var changed = false;
     for (final l in (j['l'] as List).cast<Map<String, dynamic>>()) {
       final line = flip ? _flipped(Line.fromJson(l)) : Line.fromJson(l);
-      if (_byId.containsKey(line.id)) continue;
+      if (_byId.containsKey(line.id) || (flip && line.isNote)) continue;
       _add(line);
       changed = true;
     }
