@@ -131,15 +131,6 @@ flutter:
     - family: Cinzel
       fonts:
         - asset: assets/fonts/Cinzel.ttf
-    - family: SpaceGrotesk
-      fonts:
-        - asset: assets/fonts/SpaceGrotesk.ttf
-    - family: Fraunces
-      fonts:
-        - asset: assets/fonts/Fraunces.ttf
-    - family: Caveat
-      fonts:
-        - asset: assets/fonts/Caveat.ttf
     - family: InstrumentSerif
       fonts:
         - asset: assets/fonts/InstrumentSerif-Regular.ttf
