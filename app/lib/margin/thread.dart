@@ -49,6 +49,11 @@ class Line {
   /// Disappearing (11.22): seconds after it is sent (mine) or read (theirs) that this line is erased; 0 means kept.
   int ttl = 0;
 
+  /// A letter that opens only where the receiver is (round 2): `{'pl': 'Home'}`. The place is a label; each device
+  /// keeps its own coordinates for it, so no location ever leaves the receiver's device.
+  Map<String, Object?>? lock;
+  String? get place => lock?['pl'] as String?;
+
   /// When I first saw their line here: the reader's timer starts then.
   DateTime? seenAt;
   DateTime? editedAt;
@@ -66,7 +71,7 @@ class Line {
         'ts': sentAt?.millisecondsSinceEpoch, 'td': deliveredAt?.millisecondsSinceEpoch, 'tr': readAt?.millisecondsSinceEpoch,
         if (att.isNotEmpty) 'a': [for (final a in att) a.toJson()], if (once) 'v1': true, if (opened) 'op': true, if (played) 'pl': true,
         if (starred) 'sr': true, if (call != null) 'cn': call, if (preview != null) 'lp': preview!.toJson(),
-        if (ttl > 0) 'tt': ttl, if (seenAt != null) 'sa': seenAt!.millisecondsSinceEpoch,
+        if (ttl > 0) 'tt': ttl, if (seenAt != null) 'sa': seenAt!.millisecondsSinceEpoch, if (lock != null) 'lk': lock,
         if (myReactionStamp != null) 'rk1': myReactionStamp, if (theirReactionStamp != null) 'rk2': theirReactionStamp,
         if (editStamp != null) 'ek': editStamp,
       };
@@ -85,6 +90,7 @@ class Line {
     ..call = (j['cn'] as Map?)?.cast<String, Object?>()
     ..preview = LinkPreview.fromJson(j['lp'])
     ..ttl = (j['tt'] as int?) ?? 0
+    ..lock = (j['lk'] as Map?)?.cast<String, Object?>()
     ..seenAt = _t(j['sa'])
     ..editedAt = _t(j['e'])
     ..gone = (j['g'] as bool?) ?? false
@@ -409,14 +415,16 @@ class Thread extends ChangeNotifier {
 
   Map<String, Object?> _tOp(Line l) => {'o': 't', 'id': l.id, 'at': l.at.millisecondsSinceEpoch, 'x': l.text, 'q': l.replyTo, 'f': l.forwarded,
         if (l.att.isNotEmpty) 'a': [for (final a in l.att) a.toJson()], if (l.once) 'v1': true,
-        if (l.preview != null) 'lp': l.preview!.toJson(), if (l.ttl > 0) 'tt': l.ttl};
+        if (l.preview != null) 'lp': l.preview!.toJson(), if (l.ttl > 0) 'tt': l.ttl, if (l.lock != null) 'lk': l.lock};
 
-  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview, String? id}) {
+  Line send(String text, {String? replyTo, bool forwarded = false, List<Att> att = const [], bool once = false, LinkPreview? preview, String? id,
+      Map<String, Object?>? lock}) {
     final t = text.length > ThreadRules.maxLength ? text.substring(0, ThreadRules.maxLength) : text;
     // Kept to the millisecond, as every other device will see it.
     final now = DateTime.fromMillisecondsSinceEpoch(_now().millisecondsSinceEpoch);
     final l = Line(id: id ?? _newId(), mine: true, at: now, text: t, replyTo: replyTo, forwarded: forwarded, att: att, once: once && att.isNotEmpty)
       ..preview = preview
+      ..lock = lock
       ..ttl = disappearAfter.inSeconds;
     _add(l);
     _queue(_tOp(l), l.id);
@@ -565,7 +573,7 @@ class Thread extends ChangeNotifier {
   /// are reused, nothing is uploaded again) and a "Forwarded" label.
   Line? forward(String id) {
     final l = _byId[id];
-    if (l == null || l.gone || l.isNote || l.staged || l.once) return null;
+    if (l == null || l.gone || l.isNote || l.staged || l.once || l.lock != null) return null;
     return send(l.text, forwarded: true, att: l.att, preview: l.preview);
   }
 
@@ -674,6 +682,15 @@ class Thread extends ChangeNotifier {
     final when = DateTime.fromMillisecondsSinceEpoch((at ?? _now()).millisecondsSinceEpoch);
     final l = Line(id: _newId(), mine: mine, at: when, text: '', state: LineState.read)
       ..call = {'v': video, 'h': how, if (length != null) 'ms': length.inMilliseconds};
+    _add(l);
+    notifyListeners();
+    _saveSoon();
+  }
+
+  /// A note in the timeline kept on this device only (round 2: a screenshot was tried on their side).
+  void addLocalNote(Map<String, Object?> note, {bool mine = false, DateTime? at}) {
+    final when = DateTime.fromMillisecondsSinceEpoch((at ?? _now()).millisecondsSinceEpoch);
+    final l = Line(id: _newId(), mine: mine, at: when, text: '', state: LineState.read)..call = note;
     _add(l);
     notifyListeners();
     _saveSoon();
@@ -823,6 +840,7 @@ class Thread extends ChangeNotifier {
             state: LineState.delivered, replyTo: op['q'] as String?, forwarded: (op['f'] as bool?) ?? false,
             att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
           ..preview = LinkPreview.fromJson(op['lp'])
+          ..lock = (op['lk'] as Map?)?.cast<String, Object?>()
           ..ttl = (op['tt'] as int?) ?? 0);
         delivered.add(id);
         arrived.add(id);
@@ -934,6 +952,7 @@ class Thread extends ChangeNotifier {
             att: Line.attOf(op['a']), once: (op['v1'] as bool?) ?? false)
           ..sentAt = at
           ..preview = LinkPreview.fromJson(op['lp'])
+          ..lock = (op['lk'] as Map?)?.cast<String, Object?>()
           ..ttl = (op['tt'] as int?) ?? 0);
         arrived.add(id);
         return true;
@@ -1032,6 +1051,7 @@ class Thread extends ChangeNotifier {
   static Line _flipped(Line o) => Line(id: o.id, mine: !o.mine, at: o.at, text: o.text, state: LineState.read,
       replyTo: o.replyTo, forwarded: o.forwarded, att: o.att, once: o.once)
     ..preview = o.preview
+    ..lock = o.lock
     ..opened = o.opened
     ..played = o.played
     ..editedAt = o.editedAt

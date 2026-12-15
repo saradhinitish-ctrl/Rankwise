@@ -182,7 +182,7 @@ void main() {
       expect(await d.wipe.isClosed, isFalse);
     });
 
-    test('2. sixth wrong attempt looks like a wrong answer, wipes everything, Practice history untouched, gesture dead', () async {
+    test('2. sixth wrong attempt looks like a wrong answer, erases this device only, Practice history untouched, gesture dead', () async {
       for (var i = 0; i < 5; i++) {
         await d.gate.submit('111111');
       }
@@ -191,15 +191,34 @@ void main() {
       expect(sixth.showsCorrect, isFalse);
       expect(sixth.opensRoom, isFalse);
       await d.gate.pendingWipe;
-      expect(net.published.length, 1);
+      expect(net.published, isEmpty, reason: 'no wipe command: every other device keeps the full history');
+      expect(net.tombstone, isFalse);
       expect(d.room.deletes, 1);
+      expect(d.keychain.m.containsKey('pins'), isFalse, reason: 'keys shredded here');
       expect(await d.wipe.isClosed, isTrue);
+      expect(d.wipe.log, contains('local-only'));
       expect(d.practiceAttempts, 120);
       // the correct PIN no longer does anything, and neither does anything else
       final after = await d.gate.submit('482913');
       expect(after.opensRoom, isFalse);
       expect(after.showsCorrect, isFalse);
       expect(d.room.deletes, 1, reason: 'nothing runs twice');
+    });
+
+    test('2b. erasing this device after wrong PINs tells the app, and never runs for the decoy PIN', () async {
+      var told = 0;
+      d.gate.onLocalWipe = () async => told++;
+      for (var i = 0; i < 20; i++) {
+        await d.gate.submit('135790');
+      }
+      await d.gate.pendingWipe;
+      expect(told, 0);
+      for (var i = 0; i < 6; i++) {
+        await d.gate.submit('111111');
+      }
+      await d.gate.pendingWipe;
+      expect(told, 1);
+      expect(net.published, isEmpty);
     });
 
     test('3. three wrong, force-quit and relaunch, three more: wipe triggers (counter survived)', () async {

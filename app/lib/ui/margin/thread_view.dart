@@ -14,6 +14,7 @@ import '../../margin/thread.dart';
 import '../../margin/words.g.dart';
 import '../theme.dart';
 import '../widgets/bubble.dart' show Ticks, TickState;
+import 'together_view.dart';
 import 'desk_art.dart';
 import 'media_view.dart';
 
@@ -787,7 +788,7 @@ class ThreadViewState extends State<ThreadView> {
       return Padding(
         key: ValueKey('row-${l.id}'),
         padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Center(child: l.call!['k'] == 'dm' ? _TimerNote(line: l) : _CallNote(line: l, onCall: widget.onCall)),
+        child: Center(child: switch (l.call!['k']) { 'dm' => _TimerNote(line: l), 'ss' => CaptureNote(line: l), _ => _CallNote(line: l, onCall: widget.onCall) }),
       );
     }
     final key = _keys.putIfAbsent(l.id, () => GlobalKey());
@@ -1468,7 +1469,7 @@ class _LineRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            MediaBlock(line: l, fg: fg),
+            if (l.place != null) PlaceSeal(line: l, child: MediaBlock(line: l, fg: fg)) else MediaBlock(line: l, fg: fg),
             if (l.text.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 6, 4, 0),
