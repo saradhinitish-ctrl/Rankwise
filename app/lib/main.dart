@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'practice/content.dart';
 import 'practice/db.dart';
+import 'practice/desk_card.dart';
 import 'practice/os_notices.dart';
 import 'practice/reminders.dart';
 import 'practice/repo.dart';
@@ -157,9 +158,13 @@ Future<void> main() async {
         onLock: lock,
         restoreWords: restore,
         startInvite: outcome.startInvite && restore == null,
-        onClosed: () => background.notices.privateOpen = false,
+        onClosed: () {
+          background.notices.privateOpen = false;
+          background.deskTurn.privateOpen = false;
+        },
         create: () {
           background.notices.privateOpen = true;
+          background.deskTurn.privateOpen = true;
           return DeskSession(
             dir: door.privateDir,
             key: key,
@@ -199,6 +204,23 @@ class Background {
   MailboxWatch? _watch;
   Rtdb? _db;
 
+  /// The desk card's turn mark (Mac). Fed by the same mailbox watch as pings, whatever the ping settings.
+  late final DeskTurn deskTurn = DeskTurn(load: () => repo.db.setting(DeskSettings.mark), save: (m) => repo.db.setSetting(DeskSettings.mark, m));
+  void _startDesk() {
+    if (!Platform.isMacOS) return;
+    DeskCard(
+      turn: deskTurn,
+      onOpen: () => notices.tapped('today'),
+      face: (turn) async => DeskFace.build(
+        on: await repo.db.setting(DeskSettings.on) != 'off',
+        exam: DeskSettings.examFrom(await repo.db.setting(DeskSettings.exam)),
+        now: DateTime.now(),
+        p: await repo.snapshot(),
+        turn: turn,
+      ),
+    ).start();
+  }
+
   static Future<Background> start({required PracticeRepo repo, required ReminderPool pool, required FirebaseConfig? config, required PlatformSecureStore secure,
       required Door door, required ValueNotifier<int> closePrivate, required void Function(WatchRecord?) onRecord, required Health health}) async {
     late final StudyNotices notices;
@@ -236,6 +258,7 @@ class Background {
       saveLastDay: (d) => repo.db.setSetting('reminderDay', '$d'),
     ).start();
     await b._service();
+    b._startDesk();
     // 17.4: a wiped install never connects to the pair again.
     final w = WatchRecord.decode(await secure.read(WatchRecord.storeKey));
     if (w != null && !await door.gate.wipe.isClosed) b.watchChanged(w);
@@ -249,6 +272,7 @@ class Background {
     _db?.close();
     _db = null;
     await notices.clearPings();
+    await deskTurn.clear();
   }
 
   /// 17.5: another device wiped. Shred here at once, silently, close the area, and remove the app (17.2 step 5).
@@ -299,8 +323,10 @@ class Background {
     _db?.close();
     final auth = FirebaseAuthClient(cfg)..restore(uid: w.uid, refreshToken: w.refreshToken);
     final db = _db = Rtdb(cfg, auth);
-    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () => unawaited(notices.clearPings()),
-        onTombstone: () => unawaited(_tombstone()))
+    _watch = MailboxWatch(db: db, record: w, onArrival: (at) => unawaited(notices.arrival(at)), onReadElsewhere: () {
+      unawaited(notices.clearPings());
+      unawaited(deskTurn.clear());
+    }, onFresh: (keys) => unawaited(deskTurn.fresh(keys)), onTombstone: () => unawaited(_tombstone()))
       ..start();
   }
 }

@@ -9,6 +9,7 @@ import '../practice/repo.dart';
 import '../vault/entry_gate.dart';
 import '../design/tokens.g.dart';
 import '../practice/progress.dart';
+import '../practice/desk_card.dart';
 import 'screens/chapters.dart';
 import 'screens/design_sheet.dart';
 import 'screens/formula_sheets.dart';
@@ -106,6 +107,7 @@ class PracticeShellState extends State<PracticeShell> {
     super.initState();
     _refresh();
     _loadReminder();
+    _loadDeskCard();
     widget.routes?.addListener(_routed);
     if (widget.routes?.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _routed());
   }
@@ -123,6 +125,17 @@ class PracticeShellState extends State<PracticeShell> {
 
   /// The minute of the day for the daily study reminder (null: off). Stored in Practice settings.
   int? reminderMinute; // off until turned on in Settings
+
+  /// Mac desk card: on, and the exam day it counts down to.
+  (bool, DateTime)? deskCard;
+
+  Future<void> _loadDeskCard() async {
+    final db = widget.repo?.db;
+    if (db == null || !Platform.isMacOS) return;
+    final on = await db.setting(DeskSettings.on) != 'off';
+    final exam = DeskSettings.examFrom(await db.setting(DeskSettings.exam));
+    if (mounted) setState(() => deskCard = (on, exam));
+  }
   String? formulaUnit;
 
   Future<void> _loadReminder() async {
@@ -299,6 +312,15 @@ class PracticeShellState extends State<PracticeShell> {
             ('Study reminder', reminderMinute == null ? 'Off' : 'On, ${SettingsScreen.clockText(reminderMinute!)}'),
             ('Version', '$appVersion · ${Platform.isAndroid ? 'Android' : 'macOS'} ${Platform.operatingSystemVersion}'),
           ],
+          deskCard: deskCard,
+          onDeskCard: (v) async {
+            setState(() => deskCard = v);
+            final db = widget.repo?.db;
+            if (db == null) return;
+            await db.setSetting(DeskSettings.on, v.$1 ? 'on' : 'off');
+            await db.setSetting(DeskSettings.exam, DeskSettings.examText(v.$2));
+            deskCardPoke.value++;
+          },
           onReminderMinute: (m) {
             setState(() => reminderMinute = m);
             widget.repo?.db.setSetting('reminderTime', m == null ? '' : '$m');

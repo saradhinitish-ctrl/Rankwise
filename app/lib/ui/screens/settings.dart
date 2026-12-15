@@ -14,7 +14,7 @@ const appVersion = '1.4.3';
 /// Settings (6.2): appearance, daily goal and About. Tapping the version 7 times opens the design sheet in debug builds (5.12 item 13).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.appearance, required this.onAppearance, required this.dailyGoal,
-      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute, this.diagnostics = const [], this.onCheckUpdates});
+      required this.onDailyGoal, this.onOpenDesignSheet, this.debugBuild = kDebugMode, this.reminderMinute, this.onReminderMinute, this.diagnostics = const [], this.onCheckUpdates, this.deskCard, this.onDeskCard});
   final Appearance appearance;
   final ValueChanged<Appearance> onAppearance;
   final int dailyGoal;
@@ -28,6 +28,10 @@ class SettingsScreen extends StatefulWidget {
 
   /// About > Check for updates: asks now and returns a plain sentence to show (empty: the system shows its own window).
   final Future<String> Function()? onCheckUpdates;
+
+  /// Mac: the countdown card that stays in front of every window, and its exam date. Null hides the rows.
+  final (bool, DateTime)? deskCard;
+  final ValueChanged<(bool, DateTime)>? onDeskCard;
 
   /// About > App diagnostics (24.1): Practice items only, as label and value.
   final List<(String, String)> diagnostics;
@@ -85,6 +89,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ]));
   }
 
+  static const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  static String dateText(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  List<Widget> _deskRows(Widget Function(String, String, Widget) row) {
+    final (on, exam) = widget.deskCard!;
+    final set = widget.onDeskCard!;
+    return [
+      row('Desk card', on ? 'Exam countdown, in front of every window' : 'Off', Keycap(
+          key: const ValueKey('desk-card-toggle'), label: on ? 'Off' : 'Turn on', size: Keycaps.s,
+          tone: on ? KeycapTone.secondary : KeycapTone.primary, onPressed: () => set((!on, exam)))),
+      if (on)
+        row('Exam date', dateText(exam), Row(mainAxisSize: MainAxisSize.min, children: [
+          Keycap(key: const ValueKey('exam-earlier'), icon: Icons.remove_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'A day earlier',
+              onPressed: () => set((on, DateTime(exam.year, exam.month, exam.day - 1)))),
+          const SizedBox(width: 8),
+          Keycap(key: const ValueKey('exam-later'), icon: Icons.add_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'A day later',
+              onPressed: () => set((on, DateTime(exam.year, exam.month, exam.day + 1)))),
+        ])),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.type;
@@ -132,6 +157,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: widget.dailyGoal < 100 ? () => widget.onDailyGoal(widget.dailyGoal + 5) : null),
                 ])),
                 if (widget.onReminderMinute != null) _reminderRow(row),
+                if (widget.deskCard != null && widget.onDeskCard != null) ..._deskRows(row),
               ]),
             ),
             const SizedBox(height: 24),
