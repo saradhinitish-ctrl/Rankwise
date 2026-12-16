@@ -20,8 +20,8 @@ import io.flutter.plugin.common.MethodChannel
  * The live desk card (Kira chose instant green): while a desk card is on the home screen, this keeps a small engine
  * running `deskWidgetLive` (lib/main.dart) with the mailbox stream open, so the full stop turns green as soon as a
  * line arrives, with the app closed. Android requires a notice for that and won't let an app hide it; it is silent,
- * minimised (no status-bar icon), in its own "Exam countdown" channel, and reads like the card itself ("JEE Main
- * 2028 · Session 1 · 13 months to go"), never about being connected (Kira, 16 Dec). Android 13+ lets the person
+ * minimised (no status-bar icon), in its own "Exam countdown" channel, and always reads "Countdown widget is on",
+ * never about being connected and never like a ping (Kira, 16 Dec). Android 13+ lets the person
  * switch that channel off, or swipe the notice away on 14+, and the live card keeps running.
  */
 class DeskLiveService : Service() {
@@ -80,6 +80,12 @@ class DeskLiveService : Service() {
 
     companion object {
         private const val CHANNEL = "desk_countdown"
+
+        /**
+         * Always the same plain line (Kira, 16 Dec): when it read like the countdown it was mistaken for a ping. A
+         * real ping is a study reminder that names the cue term and chimes; this one never changes and never sounds.
+         */
+        const val TEXT = "Countdown widget is on"
         private const val ID = 4207
 
         /** Starts the live card if a desk card is on the home screen. Android may refuse from the background. */
@@ -105,7 +111,7 @@ class DeskLiveService : Service() {
             val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             return Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(ctx.applicationInfo.icon)
-                .setContentText(DeskWidgets.line(ctx))
+                .setContentText(TEXT)
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setOnlyAlertOnce(true)
