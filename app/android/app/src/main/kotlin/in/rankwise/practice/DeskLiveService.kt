@@ -79,7 +79,7 @@ class DeskLiveService : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "desk_countdown"
+        const val CHANNEL = "desk_countdown"
 
         /**
          * Always the same plain line (Kira, 16 Dec): when it read like the countdown it was mistaken for a ping. A
@@ -100,7 +100,7 @@ class DeskLiveService : Service() {
 
         @Volatile private var running = false
 
-        private fun build(ctx: Context): Notification {
+        fun ensureChannel(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.deleteNotificationChannel("desk_live") // the old "Staying connected" channel
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Exam countdown", NotificationManager.IMPORTANCE_MIN).apply {
@@ -108,6 +108,10 @@ class DeskLiveService : Service() {
                 setSound(null, null)
                 enableVibration(false)
             })
+        }
+
+        private fun build(ctx: Context): Notification {
+            ensureChannel(ctx)
             val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             return Notification.Builder(ctx, CHANNEL)
                 .setSmallIcon(ctx.applicationInfo.icon)
