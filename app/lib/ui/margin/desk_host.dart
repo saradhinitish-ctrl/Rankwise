@@ -291,6 +291,11 @@ class _WaitingState extends State<_Waiting> {
       ],
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
+      // After "is theirs": quiet status. The mark stays in their phone's box until it is read; nothing to repeat.
+      if (session.marked.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        const _Pen('sent: their phone switches next time it opens the notes'),
+      ],
       const SizedBox(height: 22),
       // Your own phone or laptop can join now, without waiting for the other person.
       if (mine != null) ...[

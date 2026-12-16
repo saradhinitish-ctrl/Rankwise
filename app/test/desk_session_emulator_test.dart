@@ -153,6 +153,14 @@ void main() {
     expect(a.members.where((m) => m.rootId != a.myRootId).length, 1);
     b.thread!.send('hello');
     await until(() => a.thread!.lines.length == 1 && kp.thread!.lines.length == 1, what: 'their words reach both of my devices');
+    // And the other way: my replies, from either of my devices, reach them; their reply reaches both of mine.
+    a.thread!.send('from my Mac');
+    await until(() => b.thread!.lines.length == 2, what: 'my Mac message reaches them');
+    kp.thread!.send('from my phone');
+    await until(() => b.thread!.lines.length == 3, what: 'my phone message reaches them');
+    b.thread!.send('and back');
+    await until(() => a.thread!.lines.length == 4 && kp.thread!.lines.length == 4, what: 'their reply reaches both of mine');
+    expect([for (final l in b.thread!.lines) l.text], containsAll(['hello', 'from my Mac', 'from my phone']));
     kp.dispose();
     b.dispose();
     for (final d in [a]) {
