@@ -143,6 +143,12 @@ void main() {
     final wrong = kp.otherOwn.singleWhere((m) => m.uid == b.state!.uid);
     await kp.markTheirs(wrong);
     expect(kp.error, isNull);
+    expect(kp.marked, {wrong.uid});
+    // Reopening the notes still says "sent" (Kira, 16 Dec: the option looked like it had failed).
+    final kpAgain = make('kp');
+    await kpAgain.open();
+    expect(kpAgain.marked, {wrong.uid});
+    kpAgain.dispose();
     // Their phone switches by itself on its next look: no code, no tap.
     await until(() => b.step == DeskStep.ready, what: 'their phone switches sides');
     expect(b.error, isNull);

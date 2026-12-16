@@ -270,7 +270,7 @@ class _WaitingState extends State<_Waiting> {
             child: _Button(
               key: ValueKey('waiting-mark-${m.uid}'),
               label: session.marked.contains(m.uid)
-                  ? 'Done: it opens on their side next time'
+                  ? 'Sent. It switches when their phone opens the notes.'
                   : 'The ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)} is theirs',
               dark: false,
               onTap: session.marked.contains(m.uid) ? null : () => session.markTheirs(m),
