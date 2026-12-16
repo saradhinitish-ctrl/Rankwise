@@ -120,3 +120,62 @@ Future<void> sendHold(Rtdb db, DeviceKeys keys, {required String pid, required S
   final c = await HoldCommand.sign(keys, pid: pid, target: targetUid, on: on, at: (now ?? DateTime.now()).millisecondsSinceEpoch, issuerUid: myUid);
   await db.put('p/$pid/s/$targetUid/${Rtdb.pushId(now)}', c.encode());
 }
+
+/// "That phone is theirs" (Kira, 16 Dec): the other person's phone joined as one of mine (it typed the own-device
+/// code). From one of my devices I mark it; the next time that phone looks (its notes open, waiting), it checks that
+/// one of my own devices signed the mark and switches itself to the other person, with no code. Shares the signal
+/// box with holds and the silent signal; each reader skips the records that are not its own kind.
+class SwitchCommand {
+  SwitchCommand({required this.pid, required this.target, required this.at, required this.issuerUid, required this.signature});
+  final String pid, target, issuerUid;
+  final int at;
+  final Uint8List signature;
+
+  static Uint8List _msg(String pid, String target, int at, String issuerUid) =>
+      concat([utf8.encode('rankwise-switch-v1'), lp([utf8.encode(pid), utf8.encode(target), be64(at), utf8.encode(issuerUid)])]);
+
+  static Future<SwitchCommand> sign(DeviceKeys keys, {required String pid, required String target, required int at, required String issuerUid}) async =>
+      SwitchCommand(pid: pid, target: target, at: at, issuerUid: issuerUid, signature: await Prim.edSign(keys.signing, _msg(pid, target, at, issuerUid)));
+
+  String encode() => base64.encode(lp([utf8.encode('w1'), utf8.encode(pid), utf8.encode(target), be64(at), utf8.encode(issuerUid), signature]));
+
+  static SwitchCommand? decode(Object? v) {
+    if (v is! String) return null;
+    try {
+      final f = unlp(base64.decode(v));
+      if (f.length != 6 || utf8.decode(f[0]) != 'w1') return null;
+      return SwitchCommand(
+          pid: utf8.decode(f[1]), target: utf8.decode(f[2]), at: ByteData.sublistView(u8(f[3])).getUint64(0), issuerUid: utf8.decode(f[4]), signature: u8(f[5]));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> verify(DeviceCert cert, {required String pid, required String target, required String rootId}) async {
+    if (this.pid != pid || this.target != target) return false;
+    if (await cert.rootId() != rootId) return false;
+    return Prim.edVerify(cert.signPublic, _msg(pid, target, at, issuerUid), signature);
+  }
+}
+
+Future<void> sendSwitch(Rtdb db, DeviceKeys keys, {required String pid, required String myUid, required String targetUid, DateTime? now}) async {
+  final c = await SwitchCommand.sign(keys, pid: pid, target: targetUid, at: (now ?? DateTime.now()).millisecondsSinceEpoch, issuerUid: myUid);
+  await db.put('p/$pid/s/$targetUid/${Rtdb.pushId(now)}', c.encode());
+}
+
+/// True when this device's signal box holds a valid switch mark signed by another of my own devices.
+Future<bool> switchMarked(Rtdb db, {required String pid, required String uid, required String rootId}) async {
+  final box = await db.get('p/$pid/s/$uid');
+  if (box is! Map) return false;
+  for (final v in box.values) {
+    final c = SwitchCommand.decode(v);
+    if (c == null || c.issuerUid == uid) continue;
+    try {
+      final rec = await db.get('p/$pid/k/${c.issuerUid}');
+      if (rec is! Map) continue;
+      final cert = await DeviceCert.decodeAndVerify(base64.decode(rec['c'] as String));
+      if (await c.verify(cert, pid: pid, target: uid, rootId: rootId)) return true;
+    } catch (_) {}
+  }
+  return false;
+}

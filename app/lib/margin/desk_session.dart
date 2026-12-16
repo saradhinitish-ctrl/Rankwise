@@ -11,7 +11,7 @@ import '../sync/auth.dart';
 import '../sync/firebase_config.dart';
 import '../sync/messenger.dart';
 import '../sync/ops_link.dart';
-import '../sync/lost_device.dart' show sendHold;
+import '../sync/lost_device.dart' show sendHold, sendSwitch, switchMarked;
 import '../sync/beacon.dart';
 import '../sync/pairing.dart';
 import '../crypto/identity.dart' show DeviceCert;
@@ -346,17 +346,47 @@ class DeskSession extends ChangeNotifier {
   bool get lonely =>
       step == DeskStep.waiting && !_chosenStart && state != null && members.length == 1 && members.single.uid == state!.uid;
 
-  /// Hidden, behind a long press on "Waiting" (Kira, 16 Dec): a device that joined the wrong way (the other person
-  /// typed the own-device code, so their phone became one of Kira's) takes itself out of the pair and shows the space
-  /// for a code again. Only while waiting, so no conversation is ever left this way.
-  Future<void> leave() => _guard(() async {
-        if (step != DeskStep.waiting || state == null) return;
-        try {
-          await _pairing!.unlink(state!, state!.uid);
-        } on RtdbException {
-          // Offline or already gone: the device forgets the pair either way; the leftover entry holds no keys.
+  /// Hidden, behind a long press on "Waiting" (Kira, 16 Dec): the other person's phone joined as one of Kira's
+  /// devices (it typed the own-device code). One tap there switches it to the other person, with no code, and the
+  /// notes open on both sides. Only while waiting, so no open conversation is ever changed this way.
+  bool _switching = false, _waitWatch = false;
+
+  /// "That one is theirs", from one of my devices while waiting: marks another of my devices (the other person's
+  /// phone that joined as mine) so it switches itself to the other person the next time it looks.
+  Future<void> markTheirs(Member m) => _guard(() async {
+        final s = state!;
+        if (m.uid == s.uid || m.rootId != myRootId) return;
+        await sendSwitch(_db!, await s.keys(), pid: s.pid, myUid: s.uid, targetUid: m.uid);
+        marked.add(m.uid);
+      });
+
+  /// Devices marked from here in this session (the note says "Done" beside them).
+  final Set<String> marked = {};
+
+  /// My other devices, while waiting (for "That one is theirs").
+  List<Member> get otherOwn => step == DeskStep.waiting ? [for (final m in members) if (m.uid != state?.uid && m.rootId == myRootId) m] : const [];
+
+  Future<void> switchSides() => _guard(() async {
+        if (step != DeskStep.waiting || state == null) {
+          _switching = false;
+          return;
         }
-        await _abandon();
+        _poll?.cancel();
+        final PairState s;
+        try {
+          s = await _pairing!.switchToOther(state!);
+        } finally {
+          _switching = false;
+        }
+        state = s;
+        code = null;
+        starter = false;
+        members = const [];
+        _chosenStart = true;
+        await _file('c.bin').write('');
+        await _save();
+        await _poll1();
+        _startPolling();
       });
 
   /// Hidden Start on a lonely device: keep this pair and show its code.
@@ -509,6 +539,18 @@ class DeskSession extends ChangeNotifier {
         } else if (step == DeskStep.waiting) {
           if (code == null) starter ??= await _pairing!.started(state!); // only to word the note; the code given out earlier is untouched
           members = await _pairing!.members(state!);
+          // The background watch starts while waiting too, so a mark made from my other device can ping this one
+          // (an ordinary-looking reminder) even with the app closed.
+          if (!_waitWatch && members.any((m) => m.uid == state!.uid)) {
+            _waitWatch = true;
+            await _saveWatch(myRootId);
+          }
+          // Marked as theirs from one of the devices this phone joined beside: switch sides, no code, no tap.
+          if (!_switching && await switchMarked(_db!, pid: state!.pid, uid: state!.uid, rootId: myRootId)) {
+            _switching = true;
+            await switchSides();
+            return;
+          }
         }
       } else if (step == DeskStep.restoring) {
         if (await _pairing!.restoreJoined(state!)) {

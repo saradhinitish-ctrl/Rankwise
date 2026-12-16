@@ -120,14 +120,17 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
-  test('pairing waits when they typed my own-device code; the pair keeps waiting; that phone leaves and types the right code, and the pair opens', () async {
+  test('pairing waits when they typed my own-device code; the pair keeps waiting; marking it from my phone switches it to the other person, no code, and the pair opens', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
     DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
     final a = make('a'), b = make('b');
     await a.open();
     await a.invite();
-    final theirs = a.code!;
+    // Kira's own phone, linked from the Mac.
+    final kp = make('kp');
+    await kp.open();
+    await kp.linkThis((await a.linkCode())!);
     final mine = await a.linkCode();
     // The other person types the "Link another of my devices" code with "This is my device" ticked.
     await b.open();
@@ -135,15 +138,22 @@ void main() {
     expect(b.step, DeskStep.waiting);
     await Future<void>.delayed(const Duration(seconds: 4));
     expect(a.step, DeskStep.waiting, reason: 'no one is in as the other person yet');
-    // The fix in one update: on their phone, long press Waiting > Enter a different code, then type the right code.
-    await b.leave();
+    // The fix in one update: on my phone, long press Waiting > "The phone added … is theirs". No code, nothing on their side.
+    await until(() => kp.otherOwn.length == 2, what: 'my phone lists my Mac and the wrong phone');
+    final wrong = kp.otherOwn.singleWhere((m) => m.uid == b.state!.uid);
+    await kp.markTheirs(wrong);
+    expect(kp.error, isNull);
+    // Their phone switches by itself on its next look: no code, no tap.
+    await until(() => b.step == DeskStep.ready, what: 'their phone switches sides');
     expect(b.error, isNull);
-    expect(b.step, DeskStep.welcome);
-    await b.enter(theirs);
-    expect(b.error, isNull);
-    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'the same phone now opens as the other person');
+    await until(() => a.step == DeskStep.ready && kp.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && kp.thread != null && b.thread != null,
+        what: 'the same phone now opens as the other person, on both of my devices');
     await a.refreshMembers();
-    expect(a.members.length, 2, reason: 'the wrong entry is gone');
+    expect(a.members.length, 3, reason: 'my Mac, my phone, their phone; the wrong entry is gone');
+    expect(a.members.where((m) => m.rootId != a.myRootId).length, 1);
+    b.thread!.send('hello');
+    await until(() => a.thread!.lines.length == 1 && kp.thread!.lines.length == 1, what: 'their words reach both of my devices');
+    kp.dispose();
     b.dispose();
     for (final d in [a]) {
       d.dispose();
