@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The desk card, drawn by the app in slices so its parts answer taps by themselves (this layout shows the day one, layout-night the night one).
-     Until the app has drawn it, the preview picture shows. -->
+<!-- The desk card: one picture, put together on the phone from the slices the app draws, so it is always one
+     seamless card whatever the widget's size (this layout shows the day one, layout-night the night one). Until the app has drawn it, the preview shows. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/desk_root"
     android:layout_width="match_parent"
@@ -17,186 +17,80 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone">
-    <LinearLayout
-        android:id="@+id/desk_day"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-        <!-- Above: the label (opens Rankwise) and the countdown (tap: months, weeks, days). -->
         <FrameLayout
+            android:id="@+id/desk_day"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="108">
+            android:layout_height="match_parent">
+            <!-- One whole picture of the card; a tap swaps in the next one with a fade. -->
             <ViewFlipper
-                android:id="@+id/up_day"
+                android:id="@+id/flip_day"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:inAnimation="@anim/desk_fade_in"
                 android:outAnimation="@anim/desk_fade_out">
                 <ImageView
-                    android:id="@+id/up0_day"
+                    android:id="@+id/card0_day"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
+                    android:scaleType="fitCenter"
                     android:contentDescription="@string/desk_widget_label" />
                 <ImageView
-                    android:id="@+id/up1_day"
+                    android:id="@+id/card1_day"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/up2_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
+                    android:scaleType="fitCenter"
                     android:contentDescription="@string/desk_widget_label" />
             </ViewFlipper>
+            <!-- Tap zones over it: the label opens Rankwise, the countdown and the bottom line change in place. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
-                <FrameLayout
-                    android:id="@+id/open_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="46"
-                    android:background="@drawable/desk_press" />
-                <FrameLayout
-                    android:id="@+id/count_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="62"
-                    android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/open_day" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="46" android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/count_day" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="62" android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/info_day" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="56" android:background="@drawable/desk_press" />
             </LinearLayout>
         </FrameLayout>
-        <!-- Below: the bar and bottom line (tap: today, exam date, formula of the day). -->
         <FrameLayout
+            android:id="@+id/desk_night"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="56">
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <!-- One whole picture of the card; a tap swaps in the next one with a fade. -->
             <ViewFlipper
-                android:id="@+id/low_day"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:inAnimation="@anim/desk_rise_in"
-                android:outAnimation="@anim/desk_rise_out">
-                <ImageView
-                    android:id="@+id/low0_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/low1_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/low2_day"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-            </ViewFlipper>
-            <FrameLayout
-                android:id="@+id/info_day"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/desk_press" />
-        </FrameLayout>
-    </LinearLayout>
-    <LinearLayout
-        android:id="@+id/desk_night"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:visibility="gone">
-        <!-- Above: the label (opens Rankwise) and the countdown (tap: months, weeks, days). -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="108">
-            <ViewFlipper
-                android:id="@+id/up_night"
+                android:id="@+id/flip_night"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:inAnimation="@anim/desk_fade_in"
                 android:outAnimation="@anim/desk_fade_out">
                 <ImageView
-                    android:id="@+id/up0_night"
+                    android:id="@+id/card0_night"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
+                    android:scaleType="fitCenter"
                     android:contentDescription="@string/desk_widget_label" />
                 <ImageView
-                    android:id="@+id/up1_night"
+                    android:id="@+id/card1_night"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/up2_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitEnd"
+                    android:scaleType="fitCenter"
                     android:contentDescription="@string/desk_widget_label" />
             </ViewFlipper>
+            <!-- Tap zones over it: the label opens Rankwise, the countdown and the bottom line change in place. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
-                <FrameLayout
-                    android:id="@+id/open_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="46"
-                    android:background="@drawable/desk_press" />
-                <FrameLayout
-                    android:id="@+id/count_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="62"
-                    android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/open_night" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="46" android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/count_night" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="62" android:background="@drawable/desk_press" />
+                <FrameLayout android:id="@+id/info_night" android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_weight="56" android:background="@drawable/desk_press" />
             </LinearLayout>
         </FrameLayout>
-        <!-- Below: the bar and bottom line (tap: today, exam date, formula of the day). -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="56">
-            <ViewFlipper
-                android:id="@+id/low_night"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:inAnimation="@anim/desk_rise_in"
-                android:outAnimation="@anim/desk_rise_out">
-                <ImageView
-                    android:id="@+id/low0_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/low1_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-                <ImageView
-                    android:id="@+id/low2_night"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="fitStart"
-                    android:contentDescription="@string/desk_widget_label" />
-            </ViewFlipper>
-            <FrameLayout
-                android:id="@+id/info_night"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/desk_press" />
-        </FrameLayout>
-    </LinearLayout>
     </FrameLayout>
 </FrameLayout>

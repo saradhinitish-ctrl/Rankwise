@@ -7,7 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -115,37 +117,52 @@ object DeskWidgets {
         if (line(ctx) != before) DeskLiveService.refresh(ctx)
     }
 
-    /** A tap on the countdown or the bottom line: the next picture, with the flipper's own fade or rise. */
+    /**
+     * The whole card for a theme: the chosen countdown slice above the chosen bottom-line slice, joined here into one
+     * picture. One picture scales as one card at any widget size (build 63 showed the two slices as separate pictures,
+     * and a launcher scaled them differently, so the card looked split).
+     */
+    private fun card(ctx: Context, t: String): Bitmap? {
+        val d = dir(ctx)
+        val up = File(d, "$UP${shown(ctx, UP)}_$t.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } ?: return null
+        val low = File(d, "$LOW${shown(ctx, LOW)}_$t.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } ?: return null
+        if (up.width != low.width) return null
+        val out = Bitmap.createBitmap(up.width, up.height + low.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawBitmap(up, 0f, 0f, null)
+            drawBitmap(low, 0f, up.height.toFloat(), null)
+        }
+        up.recycle()
+        low.recycle()
+        return out
+    }
+
+    private fun slot(ctx: Context) = prefs(ctx).getInt("slot", 0) and 1
+    private val flippers = mapOf("day" to R.id.flip_day, "night" to R.id.flip_night)
+    private val slots = mapOf("day" to listOf(R.id.card0_day, R.id.card1_day), "night" to listOf(R.id.card0_night, R.id.card1_night))
+
+    /** A tap on the countdown or the bottom line: the next card goes into the hidden picture and fades in. */
     fun step(ctx: Context, part: String) {
         try {
             val n = count(ctx, part)
             if (n <= 1) return
             val next = (shown(ctx, part) + 1) % n
-            prefs(ctx).edit().putInt("${part}_i", next).apply()
+            val to = 1 - slot(ctx)
+            prefs(ctx).edit().putInt("${part}_i", next).putInt("slot", to).apply()
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, DeskWidget::class.java))
             if (ids.isEmpty()) return
             val views = RemoteViews(ctx.packageName, R.layout.desk_widget)
-            for (t in themes) views.setDisplayedChild(flipper(part, t), next)
+            for (t in themes) {
+                val bmp = card(ctx, t) ?: continue
+                views.setImageViewBitmap(slots.getValue(t)[to], bmp)
+                views.setDisplayedChild(flippers.getValue(t), to)
+            }
             mgr.partiallyUpdateAppWidget(ids, views)
         } catch (t: Throwable) {
             render(ctx)
         }
     }
-
-    private fun flipper(part: String, t: String) = when ("${part}_$t") {
-        "up_day" -> R.id.up_day
-        "up_night" -> R.id.up_night
-        "low_day" -> R.id.low_day
-        else -> R.id.low_night
-    }
-
-    private val images = mapOf(
-        "up_day" to listOf(R.id.up0_day, R.id.up1_day, R.id.up2_day),
-        "up_night" to listOf(R.id.up0_night, R.id.up1_night, R.id.up2_night),
-        "low_day" to listOf(R.id.low0_day, R.id.low1_day, R.id.low2_day),
-        "low_night" to listOf(R.id.low0_night, R.id.low1_night, R.id.low2_night),
-    )
 
     fun render(ctx: Context) {
         try {
@@ -166,25 +183,16 @@ object DeskWidgets {
 
     private fun views(ctx: Context, which: List<String>): RemoteViews {
         val views = RemoteViews(ctx.packageName, R.layout.desk_widget)
-        val d = dir(ctx)
-        var drawn = count(ctx, UP) > 0 && count(ctx, LOW) > 0
-        if (drawn) {
-            for (t in which) {
-                for (part in listOf(UP, LOW)) {
-                    val n = count(ctx, part)
-                    images.getValue("${part}_$t").forEachIndexed { i, id ->
-                        val bmp = if (i < n) File(d, "$part${i}_$t.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } else null
-                        if (bmp != null) {
-                            views.setImageViewBitmap(id, bmp)
-                            views.setViewVisibility(id, View.VISIBLE)
-                        } else {
-                            if (i == 0) drawn = false
-                            views.setViewVisibility(id, View.GONE)
-                        }
-                    }
-                    views.setDisplayedChild(flipper(part, t), shown(ctx, part))
-                }
+        val at = slot(ctx)
+        var drawn = which.isNotEmpty()
+        for (t in which) {
+            val bmp = card(ctx, t)
+            if (bmp == null) {
+                drawn = false
+                continue
             }
+            views.setImageViewBitmap(slots.getValue(t)[at], bmp)
+            views.setDisplayedChild(flippers.getValue(t), at)
         }
         views.setViewVisibility(R.id.desk_card, if (drawn) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.desk_preview, if (drawn) View.GONE else View.VISIBLE)
