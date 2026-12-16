@@ -194,8 +194,12 @@ class _WelcomeState extends State<_Welcome> {
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() => busy = true);
-    await f();
-    if (mounted) setState(() => busy = false);
+    try {
+      await f();
+    } finally {
+      // Never leave Continue greyed out with nothing said.
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
@@ -261,18 +265,42 @@ class _WaitingState extends State<_Waiting> {
         const _Body('On the other device, type this code. It works for 3 weeks, once. The conversation opens here as soon as it is typed.'),
         const SizedBox(height: 16),
         Center(child: _BigCode(c)),
-      ] else
+      ] else ...[
         _Body(switch (session.starter) {
           true => 'Waiting for them to type the code you gave them.',
           false => 'Code accepted. Opening the conversation…',
           null => 'Checking…',
         }),
+        // A device that has no code to show (a second device of mine, or a code lost by an older build) can still
+        // make a fresh one for the other person, for this same pair.
+        if (session.starter == true) ...[
+          const SizedBox(height: 14),
+          _Button(key: const ValueKey('new-code'), label: 'Show a new code for them', onTap: () => session.newCode()),
+        ],
+      ],
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
+      if (session.waitingOwn.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        _Body(session.waitingOwn.length == 1
+            ? 'One more device has joined as yours, not as theirs. If they typed your "my device" code, remove it and give them the code for them instead.'
+            : '${session.waitingOwn.length} more devices have joined as yours, not as theirs. If they typed your "my device" code, remove that one and give them the code for them instead.'),
+        const SizedBox(height: 8),
+        for (final m in session.waitingOwn)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _Button(
+              key: ValueKey('remove-own-${m.uid}'),
+              label: 'Remove the ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)}',
+              dark: false,
+              onTap: () => session.removeWhileWaiting(m.uid),
+            ),
+          ),
+      ],
       const SizedBox(height: 22),
       // Your own phone or laptop can join now, without waiting for the other person.
       if (mine != null) ...[
-        const _Body('On your other device: open this page, tick "This is my device" and type:'),
+        const _Body('Only for your own phone or Mac, not for them. On your other device: open this page, tick "This is my device" and type:'),
         const SizedBox(height: 10),
         Center(child: _BigCode(mine!)),
       ] else
@@ -283,6 +311,14 @@ class _WaitingState extends State<_Waiting> {
       if (session.error != null) _Error(session.error!),
     ]);
   }
+}
+
+String _ago(int createdMs) {
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createdMs));
+  if (d.inMinutes < 1) return 'just now';
+  if (d.inHours < 1) return '${d.inMinutes} min ago';
+  if (d.inDays < 1) return '${d.inHours} h ago';
+  return '${d.inDays} d ago';
 }
 
 class _Safety extends StatelessWidget {
@@ -662,6 +698,7 @@ class _Error extends StatelessWidget {
             'offline' => "Can't reach the server. Check the connection and try again.",
             'bad-phrase' => "Those 12 words don't match any pair. Check each word.",
             'pending' => 'A request from this device is already waiting for a yes.',
+            'failed' => "That didn't go through. Try again in a moment.",
             _ => 'Something went wrong ($code).',
           },
           style: context.deskType.script.copyWith(fontSize: context.deskType.penAt(19), color: context.desk.rust),

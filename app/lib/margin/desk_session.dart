@@ -236,6 +236,15 @@ class DeskSession extends ChangeNotifier {
     } on AuthException {
       error = 'offline';
       _netDown();
+    } on IOException {
+      // TLS, HTTP and proxy failures: before, these escaped and left the screen with no message at all.
+      error = 'offline';
+      _netDown();
+    } on TimeoutException {
+      error = 'offline';
+      _netDown();
+    } catch (_) {
+      error = 'failed';
     }
     if (!_closed) notifyListeners();
   }
@@ -322,6 +331,25 @@ class DeskSession extends ChangeNotifier {
         step = DeskStep.restoring;
         await _save();
         _startPolling();
+      });
+
+  /// Waiting with no code on screen: a fresh code for the other person, for this same pair. The earlier code keeps
+  /// working too; whichever is typed first takes the other person's place.
+  Future<void> newCode() => _guard(() async {
+        if (state == null || _pairing == null || step != DeskStep.waiting) return;
+        final c = await _pairing!.invite(state!);
+        await _file('c.bin').write(c);
+        code = c;
+      });
+
+  /// While waiting: my other devices already in the pair. A code from "Link another of my devices" typed by the
+  /// other person with "This is my device" ticked lands here, as one of mine, and the pair keeps waiting.
+  List<Member> get waitingOwn => step == DeskStep.waiting ? [for (final m in members) if (m.uid != state?.uid && m.rootId == myRootId) m] : const [];
+
+  /// Removes one of my devices while waiting (the other person joined as mine by mistake).
+  Future<void> removeWhileWaiting(String uid) => _guard(() async {
+        await _pairing!.unlink(state!, uid);
+        members = [for (final m in members) if (m.uid != uid) m];
       });
 
   /// Restore requests waiting for a tap on this device (shown as "Restore request from your new Mac").
@@ -441,8 +469,9 @@ class DeskSession extends ChangeNotifier {
         safety = await _pairing!.safety(state!);
         if (safety != null) {
           await _finishPairing();
-        } else if (code == null && step == DeskStep.waiting) {
-          starter ??= await _pairing!.started(state!); // only to word the note; the code given out earlier is untouched
+        } else if (step == DeskStep.waiting) {
+          if (code == null) starter ??= await _pairing!.started(state!); // only to word the note; the code given out earlier is untouched
+          members = await _pairing!.members(state!);
         }
       } else if (step == DeskStep.restoring) {
         if (await _pairing!.restoreJoined(state!)) {
