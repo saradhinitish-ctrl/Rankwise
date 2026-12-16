@@ -346,6 +346,19 @@ class DeskSession extends ChangeNotifier {
   bool get lonely =>
       step == DeskStep.waiting && !_chosenStart && state != null && members.length == 1 && members.single.uid == state!.uid;
 
+  /// Hidden, behind a long press on "Waiting" (Kira, 16 Dec): a device that joined the wrong way (the other person
+  /// typed the own-device code, so their phone became one of Kira's) takes itself out of the pair and shows the space
+  /// for a code again. Only while waiting, so no conversation is ever left this way.
+  Future<void> leave() => _guard(() async {
+        if (step != DeskStep.waiting || state == null) return;
+        try {
+          await _pairing!.unlink(state!, state!.uid);
+        } on RtdbException {
+          // Offline or already gone: the device forgets the pair either way; the leftover entry holds no keys.
+        }
+        await _abandon();
+      });
+
   /// Hidden Start on a lonely device: keep this pair and show its code.
   Future<void> keepStart() async {
     _chosenStart = true;

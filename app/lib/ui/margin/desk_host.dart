@@ -252,13 +252,19 @@ class _Waiting extends StatefulWidget {
 
 class _WaitingState extends State<_Waiting> {
   String? mine; // a code for one more of my own devices, made here while the other person has not joined yet
+  bool more = false;
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final c = session.code;
     return _Note(seed: 3, children: [
-      const _Title('Waiting'),
+      // Long press: this device joined the wrong way and should type a different code (hidden, Kira 16 Dec).
+      GestureDetector(key: const ValueKey('waiting-more'), onLongPress: () => setState(() => more = !more), child: const _Title('Waiting')),
+      if (more) ...[
+        _Button(key: const ValueKey('waiting-leave'), label: 'Enter a different code', dark: false, onTap: session.leave),
+        const SizedBox(height: 14),
+      ],
       if (c != null) ...[
         const _Body('Waiting for the other person to enter this code. It works once, for 3 weeks. The notes open here as soon as they do.'),
         const SizedBox(height: 16),

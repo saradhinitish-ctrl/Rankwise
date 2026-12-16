@@ -120,11 +120,11 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
-  test('pairing waits when they typed my own-device code; the pair keeps waiting, and their own code still opens it', () async {
+  test('pairing waits when they typed my own-device code; the pair keeps waiting; that phone leaves and types the right code, and the pair opens', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
     DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
-    final a = make('a'), b = make('b'), b2 = make('b2');
+    final a = make('a'), b = make('b');
     await a.open();
     await a.invite();
     final theirs = a.code!;
@@ -135,12 +135,17 @@ void main() {
     expect(b.step, DeskStep.waiting);
     await Future<void>.delayed(const Duration(seconds: 4));
     expect(a.step, DeskStep.waiting, reason: 'no one is in as the other person yet');
-    // They type the code meant for them (unticked), from a fresh install, and the pair opens.
-    await b2.open();
-    await b2.join(theirs);
-    expect(b2.error, isNull);
-    await until(() => a.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'their code opens the pair');
-    for (final d in [a, b, b2]) {
+    // The fix in one update: on their phone, long press Waiting > Enter a different code, then type the right code.
+    await b.leave();
+    expect(b.error, isNull);
+    expect(b.step, DeskStep.welcome);
+    await b.enter(theirs);
+    expect(b.error, isNull);
+    await until(() => a.step == DeskStep.ready && b.step == DeskStep.ready && a.thread != null && b.thread != null, what: 'the same phone now opens as the other person');
+    await a.refreshMembers();
+    expect(a.members.length, 2, reason: 'the wrong entry is gone');
+    b.dispose();
+    for (final d in [a]) {
       d.dispose();
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));
