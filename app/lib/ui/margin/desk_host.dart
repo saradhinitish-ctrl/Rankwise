@@ -270,7 +270,7 @@ class _WaitingState extends State<_Waiting> {
             child: _Button(
               key: ValueKey('waiting-mark-${m.uid}'),
               label: session.marked.contains(m.uid)
-                  ? 'Done: it opens on their side next time'
+                  ? 'Sent. It switches when their phone opens the notes.'
                   : 'The ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)} is theirs',
               dark: false,
               onTap: session.marked.contains(m.uid) ? null : () => session.markTheirs(m),
@@ -291,6 +291,11 @@ class _WaitingState extends State<_Waiting> {
       ],
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
+      // After "is theirs": quiet status. The mark stays in their phone's box until it is read; nothing to repeat.
+      if (session.marked.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        const _Pen('sent: their phone switches next time it opens the notes'),
+      ],
       const SizedBox(height: 22),
       // Your own phone or laptop can join now, without waiting for the other person.
       if (mine != null) ...[

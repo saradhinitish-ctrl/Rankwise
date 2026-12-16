@@ -197,6 +197,9 @@ class DeskSession extends ChangeNotifier {
         code = (c == null || c.isEmpty) ? null : c;
         _chosenStart = await _file('st.bin').read() != null;
         if (_closed) return;
+        final mk = await _file('mk.bin').read();
+        if (mk != null) marked.addAll((jsonDecode(mk) as List).cast<String>());
+        if (_closed) return;
       }
       if (step == DeskStep.ready) await _connect();
       if (_closed) return;
@@ -358,6 +361,8 @@ class DeskSession extends ChangeNotifier {
         if (m.uid == s.uid || m.rootId != myRootId) return;
         await sendSwitch(_db!, await s.keys(), pid: s.pid, myUid: s.uid, targetUid: m.uid);
         marked.add(m.uid);
+        // Remembered here, so reopening the notes still says "sent" (the mark itself waits on the server).
+        await _file('mk.bin').write(jsonEncode(marked.toList()));
       });
 
   /// Devices marked from here in this session (the note says "Done" beside them).
@@ -398,7 +403,8 @@ class DeskSession extends ChangeNotifier {
 
   Future<void> _abandon() async {
     _poll?.cancel();
-    for (final n in ['p.bin', 'f.bin', 'c.bin', 'st.bin']) {
+    marked.clear();
+    for (final n in ['p.bin', 'f.bin', 'c.bin', 'st.bin', 'mk.bin']) {
       final f = File(p.join(dir.path, n));
       if (await f.exists()) await f.delete();
     }
