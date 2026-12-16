@@ -120,6 +120,35 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
+  test('pairing waits when they typed my own-device code; the waiting screen says so, removes it, and their code still opens the pair', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
+    final a = make('a'), b = make('b'), b2 = make('b2');
+    await a.open();
+    await a.invite();
+    final theirs = a.code!;
+    final mine = await a.linkCode();
+    // The other person types the "Link another of my devices" code with "This is my device" ticked.
+    await b.open();
+    await b.linkThis(mine!);
+    expect(b.step, DeskStep.waiting);
+    await until(() => a.waitingOwn.length == 1, what: 'the waiting screen sees a device that joined as mine');
+    expect(a.step, DeskStep.waiting, reason: 'no one is in as the other person yet');
+    await a.removeWhileWaiting(a.waitingOwn.single.uid);
+    expect(a.error, isNull);
+    expect(a.waitingOwn, isEmpty);
+    // They type the code meant for them (unticked), from a fresh install, and the pair opens.
+    await b2.open();
+    await b2.join(theirs);
+    expect(b2.error, isNull);
+    await until(() => a.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'their code opens the pair');
+    for (final d in [a, b, b2]) {
+      d.dispose();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
   test('two sessions pair step by step, talk, survive a restart, and the sealed files hold no plain text', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));

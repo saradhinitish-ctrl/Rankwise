@@ -70,9 +70,10 @@ class UpdateBanner extends StatelessWidget {
   }
 }
 
-/// Kira (15 Dec): when an update is ready, opening the app says so at once, without a trip to Settings. A card in the
-/// middle of the screen: Install (the same one tap as the banner) or Later (until the app is next opened; the banner
-/// stays meanwhile). It only shows over Practice, never over the private area.
+/// Kira (15 Dec, 16 Dec): when a newer build is out, opening the app says so at once, without a trip to Settings,
+/// and Settings > Check for updates opens this same card. Minimal: one line, the version, Later and "Okay, update".
+/// It shows as soon as the feed names the build; the file is fetched meanwhile, and a tap before it arrives installs
+/// it the moment it checks out. Later hides it until the app is next opened. Only over Practice, never the private area.
 class UpdatePrompt extends StatefulWidget {
   const UpdatePrompt({super.key, required this.updater});
   final Updater updater;
@@ -82,8 +83,6 @@ class UpdatePrompt extends StatefulWidget {
 }
 
 class _UpdatePromptState extends State<UpdatePrompt> with WidgetsBindingObserver {
-  bool later = false;
-
   @override
   void initState() {
     super.initState();
@@ -100,7 +99,7 @@ class _UpdatePromptState extends State<UpdatePrompt> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     // Opened again: ask the feed now (a new build shows within moments), and show the card again if one is waiting.
-    if (later) setState(() => later = false);
+    widget.updater.show();
     widget.updater.poll();
   }
 
@@ -110,57 +109,72 @@ class _UpdatePromptState extends State<UpdatePrompt> with WidgetsBindingObserver
       listenable: widget.updater,
       builder: (context, _) {
         final u = widget.updater;
-        if (u.ready == null || later) return const SizedBox.shrink();
+        final f = u.offered;
+        final show = f != null && !u.hidden;
         final rw = context.rw;
+        final busy = u.installing || u.fetching;
         return Positioned.fill(
-          child: ColoredBox(
-            color: const Color(0x66000000),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: RwCard(
-                    key: const ValueKey('update-prompt'),
-                    color: rw.p.card,
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('The update is ready for you to install', style: rw.type.title2),
-                        const SizedBox(height: 8),
-                        Text('Rankwise ${u.ready!.version}: new questions and fixes. Takes a few seconds.', style: rw.type.caption),
-                        const SizedBox(height: 18),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Keycap(
-                                key: const ValueKey('update-later'),
-                                label: 'Later',
-                                tone: KeycapTone.ghost,
-                                expand: true,
-                                onPressed: u.installing ? null : () => setState(() => later = true),
+          child: IgnorePointer(
+            ignoring: !show,
+            child: AnimatedOpacity(
+              opacity: show ? 1 : 0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              child: !show
+                  ? const SizedBox.shrink()
+                  : ColoredBox(
+                      color: const Color(0x59000000),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: RwCard(
+                              key: const ValueKey('update-prompt'),
+                              color: rw.p.card,
+                              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text('Update ready', style: rw.type.title2),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    u.fetching ? 'Getting Rankwise ${f.version}…' : 'Rankwise ${f.version}',
+                                    style: rw.type.caption,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Keycap(
+                                          key: const ValueKey('update-later'),
+                                          label: 'Later',
+                                          tone: KeycapTone.ghost,
+                                          expand: true,
+                                          onPressed: busy ? null : u.later,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Keycap(
+                                          key: const ValueKey('update-install'),
+                                          label: 'Okay, update',
+                                          tone: KeycapTone.mint,
+                                          expand: true,
+                                          loading: busy,
+                                          onPressed: busy ? null : () => u.take(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Keycap(
-                                key: const ValueKey('update-install'),
-                                label: 'Install',
-                                tone: KeycapTone.mint,
-                                expand: true,
-                                loading: u.installing,
-                                onPressed: u.installing ? null : () => u.install(),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         );
