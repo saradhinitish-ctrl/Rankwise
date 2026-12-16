@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../../design/tokens.g.dart';
@@ -110,6 +111,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Keycap(key: const ValueKey('exam-later'), icon: Icons.add_rounded, size: Keycaps.s, tone: KeycapTone.secondary, semanticLabel: 'A day later',
               onPressed: () => set((on || phone, DateTime(exam.year, exam.month, exam.day + 1)))),
         ])),
+      // Android insists on a notice while the widget listens; only the person can switch it off (Kira, 16 Dec).
+      if (phone)
+        row('Widget notice', 'Switch off "Exam countdown" to hide it; the widget keeps working', Keycap(
+            key: const ValueKey('widget-notice'), label: 'Open', size: Keycaps.s, tone: KeycapTone.secondary,
+            onPressed: () => const MethodChannel('in.rankwise/desk').invokeMethod('noticeSettings').catchError((_) => null))),
     ];
   }
 

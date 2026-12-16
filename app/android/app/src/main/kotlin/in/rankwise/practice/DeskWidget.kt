@@ -92,7 +92,6 @@ object DeskWidgets {
     /** From Dart: {on, up_day/up_night/low_day/low_night: [png…], line}. */
     fun save(ctx: Context, args: Map<*, *>) {
         val d = dir(ctx)
-        val before = line(ctx)
         val p = prefs(ctx).edit()
         if (args["on"] == false) {
             d.listFiles()?.forEach { it.delete() }
@@ -113,8 +112,7 @@ object DeskWidgets {
         }
         p.apply()
         render(ctx)
-        // The notice follows the countdown (once a day or so), never the turn mark, and a swiped-away notice stays away.
-        if (line(ctx) != before) DeskLiveService.refresh(ctx)
+        // The notice's text never changes, so it is never posted again here (a swiped-away notice stays away).
     }
 
     /**

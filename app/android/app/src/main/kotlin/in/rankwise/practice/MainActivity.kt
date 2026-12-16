@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
+import android.provider.Settings
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -44,6 +45,16 @@ class MainActivity : FlutterActivity() {
                     } catch (t: Throwable) {
                         // The home-screen card is extra; it must never close the app.
                     }
+                    result.success(null)
+                }
+                "noticeSettings" -> {
+                    // The widget's own notice category, so it can be switched off without touching the pings.
+                    try {
+                        DeskLiveService.ensureChannel(applicationContext)
+                        startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, DeskLiveService.CHANNEL))
+                    } catch (t: Throwable) {}
                     result.success(null)
                 }
                 else -> result.notImplemented()
