@@ -195,11 +195,13 @@ class DeskSession extends ChangeNotifier {
         final c = await _file('c.bin').read();
         if (_closed) return;
         code = (c == null || c.isEmpty) ? null : c;
+        _chosenStart = await _file('st.bin').read() != null;
+        if (_closed) return;
       }
       if (step == DeskStep.ready) await _connect();
       if (_closed) return;
       _startPolling();
-      if (step == DeskStep.waiting && code == null) unawaited(_poll1()); // don't leave the note blank for 3 s
+      if (step == DeskStep.waiting) unawaited(_poll1()); // don't leave the note blank for 3 s
     }
     health?.opened(opening.elapsed);
     notifyListeners();
@@ -281,6 +283,7 @@ class DeskSession extends ChangeNotifier {
         Future<void> write(String name, String text) => SealedFile(File(p.join(dir.path, name)), saveKey, name).write(text);
         try {
           await write('c.bin', c);
+          await write('st.bin', '1');
           await write('p.bin', jsonEncode(s.toJson()));
         } finally {
           saveKey.fillRange(0, saveKey.length, 0);
@@ -288,6 +291,7 @@ class DeskSession extends ChangeNotifier {
         if (_closed) return;
         state = s;
         code = c;
+        _chosenStart = true;
         step = DeskStep.waiting;
         _startPolling();
       });
@@ -324,6 +328,45 @@ class DeskSession extends ChangeNotifier {
         _startPolling();
       });
 
+  /// The one thing the other person does (Kira, 16 Dec): type the code. An own-device code (one made by "Link
+  /// another of my devices") is told apart by the invite itself, so there is no box to tick.
+  Future<void> enter(String typed) async {
+    if (lonely) await _abandon();
+    await join(typed);
+    if (error == 'own-device-code') await linkThis(typed);
+  }
+
+  /// True once this device has chosen to start a pair itself (the hidden Start), rather than by the old one-tap
+  /// start from the PIN screen.
+  bool _chosenStart = false;
+
+  /// A device alone in a pair that it started without choosing to: before 16 Dec, Continue on the PIN screen started
+  /// a new pair, so the other person could end up showing a code instead of typing Kira's. Such a device shows only
+  /// the space to type a code; typing one leaves the empty pair behind.
+  bool get lonely =>
+      step == DeskStep.waiting && !_chosenStart && state != null && members.length == 1 && members.single.uid == state!.uid;
+
+  /// Hidden Start on a lonely device: keep this pair and show its code.
+  Future<void> keepStart() async {
+    _chosenStart = true;
+    await _file('st.bin').write('1');
+    notifyListeners();
+  }
+
+  Future<void> _abandon() async {
+    _poll?.cancel();
+    for (final n in ['p.bin', 'f.bin', 'c.bin', 'st.bin']) {
+      final f = File(p.join(dir.path, n));
+      if (await f.exists()) await f.delete();
+    }
+    state = null;
+    code = null;
+    starter = null;
+    safety = null;
+    members = const [];
+    step = DeskStep.welcome;
+  }
+
   /// "Restore with recovery phrase" (17A.2, 17A.3): asks the linked devices to let this one in.
   Future<void> restore(List<String> words) => _guard(() async {
         final pr = await _signedIn();
@@ -331,16 +374,6 @@ class DeskSession extends ChangeNotifier {
         step = DeskStep.restoring;
         await _save();
         _startPolling();
-      });
-
-  /// While waiting: my other devices already in the pair. A code from "Link another of my devices" typed by the
-  /// other person with "This is my device" ticked lands here, as one of mine, and the pair keeps waiting.
-  List<Member> get waitingOwn => step == DeskStep.waiting ? [for (final m in members) if (m.uid != state?.uid && m.rootId == myRootId) m] : const [];
-
-  /// Removes one of my devices while waiting (the other person joined as mine by mistake).
-  Future<void> removeWhileWaiting(String uid) => _guard(() async {
-        await _pairing!.unlink(state!, uid);
-        members = [for (final m in members) if (m.uid != uid) m];
       });
 
   /// Restore requests waiting for a tap on this device (shown as "Restore request from your new Mac").

@@ -185,7 +185,8 @@ Future<void> main() async {
       body: (context, key, lock, {restore}) => DeskLoader(
         onLock: lock,
         restoreWords: restore,
-        startInvite: outcome.startInvite && restore == null,
+        // Kira, 16 Dec: no pair is started from the PIN screen any more; a new device shows only the space for a code.
+        startInvite: false,
         onClosed: () {
           background.notices.privateOpen = false;
           background.deskTurn.privateOpen = false;

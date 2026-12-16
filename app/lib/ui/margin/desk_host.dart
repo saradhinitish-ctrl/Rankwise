@@ -163,7 +163,7 @@ class _DeskHostState extends State<DeskHost> {
             const _Body('This build has no sync settings. Add the settings file and build again (see SETUP in the repository).'),
           ]),
         DeskStep.welcome => _Welcome(session: s, restoreWords: widget.restoreWords),
-        DeskStep.waiting => _Waiting(session: s),
+        DeskStep.waiting => s.lonely ? _Welcome(session: s, lonely: true) : _Waiting(session: s),
         DeskStep.safety => _Safety(session: s),
         DeskStep.consent => _Consent(session: s),
         DeskStep.phrase => _Phrase(session: s),
@@ -181,8 +181,11 @@ class _DeskHostState extends State<DeskHost> {
 // ---------------------------------------------------------------- steps
 
 class _Welcome extends StatefulWidget {
-  const _Welcome({required this.session, this.restoreWords});
+  const _Welcome({required this.session, this.restoreWords, this.lonely = false});
   final DeskSession session;
+
+  /// Shown on a device alone in a pair it never chose to start: typing a code leaves that pair.
+  final bool lonely;
   final List<String>? restoreWords;
   @override
   State<_Welcome> createState() => _WelcomeState();
@@ -190,7 +193,7 @@ class _Welcome extends StatefulWidget {
 
 class _WelcomeState extends State<_Welcome> {
   final code = TextEditingController();
-  bool own = false, busy = false;
+  bool busy = false;
 
   Future<void> _run(Future<void> Function() f) async {
     setState(() => busy = true);
@@ -202,47 +205,42 @@ class _WelcomeState extends State<_Welcome> {
     }
   }
 
+  /// Shown only after a long press on the title: start a pair, or restore with the 12 words. The other person only
+  /// ever sees the space for the code (Kira, 16 Dec).
+  late bool more = widget.restoreWords != null;
+
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
     return _Note(seed: 2, children: [
-      const _Title('Set up'),
-      const _Body('One of you starts and shows a code; the other types it in. Adding another of your own devices works the same way, from a device you already use.'),
-      const SizedBox(height: 18),
-      _Button(key: const ValueKey('pair-start'), label: 'Start, and show a code', onTap: busy ? null : () => _run(s.invite)),
-      const SizedBox(height: 22),
-      const _Pen('or type a code'),
-      const SizedBox(height: 6),
-      _CodeField(controller: code, onSubmit: (_) => _go(), onChanged: (_) => setState(() {})),
-      const SizedBox(height: 10),
-      _Check(key: const ValueKey('pair-own'), value: own, label: 'This is my device (I already use this on another)', onChanged: (v) => setState(() => own = v)),
-      const SizedBox(height: 14),
-      _Button(key: const ValueKey('pair-join'), label: 'Continue', dark: false, onTap: busy || Pairing.normalise(code.text) == null ? null : _go),
-      const SizedBox(height: 18),
       GestureDetector(
-        key: const ValueKey('restore-open'),
-        onTap: () => setState(() => restore = !restore),
-        child: _Pen(restore ? 'or start over' : 'or restore with your 12 words'),
+        key: const ValueKey('pair-more'),
+        onLongPress: () => setState(() => more = !more),
+        child: const _Title('Enter code'),
       ),
-      if (restore) ...[
+      _CodeField(controller: code, onSubmit: (_) => _go(), onChanged: (_) => setState(() {})),
+      const SizedBox(height: 14),
+      _Button(key: const ValueKey('pair-join'), label: 'Continue', onTap: busy || Pairing.normalise(code.text) == null ? null : _go),
+      if (s.error != null) _Error(s.error!),
+      if (more) ...[
+        const SizedBox(height: 26),
+        _Button(key: const ValueKey('pair-start'), label: 'Start, and show a code', dark: false,
+            onTap: busy ? null : () => _run(widget.lonely ? s.keepStart : s.invite)),
+        const SizedBox(height: 18),
+        const _Pen('or restore with your 12 words'),
         const SizedBox(height: 6),
         _PhraseField(controller: words, onChanged: (_) => setState(() {})),
         const SizedBox(height: 10),
         _Button(key: const ValueKey('restore-go'), label: 'Ask to restore', dark: false,
             onTap: busy || _words().length != 12 ? null : () => _run(() => s.restore(_words()))),
       ],
-      if (s.error != null) _Error(s.error!),
     ]);
   }
 
   late final words = TextEditingController(text: widget.restoreWords?.join(' ') ?? '');
-  late bool restore = widget.restoreWords != null;
   List<String> _words() => words.text.toLowerCase().split(RegExp(r'[^a-z]+')).where((w) => w.isNotEmpty).toList();
 
-  void _go() {
-    final s = widget.session;
-    _run(() => own ? s.linkThis(code.text) : s.join(code.text));
-  }
+  void _go() => _run(() => widget.session.enter(code.text));
 }
 
 class _Waiting extends StatefulWidget {
@@ -262,39 +260,22 @@ class _WaitingState extends State<_Waiting> {
     return _Note(seed: 3, children: [
       const _Title('Waiting'),
       if (c != null) ...[
-        const _Body('On the other device, type this code. It works for 3 weeks, once. The conversation opens here as soon as it is typed.'),
+        const _Body('Waiting for the other person to enter this code. It works once, for 3 weeks. The notes open here as soon as they do.'),
         const SizedBox(height: 16),
         Center(child: _BigCode(c)),
       ] else ...[
         _Body(switch (session.starter) {
-          true => 'Waiting for them to type the code you gave them.',
+          true => 'Waiting for the other person to enter your code.',
           false => 'Code accepted. Opening the conversation…',
           null => 'Checking…',
         }),
       ],
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
-      if (session.waitingOwn.isNotEmpty) ...[
-        const SizedBox(height: 18),
-        _Body(session.waitingOwn.length == 1
-            ? 'One more device has joined as yours, not as theirs. If they typed your "my device" code, remove it and they can type their code again with "This is my device" unticked.'
-            : '${session.waitingOwn.length} more devices have joined as yours, not as theirs. If they typed your "my device" code, remove that one and they can type their code again with "This is my device" unticked.'),
-        const SizedBox(height: 8),
-        for (final m in session.waitingOwn)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _Button(
-              key: ValueKey('remove-own-${m.uid}'),
-              label: 'Remove the ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)}',
-              dark: false,
-              onTap: () => session.removeWhileWaiting(m.uid),
-            ),
-          ),
-      ],
       const SizedBox(height: 22),
       // Your own phone or laptop can join now, without waiting for the other person.
       if (mine != null) ...[
-        const _Body('Only for your own phone or Mac, not for them. On your other device: open this page, tick "This is my device" and type:'),
+        const _Body('This code is only for your own phone or Mac. Never give it to the other person. On your device: open this page, tick "This is my device" and type:'),
         const SizedBox(height: 10),
         Center(child: _BigCode(mine!)),
       ] else
@@ -305,14 +286,6 @@ class _WaitingState extends State<_Waiting> {
       if (session.error != null) _Error(session.error!),
     ]);
   }
-}
-
-String _ago(int createdMs) {
-  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createdMs));
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} h ago';
-  return '${d.inDays} d ago';
 }
 
 class _Safety extends StatelessWidget {
