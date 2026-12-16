@@ -210,6 +210,29 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
+  test('an unknown extra device of mine can be removed while waiting, and its last seen shows (Kira, 16 Dec)', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name, platform: 'android');
+    final a = make('a'), x = make('x');
+    await a.open();
+    await a.invite();
+    await x.open();
+    await x.linkThis((await a.linkCode())!);
+    await until(() => a.otherOwn.length == 1, what: 'the extra device is listed');
+    final m = a.otherOwn.single;
+    expect(m.lastActive, isNotNull, reason: 'its last seen is known');
+    await a.removeOwn(m);
+    expect(a.error, isNull);
+    expect(a.otherOwn, isEmpty);
+    await a.refreshMembers();
+    await until(() => a.otherOwn.isEmpty, what: 'still gone after reading the server');
+    expect(await x.pairing!.stillMember(x.state!), isFalse, reason: 'it can read nothing of the pair any more');
+    a.dispose();
+    x.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
   test('two sessions pair step by step, talk, survive a restart, and the sealed files hold no plain text', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));

@@ -253,6 +253,7 @@ class _Waiting extends StatefulWidget {
 class _WaitingState extends State<_Waiting> {
   String? mine; // a code for one more of my own devices, made here while the other person has not joined yet
   bool more = false;
+  String? confirm;
 
   @override
   Widget build(BuildContext context) {
@@ -264,18 +265,35 @@ class _WaitingState extends State<_Waiting> {
       if (more) ...[
         // Which device is the other person's: this one, or one of the others listed (only the person holding them knows).
         _Button(key: const ValueKey('waiting-switch'), label: 'This device is theirs', dark: false, onTap: session.switchSides),
-        for (final m in session.otherOwn)
+        for (final m in session.otherOwn) ...[
+          const SizedBox(height: 10),
+          _Body('${m.platform == 'android' ? 'A phone' : 'A Mac'}, added ${_ago(m.cert.created)}, ${_seen(m)}.'),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _Button(
+              key: ValueKey('waiting-remove-${m.uid}'),
+              label: confirm == m.uid ? 'Tap again: remove it for good' : 'Remove this device',
+              dark: false,
+              onTap: () {
+                if (confirm != m.uid) {
+                  setState(() => confirm = m.uid);
+                } else {
+                  setState(() => confirm = null);
+                  session.removeOwn(m);
+                }
+              },
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: _Button(
               key: ValueKey('waiting-mark-${m.uid}'),
-              label: session.marked.contains(m.uid)
-                  ? 'Sent. It switches when their phone opens the notes.'
-                  : 'The ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)} is theirs',
+              label: session.marked.contains(m.uid) ? 'Sent. It switches when their phone opens the notes.' : 'It is the other person\'s phone',
               dark: false,
               onTap: session.marked.contains(m.uid) ? null : () => session.markTheirs(m),
             ),
           ),
+        ],
         const SizedBox(height: 14),
       ],
       if (c != null) ...[
@@ -310,6 +328,19 @@ class _WaitingState extends State<_Waiting> {
       if (session.error != null) _Error(session.error!),
     ]);
   }
+}
+
+/// "last seen 3 h ago", or that nothing newer than the join is known (a device on an older build does not report).
+String _seen(Member m) {
+  final at = m.lastActive;
+  if (at == null) return 'no activity known';
+  final joined = DateTime.fromMillisecondsSinceEpoch(m.cert.created);
+  if (at.difference(joined) < const Duration(minutes: 5)) return 'no activity seen since it joined';
+  final d = DateTime.now().difference(at);
+  if (d.inMinutes < 2) return 'seen just now';
+  if (d.inHours < 1) return 'last seen ${d.inMinutes} min ago';
+  if (d.inDays < 1) return 'last seen ${d.inHours} h ago';
+  return 'last seen ${d.inDays} d ago';
 }
 
 String _ago(int createdMs) {
