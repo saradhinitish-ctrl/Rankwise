@@ -249,7 +249,8 @@ void main() {
     expect(find.byKey(const ValueKey('update-prompt')), findsNothing);
     await tester.runAsync(() => u.poll());
     await tester.pump();
-    expect(find.text('The update is ready for you to install'), findsOneWidget);
+    expect(find.text('Update ready'), findsOneWidget);
+    expect(find.text('Okay, update'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('update-later')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('update-prompt')), findsNothing);
@@ -261,6 +262,47 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
     expect(taps, 1);
+  });
+
+  testWidgets('test_UPD_cardBeforeDownload: the card shows as soon as the feed names a newer build, and Okay, update fetches then installs (Kira, 16 Dec)', (tester) async {
+    late Updater u;
+    var taps = 0;
+    final r = await tester.runAsync(Release.make);
+    final apk = Uint8List.fromList(List.generate(64, (i) => i));
+    final (feed, _) = (await tester.runAsync(() => r!.publish('1.4.3', apk)))!;
+    const apkUrl = 'https://github.com/rankwise-app/downloads/releases/download/v/Rankwise.apk';
+    var apkUp = false;
+    await tester.runAsync(() async {
+      u = Updater(feed: feedUri, publicKey: r!.pub, dir: Directory('${dir.path}/u4'), current: '1.4.2',
+          get: (x) async => x == feedUri ? utf8.encode(feed) : (x.toString() == apkUrl && apkUp ? apk : throw const HttpException('slow phone')),
+          installer: (_) async => ++taps > 0);
+    });
+    await tester.pumpWidget(MaterialApp(builder: (c, w) => RwScope(night: false, child: w!), home: Scaffold(body: Stack(children: [UpdatePrompt(updater: u)]))));
+    await tester.runAsync(() => u.poll());
+    await tester.pump();
+    expect(u.ready, isNull, reason: 'the file has not arrived');
+    expect(find.byKey(const ValueKey('update-prompt')), findsOneWidget, reason: 'the card does not wait for the download');
+    expect(find.text('Rankwise 1.4.3'), findsOneWidget);
+    apkUp = true;
+    await tester.tap(find.byKey(const ValueKey('update-install')));
+    for (var i = 0; i < 50 && taps == 0; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(u.ready?.version, '1.4.3');
+    expect(taps, 1, reason: 'installs once the file checks out');
+  });
+
+  test('Check for updates opens the card again after Later', () async {
+    final r = await Release.make();
+    final apk = Uint8List.fromList(List.generate(64, (i) => i));
+    final (feed, _) = await r.publish('1.4.3', apk);
+    final u = make(r, {feedUri.toString(): utf8.encode(feed), 'https://github.com/rankwise-app/downloads/releases/download/v/Rankwise.apk': apk});
+    await u.poll();
+    u.later();
+    expect(u.hidden, isTrue);
+    expect(await u.checkNow(), contains('1.4.3 is ready'));
+    expect(u.hidden, isFalse);
   });
 
   test('poll asks the feed every time, but not while an update is already waiting', () async {

@@ -144,7 +144,7 @@ Future<void> main() async {
       health: health,
     );
     updater = u;
-    unawaited(u.tidy().then((_) => u.run()));
+    unawaited(u.tidy().then((_) => u.poll())); // every opening asks the feed at once, whatever the 10-minute clock says
     Timer.periodic(Updater.soon, (_) => u.poll()); // an update shows within two minutes of being published
   }
 
