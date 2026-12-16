@@ -33,6 +33,7 @@ import '../sync/blobs.dart';
 import 'call.dart';
 import '../health/health.dart';
 import '../health/report.dart' show Labelled, label;
+import '../ui/screens/settings.dart' show appVersion;
 
 /// A small file sealed with the database key (ChaCha20-Poly1305, fresh nonce per write, 13).
 class SealedFile {
@@ -365,6 +366,15 @@ class DeskSession extends ChangeNotifier {
         await _file('mk.bin').write(jsonEncode(marked.toList()));
       });
 
+  /// Removes one of my other devices while waiting (an unknown one that is not in use). It stops being a member at
+  /// once, so it can read nothing more, and erases its own copy the next time it connects. Asks twice in the UI.
+  Future<void> removeOwn(Member m) => _guard(() async {
+        if (m.uid == state!.uid || m.rootId != myRootId || step != DeskStep.waiting) return;
+        await _pairing!.unlink(state!, m.uid);
+        marked.remove(m.uid);
+        members = [for (final x in members) if (x.uid != m.uid) x];
+      });
+
   /// Devices marked from here in this session (the note says "Done" beside them).
   final Set<String> marked = {};
 
@@ -550,6 +560,8 @@ class DeskSession extends ChangeNotifier {
           if (!_waitWatch && members.any((m) => m.uid == state!.uid)) {
             _waitWatch = true;
             await _saveWatch(myRootId);
+            // Tells my other devices this one is alive ("last seen" on their Waiting screen).
+            await _pairing!.publishProfile(state!, version: appVersion);
           }
           // Marked as theirs from one of the devices this phone joined beside: switch sides, no code, no tap.
           if (!_switching && await switchMarked(_db!, pid: state!.pid, uid: state!.uid, rootId: myRootId)) {

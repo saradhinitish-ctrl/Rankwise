@@ -184,6 +184,17 @@ void main() {
       expect(find.byType(DesignSheet), findsNothing);
     });
 
+    testWidgets('Settings shows the build number in brackets whenever the build has one (Kira, 16 Dec: it showed only 1.4.3)', (tester) async {
+      tester.view.physicalSize = const Size(1280, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await loadGrain(tester);
+      await tester.pumpWidget(RankwiseApp(content: loadContent(), appearance: Appearance.day, now: day, initial: Section.settings));
+      await tester.pumpAndSettle();
+      const build = String.fromEnvironment('RW_BUILD');
+      expect(find.text(build.isEmpty ? 'Version 1.4.3' : 'Version 1.4.3 (build $build)'), findsOneWidget);
+    });
+
     testWidgets('Check for updates asks now and shows the answer; it is absent when updates are not set up', (tester) async {
       tester.view.physicalSize = const Size(1280, 860);
       tester.view.devicePixelRatio = 1;

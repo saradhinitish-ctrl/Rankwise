@@ -174,7 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 GestureDetector(
                   key: const ValueKey('about-version'),
                   onTap: _tapVersion,
-                  child: Text(bool.hasEnvironment('RW_BUILD') ? 'Version $appVersion (build $buildNumber)' : 'Version $appVersion', style: t.callout),
+                  child: Text(const String.fromEnvironment('RW_BUILD').isNotEmpty ? 'Version $appVersion (build $buildNumber)' : 'Version $appVersion', style: t.callout),
                 ),
                 if (widget.onCheckUpdates != null) ...[
                   const SizedBox(height: 10),
