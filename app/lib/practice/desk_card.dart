@@ -77,11 +77,22 @@ class DeskTurn {
 /// What the card draws. Built here so it can be tested; the Mac draws it natively (DeskCard.swift).
 class DeskFace {
   const DeskFace({required this.on, required this.label, required this.figure, required this.unit, required this.done, required this.goal,
-      required this.streak, required this.turn});
+      required this.streak, required this.turn, this.counts = const [], this.examDay = '', this.days = 0, this.formula = 0});
   final bool on;
   final String label, figure, unit;
   final int done, goal, streak;
   final bool turn;
+
+  /// The same countdown in other units (months, weeks, days), tapped through on the Android card. The first is
+  /// [figure]/[unit].
+  final List<(String, String)> counts;
+
+  /// The exam day spelled out ("Thu, 20 Jan 2028") and the whole days to it, for the card's second bottom line.
+  final String examDay;
+  final int days;
+
+  /// Today's formula (an index into [DeskFormulas.all]), for the card's third bottom line.
+  final int formula;
 
   /// The default exam: JEE Main 2028 Session 1, late January 2028 (Kira's target; NTA hasn't dated it yet, so this is
   /// an estimate). Changeable in Settings.
@@ -111,16 +122,96 @@ class DeskFace {
       0 => ('Exam day', ''),
       _ => ('All the best', ''),
     };
-    return DeskFace(on: on, label: labelFor(exam), figure: figure, unit: unit, done: p.solvedToday, goal: p.dailyGoal, streak: p.streak, turn: turn);
+    final counts = <(String, String)>[(figure, unit)];
+    void also((String, String) c) {
+      if (!counts.contains(c)) counts.add(c);
+    }
+
+    if (d > 70 && m > 1) also(('${d ~/ 7}', ' weeks to go'));
+    if (d > 21) also(('$d', ' days to go'));
+    final dayOfYear = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(now.year)).inDays;
+    return DeskFace(
+        on: on,
+        label: labelFor(exam),
+        figure: figure,
+        unit: unit,
+        done: p.solvedToday,
+        goal: p.dailyGoal,
+        streak: p.streak,
+        turn: turn,
+        counts: counts,
+        examDay: spell(exam),
+        days: d,
+        formula: (now.year * 400 + dayOfYear) % DeskFormulas.all.length);
   }
 
-  Map<String, Object> toMap() =>
-      {'on': on, 'label': label, 'figure': figure, 'unit': unit, 'done': done, 'goal': goal, 'streak': streak, 'turn': turn};
+  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  static String spell(DateTime d) => '${_wd[d.weekday - 1]}, ${d.day} ${_mo[d.month - 1]} ${d.year}';
+
+  /// One line for the quiet notice that keeps the live card running: reads like the countdown itself.
+  String get line {
+    final title = label.split(' ').map((w) => w == 'JEE' || w.length < 2 ? w : w[0] + w.substring(1).toLowerCase()).join(' ');
+    return '$title · $figure$unit';
+  }
+
+  Map<String, Object> toMap() => {
+        'on': on,
+        'label': label,
+        'figure': figure,
+        'unit': unit,
+        'done': done,
+        'goal': goal,
+        'streak': streak,
+        'turn': turn,
+        'counts': [for (final (f, u) in counts) '$f|$u'].join('\n'),
+        'examDay': examDay,
+        'days': days,
+        'formula': formula,
+        'formulaText': DeskFormulas.all[formula % DeskFormulas.all.length].$1,
+        'formulaSubject': DeskFormulas.all[formula % DeskFormulas.all.length].$2,
+      };
 
   @override
   bool operator ==(Object other) => other is DeskFace && mapEquals(other.toMap(), toMap());
   @override
   int get hashCode => Object.hashAll(toMap().values);
+}
+
+/// A formula a day for the card's third bottom line: the kind every JEE aspirant keeps on a sticky note.
+class DeskFormulas {
+  static const all = <(String, String)>[
+    ('v² = u² + 2as', 'Physics'),
+    ('s = ut + ½at²', 'Physics'),
+    ('F = ma', 'Physics'),
+    ('PV = nRT', 'Chemistry'),
+    ('E = hν', 'Chemistry'),
+    ('λ = h / mv', 'Chemistry'),
+    ('sin²θ + cos²θ = 1', 'Maths'),
+    ('a² − b² = (a − b)(a + b)', 'Maths'),
+    ('T = 2π√(l / g)', 'Physics'),
+    ('pH = −log[H⁺]', 'Chemistry'),
+    ('V = IR', 'Physics'),
+    ('KE = ½mv²', 'Physics'),
+    ('ΔG = ΔH − TΔS', 'Chemistry'),
+    ('nCr = n! / r!(n − r)!', 'Maths'),
+    ('τ = r × F', 'Physics'),
+    ('e^(iπ) + 1 = 0', 'Maths'),
+    ('P = VI', 'Physics'),
+    ('k = A·e^(−Ea/RT)', 'Chemistry'),
+    ('d/dx (xⁿ) = nxⁿ⁻¹', 'Maths'),
+    ('g = GM / R²', 'Physics'),
+    ('1/f = 1/v − 1/u', 'Physics'),
+    ('ΔTf = Kf·m', 'Chemistry'),
+    ('tan 2θ = 2tanθ / (1 − tan²θ)', 'Maths'),
+    ('E = mc²', 'Physics'),
+    ('Ecell = E° − (0.059/n) log Q', 'Chemistry'),
+    ('∫ eˣ dx = eˣ + C', 'Maths'),
+    ('n₁ sin i = n₂ sin r', 'Physics'),
+    ('t½ = 0.693 / k', 'Chemistry'),
+    ('cos(A + B) = cosA cosB − sinA sinB', 'Maths'),
+    ('W = qV', 'Physics'),
+  ];
 }
 
 /// Settings > Desk card changed: redraw now instead of at the next minute.

@@ -73,9 +73,25 @@ class DeskWidgetState {
   Future<void> save() async => (await _file()).writeAsString(jsonEncode(toJson()), flush: true);
 }
 
-/// The widget's payload: the card drawn for day and night (the launcher picks by its own theme) and whether it's on.
-Future<Map<String, Object?>> deskWidgetPayload(DeskFace f) async =>
-    {'on': f.on, 'day': await DeskPaint.png(f, night: false), 'night': await DeskPaint.png(f, night: true), 'turn': f.turn};
+/// The widget's payload, for day and night (the launcher picks by its own theme): the card in two slices, so each
+/// part can change on a tap without the app. Above: the label and the countdown, once per unit (months, weeks,
+/// days). Below: the rules, bar and bottom line, once per info (today, exam date, formula). Every slice carries the
+/// same turn mark. Plus the line for the quiet notice that keeps the live card running.
+Future<Map<String, Object?>> deskWidgetPayload(DeskFace f) async {
+  final out = <String, Object?>{'on': f.on, 'turn': f.turn, 'line': f.line};
+  for (final night in [false, true]) {
+    final t = night ? 'night' : 'day';
+    out['up_$t'] = [
+      for (var i = 0; i < f.counts.length.clamp(1, 3); i++)
+        await DeskPaint.band(f, night: night, top: 0, bottom: DeskPaint.split, count: i),
+    ];
+    out['low_$t'] = [
+      for (var i = 0; i < DeskPaint.infos; i++)
+        await DeskPaint.band(f, night: night, top: DeskPaint.split, bottom: DeskPaint.height, info: i),
+    ];
+  }
+  return out;
+}
 
 /// Whether it's my turn, decided without the app: a flagged line from the other person waits in this phone's
 /// mailbox, newer than the mark (dealt with) and newer than my last read on any of my devices.

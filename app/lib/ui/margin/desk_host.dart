@@ -585,7 +585,7 @@ class _DevicesState extends State<_Devices> {
                       if (mounted) setState(() {});
                     },
                   ),
-                  const _Body('Off: nothing shows but a ping, and pings can be late when Rankwise has been closed for a while. On: pings come at once, and Android always shows a small "staying connected" notice.'),
+                  const _Body('Off: nothing shows but a ping, and pings can be late when Rankwise has been closed for a while. On: pings come at once, and Android always shows a small study notice.'),
                 ],
                 const SizedBox(height: 8),
                 const _Body('Pings look like study reminders. Pick a cue: a ping always mentions it, and real reminders never do. Keep it to yourself.'),

@@ -436,7 +436,7 @@ class Background {
   Future<void> _service() async {
     if (!Platform.isAndroid || sink == null) return;
     if (_stay) {
-      await sink!.keepAlive('Rankwise is staying connected');
+      await sink!.keepAlive('JEE Main · daily practice is on'); // reads like study, never "connected" (Kira, 16 Dec)
     } else {
       await sink!.stopKeepAlive();
     }

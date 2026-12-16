@@ -8,18 +8,32 @@ import 'desk_card.dart';
 class DeskPaint {
   static const width = 304.0, height = 164.0;
 
-  static Future<Uint8List> png(DeskFace f, {required bool night, double scale = 3}) async {
+  static Future<Uint8List> png(DeskFace f, {required bool night, double scale = 3, int count = 0, int info = 0}) =>
+      band(f, night: night, top: 0, bottom: height, scale: scale, count: count, info: info);
+
+  /// Where the Android card splits: the label and countdown above (tap the count to change its unit), the rules,
+  /// bar and bottom line below (tap to change what it shows).
+  static const split = 108.0;
+
+  /// Infos for the bottom line, in tap order: today's questions, the exam date, a formula of the day.
+  static const infos = 3;
+
+  /// A horizontal slice of the card, [top] to [bottom] in card units.
+  static Future<Uint8List> band(DeskFace f,
+      {required bool night, required double top, required double bottom, double scale = 3, int count = 0, int info = 0}) async {
     final rec = ui.PictureRecorder();
     final c = ui.Canvas(rec);
     c.scale(scale);
-    paint(c, f, night: night);
-    final img = await rec.endRecording().toImage((width * scale).round(), (height * scale).round());
+    c.translate(0, -top);
+    c.clipRect(ui.Rect.fromLTRB(0, top, width, bottom));
+    paint(c, f, night: night, count: count, info: info);
+    final img = await rec.endRecording().toImage((width * scale).round(), ((bottom - top) * scale).round());
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
     return data!.buffer.asUint8List();
   }
 
-  static void paint(ui.Canvas c, DeskFace f, {required bool night}) {
+  static void paint(ui.Canvas c, DeskFace f, {required bool night, int count = 0, int info = 0}) {
     final k = _Ink.of(night);
     const card = ui.Rect.fromLTWH(0, 0, width, height);
     final rr = ui.RRect.fromRectAndRadius(card, const ui.Radius.circular(7));
@@ -68,10 +82,11 @@ class DeskPaint {
     c.drawParagraph(label, const ui.Offset(left, 18));
 
     // Figure line: "13 months to go." with the full stop as the turn mark.
-    final big = f.unit.isEmpty ? 40.0 : 58.0;
+    final (figure, unit) = count > 0 && count < f.counts.length ? f.counts[count] : (f.figure, f.unit);
+    final big = unit.isEmpty ? 40.0 : 58.0;
     ui.Paragraph fig(double s) => _para([
-          (f.figure, 'IMFell', big * s, k.ink, false),
-          (f.unit, 'IMFell', 28 * s, k.ink, false),
+          (figure, 'IMFell', big * s, k.ink, false),
+          (unit, 'IMFell', 28 * s, k.ink, false),
           ('.', 'IMFell', big * s, f.turn ? k.green : k.coral, false),
         ], letterSpacing: -0.6, width: 2000);
     var s = 1.0;
@@ -80,23 +95,39 @@ class DeskPaint {
       s -= 0.05;
       p = fig(s);
     }
-    c.drawParagraph(p, ui.Offset(left, 95 - p.alphabeticBaseline));
+    c.drawParagraph(p, ui.Offset(left, 89 - p.alphabeticBaseline)); // old-style figures (3, 4, 5, 7, 9) descend: kept clear of the rules and the slice line
 
     // The double rule, today's bar, and the line under it.
     final ink = ui.Paint()..color = k.ink;
     c.drawRect(const ui.Rect.fromLTWH(left, 110.9, inner, 1.4), ink);
     c.drawRect(const ui.Rect.fromLTWH(left, 114.3, inner, 0.7), ink);
     const bar = ui.Rect.fromLTWH(left, 123, inner, 3);
-    c.drawRRect(ui.RRect.fromRectAndRadius(bar, const ui.Radius.circular(1.5)), ui.Paint()..color = k.inkFaint.withValues(alpha: 0.22));
-    final frac = f.goal <= 0 ? 0.0 : (f.done / f.goal).clamp(0.0, 1.0);
-    if (frac > 0) {
-      c.drawRRect(ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(left, 123, inner * frac, 3), const ui.Radius.circular(1.5)), ui.Paint()..color = k.pencil);
+    void track(double frac) {
+      c.drawRRect(ui.RRect.fromRectAndRadius(bar, const ui.Radius.circular(1.5)), ui.Paint()..color = k.inkFaint.withValues(alpha: 0.22));
+      if (frac > 0) {
+        c.drawRRect(ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(left, 123, inner * frac, 3), const ui.Radius.circular(1.5)), ui.Paint()..color = k.pencil);
+      }
     }
-    final today = _para([('${f.done} of ${f.goal} today', 'Caslon', 12.0, k.inkSoft, true)], width: inner);
-    c.drawParagraph(today, const ui.Offset(left, 132));
-    final streak = _para([(f.streak > 0 ? '${f.streak}-day streak' : 'No streak yet', 'Caslon', 12.0, f.streak > 0 ? k.coral : k.inkFaint, true)],
-        width: inner, align: ui.TextAlign.right);
-    c.drawParagraph(streak, const ui.Offset(left, 132));
+
+    void line(String l, String r, {ui.Color? lc, ui.Color? rc}) {
+      c.drawParagraph(_para([(l, 'Caslon', 12.0, lc ?? k.inkSoft, true)], width: inner), const ui.Offset(left, 132));
+      c.drawParagraph(_para([(r, 'Caslon', 12.0, rc ?? k.coral, true)], width: inner, align: ui.TextAlign.right), const ui.Offset(left, 132));
+    }
+
+    switch (info % infos) {
+      case 1:
+        // The exam date, and the year before it as a bar that fills up.
+        track(f.days <= 0 ? 1.0 : (1 - f.days / 365).clamp(0.0, 1.0));
+        line(f.examDay.isEmpty ? '' : 'Exam on ${f.examDay}', f.days > 1 ? '${f.days} days' : (f.days == 1 ? '1 day' : ''));
+      case 2:
+        // A formula of the day, under a small heading where the bar would be.
+        final (formula, subject) = DeskFormulas.all[f.formula % DeskFormulas.all.length];
+        c.drawParagraph(_para([('FORMULA OF THE DAY', 'IMFellSC', 7.5, k.inkFaint, false)], letterSpacing: 1.2, width: inner), const ui.Offset(left, 118));
+        line(formula, subject, lc: k.ink, rc: k.inkFaint);
+      default:
+        track(f.goal <= 0 ? 0.0 : (f.done / f.goal).clamp(0.0, 1.0));
+        line('${f.done} of ${f.goal} today', f.streak > 0 ? '${f.streak}-day streak' : 'No streak yet', rc: f.streak > 0 ? k.coral : k.inkFaint);
+    }
   }
 
   static ui.Paragraph _para(List<(String, String, double, ui.Color, bool)> runs,

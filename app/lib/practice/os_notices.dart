@@ -77,7 +77,7 @@ class OsNoticeSink implements NoticeSink {
     await a?.startForegroundService(
           id: serviceId,
           body: text,
-          notificationDetails: const AndroidNotificationDetails('stay', 'Staying connected',
+          notificationDetails: const AndroidNotificationDetails('stay', 'Exam countdown',
               importance: Importance.min, priority: Priority.min, ongoing: true, showWhen: false, channelShowBadge: false, silent: true),
           payload: 'today',
           foregroundServiceTypes: {AndroidServiceForegroundType.foregroundServiceTypeRemoteMessaging},
