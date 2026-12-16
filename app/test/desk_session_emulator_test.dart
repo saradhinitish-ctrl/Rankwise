@@ -120,7 +120,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
-  test('pairing waits when they typed my own-device code; the waiting screen says so, removes it, and their code still opens the pair', () async {
+  test('pairing waits when they typed my own-device code; the pair keeps waiting, and their own code still opens it', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
     DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
@@ -133,17 +133,49 @@ void main() {
     await b.open();
     await b.linkThis(mine!);
     expect(b.step, DeskStep.waiting);
-    await until(() => a.waitingOwn.length == 1, what: 'the waiting screen sees a device that joined as mine');
+    await Future<void>.delayed(const Duration(seconds: 4));
     expect(a.step, DeskStep.waiting, reason: 'no one is in as the other person yet');
-    await a.removeWhileWaiting(a.waitingOwn.single.uid);
-    expect(a.error, isNull);
-    expect(a.waitingOwn, isEmpty);
     // They type the code meant for them (unticked), from a fresh install, and the pair opens.
     await b2.open();
     await b2.join(theirs);
     expect(b2.error, isNull);
     await until(() => a.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'their code opens the pair');
     for (final d in [a, b, b2]) {
+      d.dispose();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
+
+  test('a device stuck in a pair it started alone types the code and joins; an own-device code needs no tick (Kira, 16 Dec)', () async {
+    final tmp = await Directory.systemTemp.createTemp('desk');
+    final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
+    DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
+    final a = make('a');
+    await a.open();
+    await a.invite();
+    final theirs = a.code!;
+    expect(a.lonely, isFalse, reason: 'a chosen start shows its code');
+    // The other person pressed Continue on the PIN screen of an older build: their own empty pair, no marker.
+    final b = make('b');
+    await b.open();
+    await b.invite();
+    b.dispose();
+    File('${tmp.path}/b/st.bin').deleteSync();
+    final b2 = make('b');
+    await b2.open();
+    await until(() => b2.lonely, what: 'the stray pair is seen as lonely');
+    await b2.enter(theirs);
+    expect(b2.error, isNull);
+    await until(() => a.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'typing the code joins the real pair');
+    expect(b2.state!.pid, a.state!.pid);
+    // My own new device: the own-device code is recognised without ticking anything.
+    final c = make('c');
+    await c.open();
+    await c.enter((await a.linkCode())!);
+    expect(c.error, isNull);
+    await until(() => c.step == DeskStep.ready && c.thread != null, what: 'own device links');
+    expect(c.myRootId, a.myRootId);
+    for (final d in [a, b2, c]) {
       d.dispose();
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));
