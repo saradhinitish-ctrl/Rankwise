@@ -129,6 +129,25 @@ class Pairing {
     return s;
   }
 
+  /// A device that joined as the wrong person (the other person typed the own-device code) switches sides without
+  /// any code being passed around: while still a member it makes an invite for the pair, leaves, and takes slot b
+  /// with a fresh person root of its own. Refused once slot b is taken.
+  Future<PairState> switchToOther(PairState old) async {
+    final code = _code();
+    await db.put('i/$code', {'p': old.pid, 'e': _expiry});
+    await db.multi({'p/${old.pid}/k/$uid': null, 'p/${old.pid}/d/$uid': null});
+    _rootIdCache = null;
+    try {
+      return await accept(code, name: old.name, platform: old.platform);
+    } finally {
+      try {
+        await db.delete('i/$code');
+      } on RtdbException {
+        // left to expire
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- more of my devices (10.2)
 
   /// On a device I already use: an invite that carries my person root, sealed with the code. Refused at 3 devices.

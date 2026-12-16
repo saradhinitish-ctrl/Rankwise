@@ -396,6 +396,9 @@ class Background {
   DateTime? _beaconPingAt;
   void _beaconPing(Object? box) {
     if (box is! Map) return;
+    // "That phone is theirs" (Kira, 16 Dec): an ordinary study reminder; opening the app switches the phone over.
+    final marks = [for (final e in box.entries) if (SwitchCommand.decode(e.value) != null && _beaconSeen.add(e.key)) e.key];
+    if (marks.isNotEmpty) unawaited(notices.arrival(DateTime.now()));
     final fresh = [for (final e in box.entries) if (Beacon.isBeacon(e.value) && _beaconSeen.add(e.key)) e.key];
     if (fresh.isEmpty) return;
     final now = DateTime.now();

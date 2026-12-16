@@ -252,13 +252,32 @@ class _Waiting extends StatefulWidget {
 
 class _WaitingState extends State<_Waiting> {
   String? mine; // a code for one more of my own devices, made here while the other person has not joined yet
+  bool more = false;
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final c = session.code;
     return _Note(seed: 3, children: [
-      const _Title('Waiting'),
+      // Long press: this device joined as the wrong person; one tap switches it, no code (hidden, Kira 16 Dec).
+      GestureDetector(key: const ValueKey('waiting-more'), onLongPress: () => setState(() => more = !more), child: const _Title('Waiting')),
+      if (more) ...[
+        // Which device is the other person's: this one, or one of the others listed (only the person holding them knows).
+        _Button(key: const ValueKey('waiting-switch'), label: 'This device is theirs', dark: false, onTap: session.switchSides),
+        for (final m in session.otherOwn)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _Button(
+              key: ValueKey('waiting-mark-${m.uid}'),
+              label: session.marked.contains(m.uid)
+                  ? 'Done: it opens on their side next time'
+                  : 'The ${m.platform == 'android' ? 'phone' : 'Mac'} added ${_ago(m.cert.created)} is theirs',
+              dark: false,
+              onTap: session.marked.contains(m.uid) ? null : () => session.markTheirs(m),
+            ),
+          ),
+        const SizedBox(height: 14),
+      ],
       if (c != null) ...[
         const _Body('Waiting for the other person to enter this code. It works once, for 3 weeks. The notes open here as soon as they do.'),
         const SizedBox(height: 16),
@@ -286,6 +305,13 @@ class _WaitingState extends State<_Waiting> {
       if (session.error != null) _Error(session.error!),
     ]);
   }
+}
+
+String _ago(int createdMs) {
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createdMs));
+  if (d.inHours < 1) return 'just now';
+  if (d.inDays < 1) return '${d.inHours} h ago';
+  return '${d.inDays} d ago';
 }
 
 class _Safety extends StatelessWidget {
