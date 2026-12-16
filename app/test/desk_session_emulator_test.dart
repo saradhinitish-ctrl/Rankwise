@@ -120,13 +120,14 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }, skip: emulator ? null : 'needs Firebase emulators', timeout: const Timeout(Duration(minutes: 3)));
 
-  test('pairing waits when they typed my own-device code; the waiting screen says so, removes it, and a new code opens the pair', () async {
+  test('pairing waits when they typed my own-device code; the waiting screen says so, removes it, and their code still opens the pair', () async {
     final tmp = await Directory.systemTemp.createTemp('desk');
     final key = Uint8List.fromList(List.generate(32, (i) => i * 7));
     DeskSession make(String name) => DeskSession(dir: Directory('${tmp.path}/$name'), key: key, config: FirebaseConfig.emulator(), deviceName: name);
     final a = make('a'), b = make('b'), b2 = make('b2');
     await a.open();
     await a.invite();
+    final theirs = a.code!;
     final mine = await a.linkCode();
     // The other person types the "Link another of my devices" code with "This is my device" ticked.
     await b.open();
@@ -137,20 +138,12 @@ void main() {
     await a.removeWhileWaiting(a.waitingOwn.single.uid);
     expect(a.error, isNull);
     expect(a.waitingOwn, isEmpty);
-    // A device with no code on screen makes a fresh one for them, for the same pair.
-    final c = make('c');
-    await c.open();
-    await c.linkThis((await a.linkCode())!);
-    await until(() => c.starter == true, what: 'the second device knows its person started the pair');
-    expect(c.code, isNull);
-    await c.newCode();
-    expect(c.error, isNull);
-    expect(c.code, isNotNull);
+    // They type the code meant for them (unticked), from a fresh install, and the pair opens.
     await b2.open();
-    await b2.join(c.code!);
+    await b2.join(theirs);
     expect(b2.error, isNull);
-    await until(() => a.step == DeskStep.ready && c.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'the new code opens the pair');
-    for (final d in [a, b, b2, c]) {
+    await until(() => a.step == DeskStep.ready && b2.step == DeskStep.ready && a.thread != null && b2.thread != null, what: 'their code opens the pair');
+    for (final d in [a, b, b2]) {
       d.dispose();
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));

@@ -271,20 +271,14 @@ class _WaitingState extends State<_Waiting> {
           false => 'Code accepted. Opening the conversation…',
           null => 'Checking…',
         }),
-        // A device that has no code to show (a second device of mine, or a code lost by an older build) can still
-        // make a fresh one for the other person, for this same pair.
-        if (session.starter == true) ...[
-          const SizedBox(height: 14),
-          _Button(key: const ValueKey('new-code'), label: 'Show a new code for them', onTap: () => session.newCode()),
-        ],
       ],
       const SizedBox(height: 16),
       const _Pen('checking every few seconds'),
       if (session.waitingOwn.isNotEmpty) ...[
         const SizedBox(height: 18),
         _Body(session.waitingOwn.length == 1
-            ? 'One more device has joined as yours, not as theirs. If they typed your "my device" code, remove it and give them the code for them instead.'
-            : '${session.waitingOwn.length} more devices have joined as yours, not as theirs. If they typed your "my device" code, remove that one and give them the code for them instead.'),
+            ? 'One more device has joined as yours, not as theirs. If they typed your "my device" code, remove it and they can type their code again with "This is my device" unticked.'
+            : '${session.waitingOwn.length} more devices have joined as yours, not as theirs. If they typed your "my device" code, remove that one and they can type their code again with "This is my device" unticked.'),
         const SizedBox(height: 8),
         for (final m in session.waitingOwn)
           Padding(

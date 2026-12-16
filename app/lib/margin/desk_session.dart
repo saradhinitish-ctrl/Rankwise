@@ -333,15 +333,6 @@ class DeskSession extends ChangeNotifier {
         _startPolling();
       });
 
-  /// Waiting with no code on screen: a fresh code for the other person, for this same pair. The earlier code keeps
-  /// working too; whichever is typed first takes the other person's place.
-  Future<void> newCode() => _guard(() async {
-        if (state == null || _pairing == null || step != DeskStep.waiting) return;
-        final c = await _pairing!.invite(state!);
-        await _file('c.bin').write(c);
-        code = c;
-      });
-
   /// While waiting: my other devices already in the pair. A code from "Link another of my devices" typed by the
   /// other person with "This is my device" ticked lands here, as one of mine, and the pair keeps waiting.
   List<Member> get waitingOwn => step == DeskStep.waiting ? [for (final m in members) if (m.uid != state?.uid && m.rootId == myRootId) m] : const [];
