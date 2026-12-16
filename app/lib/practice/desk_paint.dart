@@ -84,9 +84,13 @@ class DeskPaint {
     // Figure line: "13 months to go." with the full stop as the turn mark.
     final (figure, unit) = count > 0 && count < f.counts.length ? f.counts[count] : (f.figure, f.unit);
     final big = unit.isEmpty ? 40.0 : 58.0;
+    // The number and its unit in full ink, "to go" a step softer, so the eye lands on the count.
+    final soft = unit.endsWith(' to go') ? ' to go' : '';
+    final word = unit.substring(0, unit.length - soft.length);
     ui.Paragraph fig(double s) => _para([
           (figure, 'IMFell', big * s, k.ink, false),
-          (unit, 'IMFell', 28 * s, k.ink, false),
+          (word, 'IMFell', 28 * s, k.ink, false),
+          (soft, 'IMFell', 28 * s, k.inkSoft, false),
           ('.', 'IMFell', big * s, f.turn ? k.green : k.coral, false),
         ], letterSpacing: -0.6, width: 2000);
     var s = 1.0;
@@ -101,32 +105,45 @@ class DeskPaint {
     final ink = ui.Paint()..color = k.ink;
     c.drawRect(const ui.Rect.fromLTWH(left, 110.9, inner, 1.4), ink);
     c.drawRect(const ui.Rect.fromLTWH(left, 114.3, inner, 0.7), ink);
-    const bar = ui.Rect.fromLTWH(left, 123, inner, 3);
-    void track(double frac) {
-      c.drawRRect(ui.RRect.fromRectAndRadius(bar, const ui.Radius.circular(1.5)), ui.Paint()..color = k.inkFaint.withValues(alpha: 0.22));
+    // Below the rules, each view is set the same way, like a page of the book: a small-caps heading with its bar
+    // (or a dotted leader) running to a folio numeral (i, ii, iii, which view this is), then one line in Caslon.
+    final which = info % infos;
+    const eyebrowY = 119.5, barMid = 124.4, lineY = 132.5;
+    final heading = _para([(['TODAY', 'THE EXAM', 'FORMULA OF THE DAY'][which], 'IMFellSC', 8.0, k.inkFaint, false)], letterSpacing: 1.4, width: inner);
+    c.drawParagraph(heading, const ui.Offset(left, eyebrowY));
+    final folio = _para([(['i', 'ii', 'iii'][which], 'Caslon', 9.0, k.inkFaint, true)], width: inner, align: ui.TextAlign.right);
+    c.drawParagraph(folio, const ui.Offset(left, eyebrowY - 0.6));
+    final from = left + heading.longestLine + 9, to = left + inner - folio.longestLine - 8;
+    if (which == 2) {
+      // A dotted leader, as in a book's contents.
+      final dots = ui.Paint()..color = k.inkFaint.withValues(alpha: 0.6);
+      for (var x = from; x <= to; x += 3.2) {
+        c.drawCircle(ui.Offset(x, barMid + 0.6), 0.45, dots);
+      }
+    } else {
+      final frac = which == 1 ? (f.days <= 0 ? 1.0 : (1 - f.days / 730).clamp(0.0, 1.0)) : (f.goal <= 0 ? 0.0 : (f.done / f.goal).clamp(0.0, 1.0));
+      final track = ui.Rect.fromLTRB(from, barMid - 1.1, to, barMid + 1.1);
+      c.drawRRect(ui.RRect.fromRectAndRadius(track, const ui.Radius.circular(1.1)), ui.Paint()..color = k.inkFaint.withValues(alpha: 0.2));
       if (frac > 0) {
-        c.drawRRect(ui.RRect.fromRectAndRadius(ui.Rect.fromLTWH(left, 123, inner * frac, 3), const ui.Radius.circular(1.5)), ui.Paint()..color = k.pencil);
+        c.drawRRect(ui.RRect.fromRectAndRadius(ui.Rect.fromLTRB(from, track.top, from + (to - from) * frac, track.bottom), const ui.Radius.circular(1.1)),
+            ui.Paint()..color = k.pencil);
       }
     }
 
-    void line(String l, String r, {ui.Color? lc, ui.Color? rc}) {
-      c.drawParagraph(_para([(l, 'Caslon', 12.0, lc ?? k.inkSoft, true)], width: inner), const ui.Offset(left, 132));
-      c.drawParagraph(_para([(r, 'Caslon', 12.0, rc ?? k.coral, true)], width: inner, align: ui.TextAlign.right), const ui.Offset(left, 132));
-    }
-
-    switch (info % infos) {
+    void right(List<(String, String, double, ui.Color, bool)> runs, {double dy = 0}) =>
+        c.drawParagraph(_para(runs, width: inner, align: ui.TextAlign.right, letterSpacing: runs.first.$2 == 'IMFellSC' ? 1.1 : 0), ui.Offset(left, lineY + dy));
+    void leftLine(List<(String, String, double, ui.Color, bool)> runs) => c.drawParagraph(_para(runs, width: inner - 70), const ui.Offset(left, lineY));
+    switch (which) {
       case 1:
-        // The exam date, and the year before it as a bar that fills up.
-        track(f.days <= 0 ? 1.0 : (1 - f.days / 365).clamp(0.0, 1.0));
-        line(f.examDay.isEmpty ? '' : 'Exam on ${f.examDay}', f.days > 1 ? '${f.days} days' : (f.days == 1 ? '1 day' : ''));
+        leftLine([(f.examDay, 'Caslon', 12.0, k.inkSoft, true)]);
+        right([(f.days > 1 ? '${f.days} days' : (f.days == 1 ? '1 day' : 'today'), 'Caslon', 12.0, k.coral, true)]);
       case 2:
-        // A formula of the day, under a small heading where the bar would be.
         final (formula, subject) = DeskFormulas.all[f.formula % DeskFormulas.all.length];
-        c.drawParagraph(_para([('FORMULA OF THE DAY', 'IMFellSC', 7.5, k.inkFaint, false)], letterSpacing: 1.2, width: inner), const ui.Offset(left, 118));
-        line(formula, subject, lc: k.ink, rc: k.inkFaint);
+        leftLine([(formula, 'Caslon', 12.0, k.ink, true)]);
+        right([(subject.toUpperCase(), 'IMFellSC', 8.5, k.inkFaint, false)], dy: 3.2);
       default:
-        track(f.goal <= 0 ? 0.0 : (f.done / f.goal).clamp(0.0, 1.0));
-        line('${f.done} of ${f.goal} today', f.streak > 0 ? '${f.streak}-day streak' : 'No streak yet', rc: f.streak > 0 ? k.coral : k.inkFaint);
+        leftLine([('${f.done}', 'Caslon', 12.0, k.ink, true), (' of ${f.goal} questions', 'Caslon', 12.0, k.inkSoft, true)]);
+        right([(f.streak > 0 ? '${f.streak}-day streak' : 'No streak yet', 'Caslon', 12.0, f.streak > 0 ? k.coral : k.inkFaint, true)]);
     }
   }
 

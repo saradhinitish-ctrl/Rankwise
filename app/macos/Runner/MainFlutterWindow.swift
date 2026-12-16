@@ -535,8 +535,10 @@ struct DeskCardView: View {
         let shown = model.shownCount
         let figure = shown.0, unit = shown.1
         ZStack(alignment: .leading) {
+          // The number and its unit in full ink, "to go" a step softer, so the eye lands on the count.
           (Text(figure).font(DeskFonts.fell(unit.isEmpty ? 40 : 58)).foregroundColor(k.ink)
-            + Text(unit).font(DeskFonts.fell(28)).foregroundColor(k.ink)
+            + Text(unit.hasSuffix(" to go") ? String(unit.dropLast(6)) : unit).font(DeskFonts.fell(28)).foregroundColor(k.ink)
+            + Text(unit.hasSuffix(" to go") ? " to go" : "").font(DeskFonts.fell(28)).foregroundColor(k.inkSoft)
             + Text(".").font(DeskFonts.fell(unit.isEmpty ? 40 : 58)).foregroundColor(model.turn ? k.green : k.coral))
             .kerning(-0.6)
             .lineLimit(1)
@@ -552,12 +554,12 @@ struct DeskCardView: View {
           Rectangle().fill(k.ink).frame(height: 1.4)
           Rectangle().fill(k.ink).frame(height: 0.7)
         }
-        Spacer(minLength: 8)
+        Spacer(minLength: 4)
         ZStack(alignment: .topLeading) {
           info(k).id(model.infoAt % 3)
             .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity)))
         }
-        .frame(height: 3 + 7 + 15, alignment: .topLeading)
+        .frame(height: 10 + 5 + 15, alignment: .topLeading)
         .clipped()
         .scaleEffect(model.pressed == .info ? 0.975 : 1)
       }
@@ -570,38 +572,60 @@ struct DeskCardView: View {
 }
 
 extension DeskCardView {
-  /// The bar and the line under it, in the order a click steps through: today's questions, the exam date, a formula.
+  /// Below the rules, each view is set the same way, like a page of the book: a small-caps heading with its bar (or
+  /// a dotted leader) running to a folio numeral (i, ii, iii), then one line in Caslon. Same as the Android card.
   @ViewBuilder func info(_ k: DeskInk) -> some View {
     let which = model.infoAt % 3
-    VStack(alignment: .leading, spacing: 0) {
-      if which == 2 {
-        Text("FORMULA OF THE DAY").font(DeskFonts.fellSC(7.5)).kerning(1.2).foregroundColor(k.inkFaint).frame(height: 3 + 7, alignment: .bottomLeading)
-      } else {
-        let frac = which == 1 ? (model.days <= 0 ? 1 : min(1, max(0, 1 - Double(model.days) / 365)))
-          : (model.goal <= 0 ? 0 : min(1, Double(model.done) / Double(model.goal)))
-        ZStack(alignment: .leading) {
-          Capsule().fill(k.inkFaint.opacity(0.22))
-          Capsule().fill(k.pencil).frame(width: max(0, 256 * frac))
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .center, spacing: 9) {
+        Text(["TODAY", "THE EXAM", "FORMULA OF THE DAY"][which]).font(DeskFonts.fellSC(8)).kerning(1.4).foregroundColor(k.inkFaint)
+        if which == 2 {
+          DeskLeader(color: k.inkFaint.opacity(0.6)).frame(height: 2)
+        } else {
+          let frac = which == 1 ? (model.days <= 0 ? 1 : min(1, max(0, 1 - Double(model.days) / 730)))
+            : (model.goal <= 0 ? 0 : min(1, Double(model.done) / Double(model.goal)))
+          GeometryReader { g in
+            ZStack(alignment: .leading) {
+              Capsule().fill(k.inkFaint.opacity(0.2))
+              Capsule().fill(k.pencil).frame(width: max(0, g.size.width * frac))
+            }
+          }
+          .frame(height: 2.2)
         }
-        .frame(width: 256, height: 3)
-        Spacer(minLength: 7).frame(height: 7)
+        Text(["i", "ii", "iii"][which]).font(DeskFonts.caslonItalic(9)).foregroundColor(k.inkFaint)
       }
+      .frame(height: 10)
       HStack(alignment: .firstTextBaseline) {
         switch which {
         case 1:
-          Text(model.examDay.isEmpty ? "" : "Exam on \(model.examDay)").font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
+          Text(model.examDay).font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
           Spacer()
-          Text(model.days > 1 ? "\(model.days) days" : (model.days == 1 ? "1 day" : "")).font(DeskFonts.caslonItalic(12)).foregroundColor(k.coral)
+          Text(model.days > 1 ? "\(model.days) days" : (model.days == 1 ? "1 day" : "today")).font(DeskFonts.caslonItalic(12)).foregroundColor(k.coral)
         case 2:
           Text(model.formula).font(DeskFonts.caslonItalic(12)).foregroundColor(k.ink).lineLimit(1).minimumScaleFactor(0.7)
           Spacer()
-          Text(model.subject).font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkFaint)
+          Text(model.subject.uppercased()).font(DeskFonts.fellSC(8.5)).kerning(1.1).foregroundColor(k.inkFaint)
         default:
-          Text("\(model.done) of \(model.goal) today").font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
+          (Text("\(model.done)").foregroundColor(k.ink) + Text(" of \(model.goal) questions").foregroundColor(k.inkSoft))
+            .font(DeskFonts.caslonItalic(12))
           Spacer()
           Text(model.streak > 0 ? "\(model.streak)-day streak" : "No streak yet").font(DeskFonts.caslonItalic(12))
             .foregroundColor(model.streak > 0 ? k.coral : k.inkFaint)
         }
+      }
+    }
+  }
+}
+
+/// A dotted leader, as in a book's contents.
+struct DeskLeader: View {
+  let color: Color
+  var body: some View {
+    Canvas { ctx, size in
+      var x: CGFloat = 0
+      while x <= size.width {
+        ctx.fill(Path(ellipseIn: CGRect(x: x, y: size.height / 2 - 0.45, width: 0.9, height: 0.9)), with: .color(color))
+        x += 3.2
       }
     }
   }

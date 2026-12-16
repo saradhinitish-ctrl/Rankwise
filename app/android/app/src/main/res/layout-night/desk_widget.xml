@@ -62,13 +62,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="46"
-                    android:background="?android:attr/selectableItemBackground" />
+                    android:background="@drawable/desk_press" />
                 <FrameLayout
                     android:id="@+id/count_day"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="62"
-                    android:background="?android:attr/selectableItemBackground" />
+                    android:background="@drawable/desk_press" />
             </LinearLayout>
         </FrameLayout>
         <!-- Below: the bar and bottom line (tap: today, exam date, formula of the day). -->
@@ -105,7 +105,7 @@
                 android:id="@+id/info_day"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="?android:attr/selectableItemBackground" />
+                android:background="@drawable/desk_press" />
         </FrameLayout>
     </LinearLayout>
     <LinearLayout
@@ -152,13 +152,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="46"
-                    android:background="?android:attr/selectableItemBackground" />
+                    android:background="@drawable/desk_press" />
                 <FrameLayout
                     android:id="@+id/count_night"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="62"
-                    android:background="?android:attr/selectableItemBackground" />
+                    android:background="@drawable/desk_press" />
             </LinearLayout>
         </FrameLayout>
         <!-- Below: the bar and bottom line (tap: today, exam date, formula of the day). -->
@@ -195,7 +195,7 @@
                 android:id="@+id/info_night"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="?android:attr/selectableItemBackground" />
+                android:background="@drawable/desk_press" />
         </FrameLayout>
     </LinearLayout>
     </FrameLayout>
