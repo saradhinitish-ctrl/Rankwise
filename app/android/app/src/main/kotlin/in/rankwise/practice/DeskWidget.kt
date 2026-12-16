@@ -6,9 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -50,43 +52,153 @@ class DeskWidget : AppWidgetProvider() {
         } catch (t: Throwable) {}
         DeskLiveService.stop(context)
     }
+
+    /** Taps on the card's own parts: the countdown and the bottom line change in place, without opening anything. */
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            DeskWidgets.TAP_COUNT -> DeskWidgets.step(context, DeskWidgets.UP)
+            DeskWidgets.TAP_INFO -> DeskWidgets.step(context, DeskWidgets.LOW)
+            else -> super.onReceive(context, intent)
+        }
+    }
 }
 
 object DeskWidgets {
     const val PERIODIC = "desk-card-check"
+    const val TAP_COUNT = "in.rankwise.practice.DESK_COUNT"
+    const val TAP_INFO = "in.rankwise.practice.DESK_INFO"
+    const val UP = "up"
+    const val LOW = "low"
+    private val themes = listOf("day", "night")
 
     fun hasWidgets(ctx: Context): Boolean =
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, DeskWidget::class.java)).isNotEmpty()
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "desk_widget").apply { mkdirs() }
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("desk_widget", Context.MODE_PRIVATE)
 
-    /** From Dart: {on, day: png, night: png}. */
-    fun save(ctx: Context, args: Map<*, *>) {
-        val d = dir(ctx)
-        if (args["on"] == false) {
-            File(d, "day.png").delete()
-            File(d, "night.png").delete()
-        } else {
-            (args["day"] as? ByteArray)?.let { File(d, "day.png").writeBytes(it) }
-            (args["night"] as? ByteArray)?.let { File(d, "night.png").writeBytes(it) }
-        }
-        render(ctx)
+    /** How many pictures a part has, and which one shows (what the last taps chose). */
+    private fun count(ctx: Context, part: String) = prefs(ctx).getInt("${part}_n", 0)
+    private fun shown(ctx: Context, part: String): Int {
+        val n = count(ctx, part)
+        return if (n <= 0) 0 else prefs(ctx).getInt("${part}_i", 0) % n
     }
 
+    /** The line for the quiet notice that keeps the live card running (it reads like the countdown). */
+    fun line(ctx: Context): String = prefs(ctx).getString("line", null) ?: "JEE Main · exam countdown"
+
+    /** From Dart: {on, up_day/up_night/low_day/low_night: [png…], line}. */
+    fun save(ctx: Context, args: Map<*, *>) {
+        val d = dir(ctx)
+        val before = line(ctx)
+        val p = prefs(ctx).edit()
+        if (args["on"] == false) {
+            d.listFiles()?.forEach { it.delete() }
+            p.putInt("${UP}_n", 0).putInt("${LOW}_n", 0)
+        } else {
+            for (part in listOf(UP, LOW)) {
+                var n = 0
+                for (t in themes) {
+                    val list = (args["${part}_$t"] as? List<*>)?.mapNotNull { it as? ByteArray } ?: continue
+                    list.take(3).forEachIndexed { i, png -> File(d, "$part${i}_$t.png").writeBytes(png) }
+                    n = list.size.coerceAtMost(3)
+                }
+                if (n > 0) p.putInt("${part}_n", n)
+            }
+            (args["line"] as? String)?.let { p.putString("line", it) }
+            File(d, "day.png").delete() // the whole-card pictures of builds before the card answered taps
+            File(d, "night.png").delete()
+        }
+        p.apply()
+        render(ctx)
+        // The notice follows the countdown (once a day or so), never the turn mark, and a swiped-away notice stays away.
+        if (line(ctx) != before) DeskLiveService.refresh(ctx)
+    }
+
+    /** A tap on the countdown or the bottom line: the next picture, with the flipper's own fade or rise. */
+    fun step(ctx: Context, part: String) {
+        try {
+            val n = count(ctx, part)
+            if (n <= 1) return
+            val next = (shown(ctx, part) + 1) % n
+            prefs(ctx).edit().putInt("${part}_i", next).apply()
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, DeskWidget::class.java))
+            if (ids.isEmpty()) return
+            val views = RemoteViews(ctx.packageName, R.layout.desk_widget)
+            for (t in themes) views.setDisplayedChild(flipper(part, t), next)
+            mgr.partiallyUpdateAppWidget(ids, views)
+        } catch (t: Throwable) {
+            render(ctx)
+        }
+    }
+
+    private fun flipper(part: String, t: String) = when ("${part}_$t") {
+        "up_day" -> R.id.up_day
+        "up_night" -> R.id.up_night
+        "low_day" -> R.id.low_day
+        else -> R.id.low_night
+    }
+
+    private val images = mapOf(
+        "up_day" to listOf(R.id.up0_day, R.id.up1_day, R.id.up2_day),
+        "up_night" to listOf(R.id.up0_night, R.id.up1_night, R.id.up2_night),
+        "low_day" to listOf(R.id.low0_day, R.id.low1_day, R.id.low2_day),
+        "low_night" to listOf(R.id.low0_night, R.id.low1_night, R.id.low2_night),
+    )
+
     fun render(ctx: Context) {
-        val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = mgr.getAppWidgetIds(ComponentName(ctx, DeskWidget::class.java))
-        if (ids.isEmpty()) return
+        try {
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, DeskWidget::class.java))
+            if (ids.isEmpty()) return
+            try {
+                mgr.updateAppWidget(ids, views(ctx, themes))
+            } catch (t: IllegalArgumentException) {
+                // Too many pixels for this launcher: send only the theme the phone shows now.
+                val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                mgr.updateAppWidget(ids, views(ctx, listOf(if (night) "night" else "day")))
+            }
+        } catch (t: Throwable) {
+            // The card keeps its last picture.
+        }
+    }
+
+    private fun views(ctx: Context, which: List<String>): RemoteViews {
         val views = RemoteViews(ctx.packageName, R.layout.desk_widget)
         val d = dir(ctx)
-        for ((id, name) in listOf(R.id.desk_day to "day.png", R.id.desk_night to "night.png")) {
-            val bmp = File(d, name).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
-            if (bmp != null) views.setImageViewBitmap(id, bmp) else views.setImageViewResource(id, R.drawable.desk_widget_preview)
+        var drawn = count(ctx, UP) > 0 && count(ctx, LOW) > 0
+        if (drawn) {
+            for (t in which) {
+                for (part in listOf(UP, LOW)) {
+                    val n = count(ctx, part)
+                    images.getValue("${part}_$t").forEachIndexed { i, id ->
+                        val bmp = if (i < n) File(d, "$part${i}_$t.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } else null
+                        if (bmp != null) {
+                            views.setImageViewBitmap(id, bmp)
+                            views.setViewVisibility(id, View.VISIBLE)
+                        } else {
+                            if (i == 0) drawn = false
+                            views.setViewVisibility(id, View.GONE)
+                        }
+                    }
+                    views.setDisplayedChild(flipper(part, t), shown(ctx, part))
+                }
+            }
         }
+        views.setViewVisibility(R.id.desk_card, if (drawn) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.desk_preview, if (drawn) View.GONE else View.VISIBLE)
+
+        // Only the label opens Rankwise; the countdown and the bottom line answer in place.
         val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        views.setOnClickPendingIntent(R.id.desk_root,
-            PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        mgr.updateAppWidget(ids, views)
+        val openPi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun tap(action: String, code: Int) = PendingIntent.getBroadcast(ctx, code,
+            Intent(ctx, DeskWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        views.setOnClickPendingIntent(R.id.desk_preview, openPi)
+        for (id in listOf(R.id.open_day, R.id.open_night)) views.setOnClickPendingIntent(id, openPi)
+        for (id in listOf(R.id.count_day, R.id.count_night)) views.setOnClickPendingIntent(id, tap(TAP_COUNT, 11))
+        for (id in listOf(R.id.info_day, R.id.info_night)) views.setOnClickPendingIntent(id, tap(TAP_INFO, 12))
+        return views
     }
 
     /** Every 15 minutes (Android's shortest), with a network, while a card is on the home screen. */

@@ -19,8 +19,10 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * The live desk card (Kira chose instant green): while a desk card is on the home screen, this keeps a small engine
  * running `deskWidgetLive` (lib/main.dart) with the mailbox stream open, so the full stop turns green as soon as a
- * line arrives, with the app closed. Android requires a notice for that; it is silent, minimised (no status-bar
- * icon) and says only "Rankwise is staying connected".
+ * line arrives, with the app closed. Android requires a notice for that and won't let an app hide it; it is silent,
+ * minimised (no status-bar icon), in its own "Exam countdown" channel, and reads like the card itself ("JEE Main
+ * 2028 · Session 1 · 13 months to go"), never about being connected (Kira, 16 Dec). Android 13+ lets the person
+ * switch that channel off, or swipe the notice away on 14+, and the live card keeps running.
  */
 class DeskLiveService : Service() {
     private var engine: FlutterEngine? = null
@@ -38,25 +40,13 @@ class DeskLiveService : Service() {
     }
 
     private fun notice() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Staying connected", NotificationManager.IMPORTANCE_MIN).apply {
-            setShowBadge(false)
-            setSound(null, null)
-            enableVibration(false)
-        })
-        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(applicationInfo.icon)
-            .setContentText("Rankwise is staying connected")
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setContentIntent(open)
-            .build()
+        val n = build(this)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
         } else {
             startForeground(ID, n)
         }
+        running = true
     }
 
     private fun startEngine() {
@@ -82,13 +72,14 @@ class DeskLiveService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         engine?.destroy()
         engine = null
         super.onDestroy()
     }
 
     companion object {
-        private const val CHANNEL = "desk_live"
+        private const val CHANNEL = "desk_countdown"
         private const val ID = 4207
 
         /** Starts the live card if a desk card is on the home screen. Android may refuse from the background. */
@@ -99,6 +90,35 @@ class DeskLiveService : Service() {
             } catch (t: Throwable) {
                 // Not allowed right now (background start limits): the 15-minute check covers until the app opens.
             }
+        }
+
+        @Volatile private var running = false
+
+        private fun build(ctx: Context): Notification {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.deleteNotificationChannel("desk_live") // the old "Staying connected" channel
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Exam countdown", NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            })
+            val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            return Notification.Builder(ctx, CHANNEL)
+                .setSmallIcon(ctx.applicationInfo.icon)
+                .setContentText(DeskWidgets.line(ctx))
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .build()
+        }
+
+        /** The card changed: the notice follows its countdown. */
+        fun refresh(ctx: Context) {
+            if (!running) return
+            try {
+                ctx.getSystemService(NotificationManager::class.java).notify(ID, build(ctx))
+            } catch (t: Throwable) {}
         }
 
         fun stop(ctx: Context) {

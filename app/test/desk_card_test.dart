@@ -88,7 +88,12 @@ void main() {
 
     test('carries nothing but study figures and the turn flag', () {
       final m = DeskFace.build(on: true, exam: DateTime(2027, 1, 22), now: DateTime(2026, 12, 15), p: p, turn: true).toMap();
-      expect(m.keys.toSet(), {'on', 'label', 'figure', 'unit', 'done', 'goal', 'streak', 'turn'});
+      // The tap-through extras are study figures too: the count in other units, the exam date, a formula.
+      expect(m.keys.toSet(),
+          {'on', 'label', 'figure', 'unit', 'done', 'goal', 'streak', 'turn', 'counts', 'examDay', 'days', 'formula', 'formulaText', 'formulaSubject'});
+      expect(m['counts'], '5| weeks to go\n38| days to go');
+      expect(m['examDay'], 'Fri, 22 Jan 2027');
+      expect(DeskFormulas.all.map((f) => f.$1), contains(m['formulaText']));
       expect(m['turn'], isTrue);
     });
 

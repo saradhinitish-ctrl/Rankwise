@@ -294,6 +294,14 @@ enum DeskCard {
       model.goal = a["goal"] as? Int ?? 0
       model.streak = a["streak"] as? Int ?? 0
       model.turn = a["turn"] as? Bool ?? false
+      model.counts = ((a["counts"] as? String) ?? "").split(separator: "\n").map { part in
+        let bits = part.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        return (bits.first ?? "", bits.count > 1 ? bits[1] : "")
+      }
+      model.examDay = a["examDay"] as? String ?? ""
+      model.days = a["days"] as? Int ?? 0
+      model.formula = a["formulaText"] as? String ?? ""
+      model.subject = a["formulaSubject"] as? String ?? ""
       show()
       result(nil)
     }
@@ -404,19 +412,63 @@ final class DeskModel: ObservableObject {
   @Published var goal = 0
   @Published var streak = 0
   @Published var turn = false
+  /// The countdown in each unit (months, weeks, days); a click on it shows the next (Kira, 16 Dec: the card answers).
+  @Published var counts: [(String, String)] = []
+  @Published var examDay = ""
+  @Published var days = 0
+  @Published var formula = ""
+  @Published var subject = ""
+  @Published var countAt = 0
+  @Published var infoAt = 0
+  @Published var pressed: DeskZone? = nil
+
+  var shownCount: (String, String) {
+    counts.isEmpty ? (figure, unit) : counts[countAt % counts.count]
+  }
+
+  func step(_ zone: DeskZone) {
+    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+      switch zone {
+      case .count: if counts.count > 1 { countAt = (countAt + 1) % counts.count }
+      case .info: infoAt = (infoAt + 1) % 3
+      case .open: break
+      }
+    }
+  }
 }
 
-/// Drag anywhere to move the card; a click that doesn't move opens Rankwise.
+/// The card's parts: the label opens Rankwise, the countdown and the bottom line change in place.
+enum DeskZone { case open, count, info }
+
+/// Drag anywhere to move the card. A click that doesn't move: on the label, opens Rankwise; on the countdown, the
+/// next unit; on the bar and bottom line, the next line (today, exam date, formula of the day).
 final class DeskHost: NSHostingView<DeskCardView> {
   private var moved = false
+  private var zone: DeskZone = .open
+  var model: DeskModel? { rootView.model }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  override func mouseDown(with event: NSEvent) { moved = false }
+
+  private func zoneAt(_ event: NSEvent) -> DeskZone {
+    let p = convert(event.locationInWindow, from: nil)
+    let fromTop = isFlipped ? p.y : bounds.height - p.y
+    return fromTop < 46 ? .open : (fromTop < 108 ? .count : .info)
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    moved = false
+    zone = zoneAt(event)
+    withAnimation(.spring(response: 0.18, dampingFraction: 0.7)) { model?.pressed = zone }
+  }
   override func mouseDragged(with event: NSEvent) {
     moved = true
+    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { model?.pressed = nil }
     window?.performDrag(with: event)
   }
   override func mouseUp(with event: NSEvent) {
-    if !moved { DeskCard.open() }
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { model?.pressed = nil }
+    if !moved {
+      if zone == .open { DeskCard.open() } else { model?.step(zone) }
+    }
     moved = false
   }
 }
@@ -467,7 +519,6 @@ struct DeskCardView: View {
 
   var body: some View {
     let k = DeskInk.of(scheme)
-    let frac = model.goal <= 0 ? 0 : min(1, Double(model.done) / Double(model.goal))
     ZStack(alignment: .topLeading) {
       // Paper: a soft wash and a fixed grain, framed by the book's double rule.
       RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -479,37 +530,114 @@ struct DeskCardView: View {
 
       VStack(alignment: .leading, spacing: 0) {
         Text(model.label).font(DeskFonts.fellSC(11)).kerning(1.4).foregroundColor(k.coral).lineLimit(1)
+          .scaleEffect(model.pressed == .open ? 0.97 : 1, anchor: .leading)
         Spacer(minLength: 2)
-        (Text(model.figure).font(DeskFonts.fell(model.unit.isEmpty ? 40 : 58)).foregroundColor(k.ink)
-          + Text(model.unit).font(DeskFonts.fell(28)).foregroundColor(k.ink)
-          + Text(".").font(DeskFonts.fell(model.unit.isEmpty ? 40 : 58)).foregroundColor(model.turn ? k.green : k.coral))
-          .kerning(-0.6)
-          .lineLimit(1)
-          .minimumScaleFactor(0.6)
+        let shown = model.shownCount
+        let figure = shown.0, unit = shown.1
+        ZStack(alignment: .leading) {
+          // The number and its unit in full ink, "to go" a step softer, so the eye lands on the count.
+          (Text(figure).font(DeskFonts.fell(unit.isEmpty ? 40 : 58)).foregroundColor(k.ink)
+            + Text(unit.hasSuffix(" to go") ? String(unit.dropLast(6)) : unit).font(DeskFonts.fell(28)).foregroundColor(k.ink)
+            + Text(unit.hasSuffix(" to go") ? " to go" : "").font(DeskFonts.fell(28)).foregroundColor(k.inkSoft)
+            + Text(".").font(DeskFonts.fell(unit.isEmpty ? 40 : 58)).foregroundColor(model.turn ? k.green : k.coral))
+            .kerning(-0.6)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .id(model.countAt)
+            .transition(.asymmetric(
+              insertion: .modifier(active: DeskFlip(angle: -80, lift: 10), identity: DeskFlip(angle: 0, lift: 0)).combined(with: .opacity),
+              removal: .modifier(active: DeskFlip(angle: 80, lift: -10), identity: DeskFlip(angle: 0, lift: 0)).combined(with: .opacity)))
+        }
+        .scaleEffect(model.pressed == .count ? 0.965 : 1, anchor: .leading)
         Spacer(minLength: 4)
         VStack(spacing: 2) {
           Rectangle().fill(k.ink).frame(height: 1.4)
           Rectangle().fill(k.ink).frame(height: 0.7)
         }
-        Spacer(minLength: 8)
-        ZStack(alignment: .leading) {
-          Capsule().fill(k.inkFaint.opacity(0.22))
-          Capsule().fill(k.pencil).frame(width: max(0, 256 * frac))
+        Spacer(minLength: 4)
+        ZStack(alignment: .topLeading) {
+          info(k).id(model.infoAt % 3)
+            .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity)))
         }
-        .frame(width: 256, height: 3)
-        Spacer(minLength: 7)
-        HStack(alignment: .firstTextBaseline) {
-          Text("\(model.done) of \(model.goal) today").font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
-          Spacer()
-          Text(model.streak > 0 ? "\(model.streak)-day streak" : "No streak yet").font(DeskFonts.caslonItalic(12))
-            .foregroundColor(model.streak > 0 ? k.coral : k.inkFaint)
-        }
+        .frame(height: 10 + 5 + 15, alignment: .topLeading)
+        .clipped()
+        .scaleEffect(model.pressed == .info ? 0.975 : 1)
       }
       .padding(.horizontal, 24)
       .padding(.top, 18)
       .padding(.bottom, 16)
     }
     .frame(width: 304, height: 164)
+  }
+}
+
+extension DeskCardView {
+  /// Below the rules, each view is set the same way, like a page of the book: a small-caps heading with its bar (or
+  /// a dotted leader) running to a folio numeral (i, ii, iii), then one line in Caslon. Same as the Android card.
+  @ViewBuilder func info(_ k: DeskInk) -> some View {
+    let which = model.infoAt % 3
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .center, spacing: 9) {
+        Text(["TODAY", "THE EXAM", "FORMULA OF THE DAY"][which]).font(DeskFonts.fellSC(8)).kerning(1.4).foregroundColor(k.inkFaint)
+        if which == 2 {
+          DeskLeader(color: k.inkFaint.opacity(0.6)).frame(height: 2)
+        } else {
+          let frac = which == 1 ? (model.days <= 0 ? 1 : min(1, max(0, 1 - Double(model.days) / 730)))
+            : (model.goal <= 0 ? 0 : min(1, Double(model.done) / Double(model.goal)))
+          GeometryReader { g in
+            ZStack(alignment: .leading) {
+              Capsule().fill(k.inkFaint.opacity(0.2))
+              Capsule().fill(k.pencil).frame(width: max(0, g.size.width * frac))
+            }
+          }
+          .frame(height: 2.2)
+        }
+        Text(["i", "ii", "iii"][which]).font(DeskFonts.caslonItalic(9)).foregroundColor(k.inkFaint)
+      }
+      .frame(height: 10)
+      HStack(alignment: .firstTextBaseline) {
+        switch which {
+        case 1:
+          Text(model.examDay).font(DeskFonts.caslonItalic(12)).foregroundColor(k.inkSoft)
+          Spacer()
+          Text(model.days > 1 ? "\(model.days) days" : (model.days == 1 ? "1 day" : "today")).font(DeskFonts.caslonItalic(12)).foregroundColor(k.coral)
+        case 2:
+          Text(model.formula).font(DeskFonts.caslonItalic(12)).foregroundColor(k.ink).lineLimit(1).minimumScaleFactor(0.7)
+          Spacer()
+          Text(model.subject.uppercased()).font(DeskFonts.fellSC(8.5)).kerning(1.1).foregroundColor(k.inkFaint)
+        default:
+          (Text("\(model.done)").foregroundColor(k.ink) + Text(" of \(model.goal) questions").foregroundColor(k.inkSoft))
+            .font(DeskFonts.caslonItalic(12))
+          Spacer()
+          Text(model.streak > 0 ? "\(model.streak)-day streak" : "No streak yet").font(DeskFonts.caslonItalic(12))
+            .foregroundColor(model.streak > 0 ? k.coral : k.inkFaint)
+        }
+      }
+    }
+  }
+}
+
+/// A dotted leader, as in a book's contents.
+struct DeskLeader: View {
+  let color: Color
+  var body: some View {
+    Canvas { ctx, size in
+      var x: CGFloat = 0
+      while x <= size.width {
+        ctx.fill(Path(ellipseIn: CGRect(x: x, y: size.height / 2 - 0.45, width: 0.9, height: 0.9)), with: .color(color))
+        x += 3.2
+      }
+    }
+  }
+}
+
+/// The countdown turning over like a page corner: a tilt back and a small lift, in and out.
+struct DeskFlip: ViewModifier {
+  let angle: Double, lift: CGFloat
+  func body(content: Content) -> some View {
+    content
+      .rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), anchor: .center, perspective: 0.5)
+      .offset(y: lift)
   }
 }
 
